@@ -1,0 +1,37 @@
+package com.ssafy.synapse.domain.graph.entity;
+
+import com.ssafy.synapse.domain.cluster.entity.ClusteringSession;
+import com.ssafy.synapse.domain.user.entity.User;
+import com.ssafy.synapse.global.enums.GraphType;
+import jakarta.persistence.*;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+@Entity
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@Table(name = "Graph")
+public class Graph {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long graphId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "edge_session_id", nullable = false)
+    private EdgeSession edgeSession;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "session_id", nullable = false)
+    private ClusteringSession clusteringSession;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "graph_type")
+    private GraphType graphType; // NONE, PRIVATE, BANG
+
+    private Double threshold; // 연결선을 표시할 최소 유사도 기준 (예: 0.75)
+}
