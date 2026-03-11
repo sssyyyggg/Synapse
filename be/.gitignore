@@ -35,3 +35,9 @@ out/
 
 ### VS Code ###
 .vscode/
+
+# spring config
+be/src/main/resources/application.yml
+
+# docker
+be/docker-compose.yml
