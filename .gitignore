@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # OS 파일
 .DS_Store
 Thumbs.db
@@ -8,3 +9,70 @@ Thumbs.db
 
 # 인프라 관련 민감 정보 (추후 .env 사용 시)
 infra/.env
+=======
+################################
+# OS
+################################
+.DS_Store
+Thumbs.db
+
+################################
+# IntelliJ IDEA
+################################
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+.vscode/
+
+################################
+# Gradle
+################################
+.gradle/
+**/build/
+
+# Gradle wrapper jar는 필요
+!**/gradle/wrapper/gradle-wrapper.jar
+
+################################
+# Java
+################################
+*.class
+*.log
+
+################################
+# Spring Boot
+################################
+application.yml
+application.yaml
+
+################################
+# Node / Frontend (fe)
+################################
+fe/node_modules/
+fe/dist/
+fe/build/
+
+################################
+# Python / AI (ai)
+################################
+ai/__pycache__/
+ai/.venv/
+ai/venv/
+ai/.env
+ai/*.pyc
+
+################################
+# Docker
+################################
+docker-compose.override.yml
+.env
+infra/.env
+
+################################
+# Generated sources
+################################
+**/src/main/generated/
+**/src/test/generated/
+>>>>>>> develop
