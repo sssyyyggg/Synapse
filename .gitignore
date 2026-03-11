@@ -1,0 +1,10 @@
+# OS 파일
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+
+# 인프라 관련 민감 정보 (추후 .env 사용 시)
+infra/.env
