@@ -1,0 +1,27 @@
+package com.ssafy.synapse.global.exception;
+
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+
+@Getter
+@RequiredArgsConstructor
+public enum ErrorCode {
+    // Global (C)
+    INVALID_INPUT_VALUE(HttpStatus.BAD_REQUEST, "C001", "올바르지 않은 입력값입니다."),
+    INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "C002", "서버 에러가 발생했습니다."),
+
+    // User/Auth (U)
+    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "U001", "사용자를 찾을 수 없습니다."),
+    USER_ERROR(HttpStatus.BAD_REQUEST, "U002", "유저 서비스 에러"),
+
+    // Note (N)
+    NOTE_ERROR(HttpStatus.BAD_REQUEST, "N001", "노트 서비스 에러"),
+
+    // Category (CT)
+    CATEGORY_ERROR(HttpStatus.BAD_REQUEST, "CT01", "카테고리 서비스 에러");
+
+    private final HttpStatus status;
+    private final String code;
+    private final String message;
+}
