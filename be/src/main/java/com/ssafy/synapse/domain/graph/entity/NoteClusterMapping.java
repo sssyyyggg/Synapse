@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "Private_Note_Cluster_Mapping")
-public class PrivateNoteClusterMapping {
+public class NoteClusterMapping {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long mapId;
