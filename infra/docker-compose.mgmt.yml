@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  synapse-jenkins:
+    image: ${JENKINS_IMAGE}
+    container_name: synapse_jenkins
+    user: root
+    restart: always
+    ports:
+      - "${JENKINS_PORT_EXT}:8080"
+      - "${JENKINS_AGENT_PORT}:50000"
+    volumes:
+      - ./jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - synapse-net
+
+  synapse-portainer:
+    image: ${PORTAINER_IMAGE}
+    container_name: synapse_portainer
+    restart: always
+    ports:
+      - "${PORTAINER_PORT_EXT}:9000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer_data:/data
+    networks:
+      - synapse-net
+
+networks:
+  synapse-net:
+    external: true
+
+volumes:
+  portainer_data:
