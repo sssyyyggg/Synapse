@@ -14,7 +14,7 @@ import lombok.NoArgsConstructor;
 public class ManualEdge {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long manual_edge_id;
+    private Long manualEdgeId;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
