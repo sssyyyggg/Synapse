@@ -25,7 +25,7 @@ public class Note {
     private User user;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "category_id", nullable = false)
+    @JoinColumn(name = "category_id")
     private Category category;
 
     private String title;
@@ -49,4 +49,22 @@ public class Note {
     private Boolean isCore; // PageRank 알고리즘 결과 핵심 노트 여부
 
     private Boolean fromExpand; // 시스템 추천(회색선)을 통해 생성되었는지 여부
+
+    public Note(User user, Category category, String title, String content, Visibility visibility) {
+        this.user = user;
+        this.category = category;
+        this.title = title;
+        this.content = content;
+        this.visibility = visibility;
+    }
+
+    public void update(String title, String content, Visibility visibility) {
+        this.title = title;
+        this.content = content;
+        this.visibility = visibility;
+    }
+
+    public void softDelete() {
+        this.deletedAt = LocalDateTime.now();
+    }
 }
