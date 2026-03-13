@@ -19,5 +19,5 @@ public class Category {
     @JoinColumn(name = "user_id", nullable = false)
     private User user; // 카테고리 소유자
 
-    private String category; // 카테고리 이름
+    private String categoryName; // 카테고리 이름
 }
