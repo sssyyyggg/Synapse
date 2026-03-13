@@ -10,7 +10,7 @@ import lombok.NoArgsConstructor;
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@Table(name = "Private_Note_Cluster_Mapping")
+@Table(name = "Note_Cluster_Mapping")
 public class NoteClusterMapping {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
