@@ -15,6 +15,8 @@ services:
       - "13306:3306"
     volumes:
       - synapse-mysql-data:/var/lib/mysql
+    networks:
+      - synapse-net
 
   synapse-phpmyadmin:
     image: phpmyadmin:latest
@@ -28,7 +30,9 @@ services:
       PMA_HOST: synapse-mysql
       PMA_PORT: 3306
       PMA_ARBITRARY: 0
-      TZ: Asia/Seoul
+      TZ: ${TZ}
+    networks:
+      - synapse-net
 
   synapse-redis:
     image: redis:7
@@ -38,7 +42,13 @@ services:
       - "16379:6379"
     volumes:
       - synapse-redis-data:/data
+    networks:
+      - synapse-net
 
 volumes:
   synapse-mysql-data:
   synapse-redis-data:
+
+networks:
+  synapse-net:
+    external: true
