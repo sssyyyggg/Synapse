@@ -1,0 +1,19 @@
+package com.ssafy.synapse.global.config;
+
+import org.apache.kafka.clients.admin.NewTopic;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.kafka.config.TopicBuilder;
+
+@Configuration
+public class KafkaTopicConfig {
+
+    // 💡 서버가 켜질 때 스프링이 카프카에 "파티션 3개짜리 우체통 만들어줘!" 라고 명령합니다.
+    @Bean
+    public NewTopic synapseNoteTopic() {
+        return TopicBuilder.name("synapse-note-topic")
+                .partitions(3) // 우리가 결정한 비율
+                .replicas(1)   // 카프카 서버가 1대뿐이므로 복제본은 1개로 설정
+                .build();
+    }
+}
