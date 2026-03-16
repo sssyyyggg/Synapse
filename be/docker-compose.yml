@@ -5,15 +5,17 @@ services:
     container_name: synapse_mysql
     restart: always
     environment:
-      MYSQL_ROOT_PASSWORD: newlearn-synapse_root
-      MYSQL_DATABASE: synapse_db
-      MYSQL_USER: user
-      MYSQL_PASSWORD: sns1234
-      TZ: Asia/Seoul
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      TZ: ${TZ}
     ports:
       - "13306:3306"
     volumes:
       - synapse-mysql-data:/var/lib/mysql
+    networks:
+      - synapse-net
 
   # 2. phpMyAdmin
   synapse-phpmyadmin:
@@ -28,7 +30,9 @@ services:
       PMA_HOST: synapse-mysql
       PMA_PORT: 3306
       PMA_ARBITRARY: 0
-      TZ: Asia/Seoul
+      TZ: ${TZ}
+    networks:
+      - synapse-net
 
   # 3. Redis
   synapse-redis:
@@ -39,6 +43,8 @@ services:
       - "16379:6379"
     volumes:
       - synapse-redis-data:/data
+    networks:
+      - synapse-net
 
   # 4. Kafka (🔥 대기업 표준: Confluent 공식 이미지 도입!)
   synapse-kafka:
@@ -80,3 +86,7 @@ volumes:
   synapse-mysql-data:
   synapse-redis-data:
   synapse-kafka-data-confluent: # 👈 볼륨 등록!
+
+networks:
+  synapse-net:
+    external: true
