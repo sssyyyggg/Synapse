@@ -1,4 +1,4 @@
-package com.ssafy.synapse.domain.note.dto;
+package com.ssafy.synapse.domain.note.dto.response;
 
 /**
  * 노트 수동 연결 응답 DTO

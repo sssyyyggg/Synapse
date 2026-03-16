@@ -1,4 +1,4 @@
-package com.ssafy.synapse.domain.note.dto;
+package com.ssafy.synapse.domain.note.dto.request;
 
 import jakarta.validation.constraints.NotNull;
 
