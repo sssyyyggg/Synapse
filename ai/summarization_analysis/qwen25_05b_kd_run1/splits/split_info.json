@@ -1,7 +1,0 @@
-{
-  "total_rows": 4000,
-  "train_rows": 3700,
-  "valid_rows": 300,
-  "valid_size_requested": 300,
-  "seed": 42
-}
