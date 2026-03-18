@@ -2,6 +2,7 @@ package com.ssafy.synapse.domain.note.controller;
 
 import com.ssafy.synapse.domain.note.dto.request.NoteCreateRequest;
 import com.ssafy.synapse.domain.note.dto.request.NoteUpdateRequest;
+import com.ssafy.synapse.domain.note.dto.request.NoteVisibilityRequest;
 import com.ssafy.synapse.domain.note.dto.response.NoteResponse;
 import com.ssafy.synapse.domain.note.service.NoteService;
 import com.ssafy.synapse.domain.user.entity.User;
@@ -39,9 +40,10 @@ public class NoteController {
             description = "노트 ID를 통해 특정 노트를 조회합니다."
     )
     public ApiResponse<NoteResponse> getNote(
+            @AuthenticationPrincipal User user,
             @PathVariable Long noteId
     ) {
-        return ApiResponse.success(noteService.getNote(noteId));
+        return ApiResponse.success(noteService.getNote(noteId, user.getUserId()));
     }
 
     @PatchMapping("/{noteId}")
@@ -50,10 +52,11 @@ public class NoteController {
             description = "노트 내용을 수정합니다."
     )
     public ApiResponse<NoteResponse> updateNote(
+            @AuthenticationPrincipal User user,
             @PathVariable Long noteId,
-            @RequestBody NoteUpdateRequest request
+            @Valid @RequestBody NoteUpdateRequest request
     ) {
-        return ApiResponse.success(noteService.updateNote(noteId, request));
+        return ApiResponse.success(noteService.updateNote(noteId, user.getUserId(), request));
     }
 
     @DeleteMapping("/{noteId}")
@@ -62,10 +65,23 @@ public class NoteController {
             description = "노트를 Soft Delete 합니다."
     )
     public ApiResponse<Void> deleteNote(
+            @AuthenticationPrincipal User user,
             @PathVariable Long noteId
     ) {
-        noteService.deleteNote(noteId);
+        noteService.deleteNote(noteId, user.getUserId());
         return ApiResponse.success("노트 삭제 완료");
     }
 
+    @PatchMapping("/{noteId}/visibility")
+    @Operation(
+            summary = "노트 공개 범위 변경",
+            description = "노트 공개 범위 상태를 변경합니다."
+    )
+    public ApiResponse<NoteResponse> updateVisibility(
+            @AuthenticationPrincipal User user,
+            @PathVariable Long noteId,
+            @Valid @RequestBody NoteVisibilityRequest request
+    ) {
+        return ApiResponse.success(noteService.updateVisibility(noteId, user.getUserId(), request));
+    }
 }

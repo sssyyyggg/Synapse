@@ -2,12 +2,14 @@ package com.ssafy.synapse.domain.note.service;
 
 import com.ssafy.synapse.domain.note.dto.request.NoteCreateRequest;
 import com.ssafy.synapse.domain.note.dto.request.NoteUpdateRequest;
+import com.ssafy.synapse.domain.note.dto.request.NoteVisibilityRequest;
 import com.ssafy.synapse.domain.note.dto.response.NoteResponse;
 import com.ssafy.synapse.domain.note.entity.Category;
 import com.ssafy.synapse.domain.note.entity.Note;
 import com.ssafy.synapse.domain.note.repository.CategoryRepository;
 import com.ssafy.synapse.domain.note.repository.NoteRepository;
 import com.ssafy.synapse.domain.user.entity.User;
+import com.ssafy.synapse.global.enums.Visibility;
 import com.ssafy.synapse.global.exception.BusinessException;
 import com.ssafy.synapse.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -28,48 +30,77 @@ public class NoteService {
 
         if (request.getCategoryId() != null) {
             category = categoryRepository.findByCategoryIdAndUser_UserId(request.getCategoryId(), user.getUserId())
-                    .orElseThrow(() -> new BusinessException(ErrorCode.CATEGORY_ERROR));
+                    .orElseThrow(() -> new BusinessException(ErrorCode.CATEGORY_NOT_FOUND));
         }
+
+        Visibility visibility = request.getVisibility() != null
+                ? request.getVisibility()
+                : Visibility.PRIVATE;
 
         Note note = noteRepository.save(new Note(
                 user,
                 category,
                 request.getTitle(),
                 request.getContent(),
-                request.getVisibility()
+                visibility
         ));
 
         return NoteResponse.from(note);
     }
 
-    public NoteResponse getNote(Long noteId) {
+    public NoteResponse getNote(Long noteId, Long userId) {
 
         Note note = noteRepository.findByNoteIdAndDeletedAtIsNull(noteId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_ERROR));
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
+
+        boolean isOwner = note.getUser().getUserId().equals(userId);
+
+        if (!isOwner && note.getVisibility() != Visibility.PUBLIC) {
+            throw new BusinessException(ErrorCode.NOTE_FORBIDDEN);
+        }
 
         return NoteResponse.from(note);
     }
 
-    public NoteResponse updateNote(Long noteId, NoteUpdateRequest request) {
+    public NoteResponse updateNote(Long noteId, Long userId, NoteUpdateRequest request) {
 
         Note note = noteRepository.findByNoteIdAndDeletedAtIsNull(noteId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_ERROR));
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
+
+        if (!note.getUser().getUserId().equals(userId)) {
+            throw new BusinessException(ErrorCode.NOTE_FORBIDDEN);
+        }
 
         note.update(
                 request.getTitle(),
-                request.getContent(),
-                request.getVisibility()
+                request.getContent()
         );
 
         return NoteResponse.from(note);
     }
 
-    public void deleteNote(Long noteId) {
+    public void deleteNote(Long noteId, Long userId) {
 
         Note note = noteRepository.findByNoteIdAndDeletedAtIsNull(noteId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_ERROR));
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
+
+        if (!note.getUser().getUserId().equals(userId)) {
+            throw new BusinessException(ErrorCode.NOTE_FORBIDDEN);
+        }
 
         note.softDelete();
     }
 
+    public NoteResponse updateVisibility(Long noteId, Long userId, NoteVisibilityRequest request) {
+        Note note = noteRepository.findByNoteIdAndDeletedAtIsNull(noteId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
+
+        if (!note.getUser().getUserId().equals(userId)) {
+            throw new BusinessException(ErrorCode.NOTE_FORBIDDEN);
+        }
+
+        note.updateVisibility(request.getVisibility());
+
+        return NoteResponse.from(note);
+    }
 }

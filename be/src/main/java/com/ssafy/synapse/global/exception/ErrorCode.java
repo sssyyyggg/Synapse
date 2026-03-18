@@ -13,16 +13,18 @@ public enum ErrorCode {
 
     // Auth (A)
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "A001", "인증에 실패했습니다. 유효한 토큰이 필요합니다."),
+    FORBIDDEN(HttpStatus.FORBIDDEN, "A002", "접근 권한이 없습니다."),
 
     // User/Auth (U)
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "U001", "사용자를 찾을 수 없습니다."),
     USER_ERROR(HttpStatus.BAD_REQUEST, "U002", "유저 서비스 에러"),
 
     // Note (N)
-    NOTE_ERROR(HttpStatus.BAD_REQUEST, "N001", "노트 서비스 에러"),
+    NOTE_NOT_FOUND(HttpStatus.NOT_FOUND, "N001", "노트를 찾을 수 없습니다."),
+    NOTE_FORBIDDEN(HttpStatus.FORBIDDEN, "N002", "해당 노트에 접근할 수 없습니다."),
 
     // Category (CT)
-    CATEGORY_ERROR(HttpStatus.BAD_REQUEST, "CT01", "카테고리 서비스 에러");
+    CATEGORY_NOT_FOUND(HttpStatus.NOT_FOUND, "CT01", "카테고리를 찾을 수 없습니다.");
 
     private final HttpStatus status;
     private final String code;
