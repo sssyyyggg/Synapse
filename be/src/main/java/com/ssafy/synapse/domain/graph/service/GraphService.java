@@ -117,16 +117,35 @@ public class GraphService {
         // 11. 노트 조회
         List<Note> notes = noteRepository.findAllById(noteIds);
 
-        // 12. 활성 ClusterSession 조회
+        // 12. soft delete 필터링 (deletedAt != null 제거)
+        List<Note> validNotes = notes.stream()
+                .filter(note -> note.getDeletedAt() == null)
+                .toList();
+
+        // 13. 유효 noteId Set
+        Set<Long> validNoteIds = new HashSet<>();
+        for (Note note : validNotes) {
+            validNoteIds.add(note.getNoteId());
+        }
+
+        // 14. edge 필터링 (삭제된 노트 포함된 간선 제거)
+        List<GraphEdgeDto> filteredEdges = edges.stream()
+                .filter(edge ->
+                        validNoteIds.contains(edge.sourceNoteId()) &&
+                                validNoteIds.contains(edge.targetNoteId())
+                )
+                .toList();
+
+        // 15. 활성 클러스터 세션 조회
         ClusteringSession clusterSession = clusteringSessionRepository
                 .findByUserIdAndIsActiveTrue(userId)
                 .orElseThrow(() -> new IllegalStateException("Active ClusterSession not found"));
 
-        // 13. 클러스터 조회
+        // 16. 클러스터 조회
         List<Cluster> clusters = clusterRepository
                 .findByClusterSessionId(clusterSession.getSessionId());
 
-        // 14. noteId -> clusterId 매핑 생성
+        // 17. noteId -> clusterId 매핑
         Map<Long, Long> noteToClusterMap = new HashMap<>();
 
         for (Cluster cluster : clusters) {
@@ -135,6 +154,7 @@ public class GraphService {
                     .findByClusterId(cluster.getClusterId())
                     .stream()
                     .map(mapping -> mapping.getNote().getNoteId())
+                    .filter(validNoteIds::contains)
                     .toList();
 
             for (Long noteId : clusterNoteIds) {
@@ -142,10 +162,10 @@ public class GraphService {
             }
         }
 
-        // 15. Node DTO 생성
+        // 18. Node DTO 생성
         List<GraphNodeDto> nodes = new ArrayList<>();
 
-        for (Note note : notes) {
+        for (Note note : validNotes) {
 
             nodes.add(new GraphNodeDto(
                     note.getNoteId(),
@@ -157,8 +177,8 @@ public class GraphService {
             ));
         }
 
-        // 16. 응답 반환
-        return new PersonalGraphResponse(nodes, edges);
+        // 19. 반환
+        return new PersonalGraphResponse(nodes, filteredEdges);
     }
 
     /**
