@@ -2,6 +2,7 @@ package com.ssafy.synapse.domain.graph.service;
 
 import com.ssafy.synapse.domain.graph.dto.GraphEdgeDto;
 import com.ssafy.synapse.domain.graph.dto.GraphNodeDto;
+import com.ssafy.synapse.domain.graph.dto.request.ManualEdgeRequest;
 import com.ssafy.synapse.domain.graph.dto.response.PersonalGraphResponse;
 import com.ssafy.synapse.domain.graph.entity.*;
 import com.ssafy.synapse.domain.cluster.entity.Cluster;
@@ -10,7 +11,9 @@ import com.ssafy.synapse.domain.graph.repository.*;
 import com.ssafy.synapse.domain.cluster.repository.ClusterRepository;
 import com.ssafy.synapse.domain.cluster.repository.ClusteringSessionRepository;
 import com.ssafy.synapse.domain.graph.repository.NoteClusterMappingRepository;
+import com.ssafy.synapse.domain.user.repository.UserRepository;
 import com.ssafy.synapse.domain.note.entity.Note;
+import com.ssafy.synapse.domain.user.entity.User;
 import com.ssafy.synapse.domain.note.repository.NoteRepository;
 import com.ssafy.synapse.global.enums.EdgeType;
 import lombok.RequiredArgsConstructor;
@@ -19,9 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 
-/**
- * 그래프 서비스
- */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -33,8 +33,9 @@ public class GraphService {
     private final NoteRepository noteRepository;
     private final EdgeRepository edgeRepository;
     private final ManualConnectRepository manualConnectRepository;
-    private final DisconnectEdgeRepository disconnectEdgeRepository;
+    private final ManualDisconnectRepository manualDisconnectRepository;
     private final EdgeSessionRepository edgeSessionRepository;
+    private final UserRepository userRepository;
 
     private final ClusteringSessionRepository clusteringSessionRepository;
     private final ClusterRepository clusterRepository;
@@ -57,7 +58,7 @@ public class GraphService {
         List<ManualConnect> manualEdges = manualConnectRepository.findByUserId(userId);
 
         // 4. 연결 끊기 조회
-        List<ManualDisconnect> disconnectEdges = disconnectEdgeRepository.findByUserId(userId);
+        List<ManualDisconnect> disconnectEdges = manualDisconnectRepository.findByUserId(userId);
 
         // 5. 간선 중복 제거를 위한 Map 생성
         Map<EdgeKey, GraphEdgeDto> edgeMap = new HashMap<>();
@@ -159,6 +160,63 @@ public class GraphService {
         // 16. 응답 반환
         return new PersonalGraphResponse(nodes, edges);
     }
+
+    /**
+     * 수동 연결 생성
+     */
+    public void connect(Long userId, ManualEdgeRequest request) {
+
+        // 사용자 조회
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+
+        Long n1 = Math.min(request.noteId1(), request.noteId2());
+        Long n2 = Math.max(request.noteId1(), request.noteId2());
+
+        // 기존 disconnect 제거
+        manualDisconnectRepository
+                .findByUserIdAndNote1IdAndNote2Id(userId, n1, n2)
+                .ifPresent(manualDisconnectRepository::delete);
+
+        // 이미 connect 존재하면 종료
+        if (manualConnectRepository.findByUserIdAndNote1IdAndNote2Id(userId, n1, n2).isPresent()) {
+            return;
+        }
+
+        // 수동 연결 생성
+        ManualConnect edge = ManualConnect.of(user, n1, n2);
+
+        manualConnectRepository.save(edge);
+    }
+
+    /**
+     * 수동 연결 해제
+     */
+    public void disconnect(Long userId, ManualEdgeRequest request) {
+
+        // 사용자 조회
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+
+        Long n1 = Math.min(request.noteId1(), request.noteId2());
+        Long n2 = Math.max(request.noteId1(), request.noteId2());
+
+        // 기존 connect 제거
+        manualConnectRepository
+                .findByUserIdAndNote1IdAndNote2Id(userId, n1, n2)
+                .ifPresent(manualConnectRepository::delete);
+
+        // 이미 disconnect 존재하면 종료
+        if (manualDisconnectRepository.findByUserIdAndNote1IdAndNote2Id(userId, n1, n2).isPresent()) {
+            return;
+        }
+
+        // 수동 disconnect 생성
+        ManualDisconnect edge = ManualDisconnect.of(user, n1, n2);
+
+        manualDisconnectRepository.save(edge);
+    }
+
 
     /**
      * 간선 키 (순서 무시)

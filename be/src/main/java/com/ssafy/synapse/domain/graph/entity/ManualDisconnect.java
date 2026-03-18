@@ -22,4 +22,13 @@ public class ManualDisconnect {
     private Long note1Id;
     private Long note2Id;
 
+    private ManualDisconnect(User user, Long note1Id, Long note2Id) {
+        this.user = user;
+        this.note1Id = note1Id;
+        this.note2Id = note2Id;
+    }
+
+    public static ManualDisconnect of(User user, Long n1, Long n2) {
+        return new ManualDisconnect(user, n1, n2);
+    }
 }
