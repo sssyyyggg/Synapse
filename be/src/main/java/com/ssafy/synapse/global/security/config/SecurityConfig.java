@@ -49,6 +49,7 @@ public class SecurityConfig {
 
                 // HTTP 요청에 대한 권한 제어
                 .authorizeHttpRequests(authorizeHttpRequests -> authorizeHttpRequests
+                        .requestMatchers("/test/kafka").permitAll() // 잠깐 해둔거!!!!!!!!! 영관 ㅎㅎㅎ
                         // 회원가입, 로그인 API는 인증 없이 접근 허용
                         .requestMatchers("/api/auth/**").permitAll()
                         // Swagger 관련 경로는 인증 없이 접근 허용
