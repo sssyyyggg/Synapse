@@ -51,6 +51,12 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorizeHttpRequests -> authorizeHttpRequests
                         // 회원가입, 로그인 API는 인증 없이 접근 허용
                         .requestMatchers("/api/auth/**").permitAll()
+                        // Swagger 관련 경로는 인증 없이 접근 허용
+                        .requestMatchers(
+                                "/v3/api-docs/**",
+                                "/swagger-ui/**",
+                                "/swagger-ui.html"
+                        ).permitAll()
                         // 그 외 모든 경로는 인증 필요
                         .anyRequest().authenticated()
                 )
