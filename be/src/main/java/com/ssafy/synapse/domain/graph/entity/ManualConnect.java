@@ -22,4 +22,15 @@ public class ManualConnect {
     private Long note1Id;
     private Long note2Id;
 
+    // 생성자
+    private ManualConnect(User user, Long note1Id, Long note2Id) {
+        this.user = user;
+        this.note1Id = note1Id;
+        this.note2Id = note2Id;
+    }
+
+    // 정적 팩토리 메서드
+    public static ManualConnect of(User user, Long n1, Long n2) {
+        return new ManualConnect(user, n1, n2);
+    }
 }
