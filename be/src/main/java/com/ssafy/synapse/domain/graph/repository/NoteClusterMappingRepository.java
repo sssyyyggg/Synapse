@@ -13,6 +13,6 @@ public interface NoteClusterMappingRepository extends JpaRepository<NoteClusterM
     /**
      * 특정 클러스터에 속한 노트 조회
      */
-    List<NoteClusterMapping> findByClusterId(Long clusterId);
+    List<NoteClusterMapping> findByClusterClusterId(Long clusterId);
 
 }

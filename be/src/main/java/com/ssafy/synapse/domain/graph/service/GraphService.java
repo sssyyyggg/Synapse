@@ -52,13 +52,13 @@ public class GraphService {
                 .orElseThrow(() -> new IllegalStateException("Active EdgeSession not found"));
 
         // 2. 자동 간선 조회
-        List<Edge> autoEdges = edgeRepository.findByEdgeSessionId(edgeSession.getEdgeSessionId());
+        List<Edge> autoEdges = edgeRepository.findByEdgeSessionEdgeSessionId(edgeSession.getEdgeSessionId());
 
         // 3. 수동 연결 조회
-        List<ManualConnect> manualEdges = manualConnectRepository.findByUserId(userId);
+        List<ManualConnect> manualEdges = manualConnectRepository.findByUserUserId(userId);
 
         // 4. 연결 끊기 조회
-        List<ManualDisconnect> disconnectEdges = manualDisconnectRepository.findByUserId(userId);
+        List<ManualDisconnect> disconnectEdges = manualDisconnectRepository.findByUserUserId(userId);
 
         // 5. 간선 중복 제거를 위한 Map 생성
         Map<EdgeKey, GraphEdgeDto> edgeMap = new HashMap<>();
@@ -138,12 +138,12 @@ public class GraphService {
 
         // 15. 활성 클러스터 세션 조회
         ClusteringSession clusterSession = clusteringSessionRepository
-                .findByUserIdAndIsActiveTrue(userId)
+                .findByUserUserIdAndIsActiveTrue(userId)
                 .orElseThrow(() -> new IllegalStateException("Active ClusterSession not found"));
 
         // 16. 클러스터 조회
         List<Cluster> clusters = clusterRepository
-                .findByClusterSessionId(clusterSession.getSessionId());
+                .findBySessionSessionId(clusterSession.getSessionId());
 
         // 17. noteId -> clusterId 매핑
         Map<Long, Long> noteToClusterMap = new HashMap<>();
@@ -151,7 +151,7 @@ public class GraphService {
         for (Cluster cluster : clusters) {
 
             List<Long> clusterNoteIds = noteClusterMappingRepository
-                    .findByClusterId(cluster.getClusterId())
+                    .findByClusterClusterId(cluster.getClusterId())
                     .stream()
                     .map(mapping -> mapping.getNote().getNoteId())
                     .filter(validNoteIds::contains)
@@ -195,11 +195,11 @@ public class GraphService {
 
         // 기존 disconnect 제거
         manualDisconnectRepository
-                .findByUserIdAndNote1IdAndNote2Id(userId, n1, n2)
+                .findByUserUserIdAndNote1IdAndNote2Id(userId, n1, n2)
                 .ifPresent(manualDisconnectRepository::delete);
 
         // 이미 connect 존재하면 종료
-        if (manualConnectRepository.findByUserIdAndNote1IdAndNote2Id(userId, n1, n2).isPresent()) {
+        if (manualConnectRepository.findByUserUserIdAndNote1IdAndNote2Id(userId, n1, n2).isPresent()) {
             return;
         }
 
@@ -223,11 +223,11 @@ public class GraphService {
 
         // 기존 connect 제거
         manualConnectRepository
-                .findByUserIdAndNote1IdAndNote2Id(userId, n1, n2)
+                .findByUserUserIdAndNote1IdAndNote2Id(userId, n1, n2)
                 .ifPresent(manualConnectRepository::delete);
 
         // 이미 disconnect 존재하면 종료
-        if (manualDisconnectRepository.findByUserIdAndNote1IdAndNote2Id(userId, n1, n2).isPresent()) {
+        if (manualDisconnectRepository.findByUserUserIdAndNote1IdAndNote2Id(userId, n1, n2).isPresent()) {
             return;
         }
 

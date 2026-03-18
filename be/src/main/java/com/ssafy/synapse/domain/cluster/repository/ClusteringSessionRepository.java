@@ -13,5 +13,5 @@ public interface ClusteringSessionRepository extends JpaRepository<ClusteringSes
     /**
      * 현재 활성 ClusteringSession 조회
      */
-    Optional<ClusteringSession> findByUserIdAndIsActiveTrue(Long userId);
+    Optional<ClusteringSession> findByUserUserIdAndIsActiveTrue(Long userId);
 }
