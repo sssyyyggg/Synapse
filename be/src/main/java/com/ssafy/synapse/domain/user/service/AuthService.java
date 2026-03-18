@@ -78,4 +78,10 @@ public class AuthService {
         
         return new AuthTokens(accessToken, refreshTokenString, refreshTokenValidityInSeconds);
     }
+    @Transactional
+    public void logout(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        refreshTokenRepository.deleteByUser(user);
+    }
 }

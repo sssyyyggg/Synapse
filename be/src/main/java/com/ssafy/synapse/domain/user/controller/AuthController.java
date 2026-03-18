@@ -5,7 +5,9 @@ import com.ssafy.synapse.domain.user.dto.LoginRequest;
 import com.ssafy.synapse.domain.user.dto.SignUpRequest;
 import com.ssafy.synapse.domain.user.dto.TokenResponse;
 import com.ssafy.synapse.domain.user.service.AuthService;
+import com.ssafy.synapse.global.security.userdetails.CustomUserDetails;
 import com.ssafy.synapse.global.util.ApiResponse;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -45,5 +47,25 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.success(
             TokenResponse.builder().accessToken(tokens.accessToken()).build()
         ));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponse<Void>> logout(
+            @AuthenticationPrincipal CustomUserDetails customUserDetails,
+            HttpServletResponse response) {
+        
+        if (customUserDetails != null) {
+            authService.logout(customUserDetails.getUser().getUserId());
+        }
+
+        // 쿠키 삭제 (MaxAge = 0)
+        Cookie cookie = new Cookie("refreshToken", null);
+        cookie.setHttpOnly(true);
+        cookie.setSecure(false);
+        cookie.setPath("/");
+        cookie.setMaxAge(0);
+        response.addCookie(cookie);
+
+        return ResponseEntity.ok(ApiResponse.success("로그아웃 성공"));
     }
 }
