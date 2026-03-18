@@ -1,27 +1,18 @@
 pipeline {
     agent any
-
     environment {
-        // 젠킨스 금고(Credentials)에서 도커 허브 ID와 로그인 정보 가져오기
         DOCKER_HUB_ID = credentials('docker-hub-id')
         REGISTRY_CREDENTIALS = 'docker-hub-creds'
         IMAGE_NAME = "synapse-fe"
     }
-
-    options {
-        skipDefaultCheckout(false)
-    }
+    options { skipDefaultCheckout(false) }
 
     stages {
         stage('1. 코드 가져오기 (Checkout)') {
-            steps {
-                checkout scm
-            }
+            steps { checkout scm }
         }
-
         stage('2. Frontend 이미지 빌드 및 Push') {
             steps {
-                // fe 폴더로 이동하여 Dockerfile 실행
                 dir('fe') {
                     script {
                         echo "Frontend Build & Push Start..."
@@ -33,27 +24,25 @@ pipeline {
                 }
             }
         }
-
         stage('3. EC2 서버에 배포 (Deploy)') {
             steps {
-                // infra 폴더로 이동하여 docker compose 실행 (호스트에 적용됨)
                 dir('infra') {
-                    script {
-                        echo "Deploying Frontend..."
-                        sh "docker compose pull synapse-fe"
-                        sh "docker compose up -d synapse-fe"
+                    // [핵심 변경] 프론트엔드도 마찬가지로 .env 파일을 챙겨줍니다.
+                    withCredentials([file(credentialsId: 'synapse-env-file', variable: 'ENV_FILE')]) {
+                        script {
+                            echo "Deploying Frontend..."
+                            sh 'cp ${ENV_FILE} .env' // 복사 완료!
+                            
+                            sh "docker compose pull synapse-fe"
+                            sh "docker compose up -d synapse-fe"
+                        }
                     }
                 }
             }
         }
     }
-    
     post {
-        success {
-            echo "✅ Frontend CI/CD Pipeline Successfully Completed!"
-        }
-        failure {
-            echo "❌ Frontend CI/CD Pipeline Failed. Please check the logs."
-        }
+        success { echo "✅ Frontend CI/CD Pipeline Successfully Completed!" }
+        failure { echo "❌ Frontend CI/CD Pipeline Failed. Please check the logs." }
     }
 }
