@@ -22,10 +22,11 @@ public enum ErrorCode {
     WRONG_PASSWORD(HttpStatus.BAD_REQUEST, "U003", "비밀번호가 일치하지 않습니다."),
 
     // Note (N)
-    NOTE_ERROR(HttpStatus.BAD_REQUEST, "N001", "노트 서비스 에러"),
+    NOTE_NOT_FOUND(HttpStatus.NOT_FOUND, "N001", "노트를 찾을 수 없습니다."),
+    NOTE_FORBIDDEN(HttpStatus.FORBIDDEN, "N002", "해당 노트에 접근할 수 없습니다."),
 
     // Category (CT)
-    CATEGORY_ERROR(HttpStatus.BAD_REQUEST, "CT01", "카테고리 서비스 에러");
+    CATEGORY_NOT_FOUND(HttpStatus.NOT_FOUND, "CT01", "카테고리를 찾을 수 없습니다.");
 
     private final HttpStatus status;
     private final String code;
