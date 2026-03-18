@@ -31,7 +31,7 @@ public class NoteController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @Valid @RequestBody NoteCreateRequest request
     ) {
-        return ApiResponse.success(noteService.createNote(userDetails.getUser(), request));
+        return ApiResponse.success(noteService.createNote(userDetails.getUser().getUserId(), request));
     }
 
     @GetMapping("/{noteId}")

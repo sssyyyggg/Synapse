@@ -9,6 +9,7 @@ import com.ssafy.synapse.domain.note.entity.Note;
 import com.ssafy.synapse.domain.note.repository.CategoryRepository;
 import com.ssafy.synapse.domain.note.repository.NoteRepository;
 import com.ssafy.synapse.domain.user.entity.User;
+import com.ssafy.synapse.domain.user.repository.UserRepository;
 import com.ssafy.synapse.global.enums.Visibility;
 import com.ssafy.synapse.global.exception.BusinessException;
 import com.ssafy.synapse.global.exception.ErrorCode;
@@ -22,14 +23,18 @@ import org.springframework.transaction.annotation.Transactional;
 public class NoteService {
 
     private final NoteRepository noteRepository;
+    private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
 
-    public NoteResponse createNote(User user, NoteCreateRequest request) {
+    public NoteResponse createNote(Long userId, NoteCreateRequest request) {
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
         Category category = null;
 
         if (request.getCategoryId() != null) {
-            category = categoryRepository.findByCategoryIdAndUser_UserId(request.getCategoryId(), user.getUserId())
+            category = categoryRepository.findByCategoryIdAndUser_UserId(request.getCategoryId(), userId)
                     .orElseThrow(() -> new BusinessException(ErrorCode.CATEGORY_NOT_FOUND));
         }
 
