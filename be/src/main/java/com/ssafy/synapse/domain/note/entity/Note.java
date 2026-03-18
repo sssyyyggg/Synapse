@@ -56,15 +56,19 @@ public class Note {
         this.title = title;
         this.content = content;
         this.visibility = visibility;
+        this.createdBy = user.getUserId();
     }
 
-    public void update(String title, String content, Visibility visibility) {
+    public void update(String title, String content) {
         this.title = title;
         this.content = content;
-        this.visibility = visibility;
     }
 
     public void softDelete() {
         this.deletedAt = LocalDateTime.now();
+    }
+
+    public void updateVisibility(Visibility visibility) {
+        this.visibility = visibility;
     }
 }

@@ -2,12 +2,15 @@ package com.ssafy.synapse.domain.note.service;
 
 import com.ssafy.synapse.domain.note.dto.request.NoteCreateRequest;
 import com.ssafy.synapse.domain.note.dto.request.NoteUpdateRequest;
+import com.ssafy.synapse.domain.note.dto.request.NoteVisibilityRequest;
 import com.ssafy.synapse.domain.note.dto.response.NoteResponse;
 import com.ssafy.synapse.domain.note.entity.Category;
 import com.ssafy.synapse.domain.note.entity.Note;
 import com.ssafy.synapse.domain.note.repository.CategoryRepository;
 import com.ssafy.synapse.domain.note.repository.NoteRepository;
 import com.ssafy.synapse.domain.user.entity.User;
+import com.ssafy.synapse.domain.user.repository.UserRepository;
+import com.ssafy.synapse.global.enums.Visibility;
 import com.ssafy.synapse.global.exception.BusinessException;
 import com.ssafy.synapse.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
@@ -20,56 +23,91 @@ import org.springframework.transaction.annotation.Transactional;
 public class NoteService {
 
     private final NoteRepository noteRepository;
+    private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
 
-    public NoteResponse createNote(User user, NoteCreateRequest request) {
+    public NoteResponse createNote(Long userId, NoteCreateRequest request) {
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
         Category category = null;
 
         if (request.getCategoryId() != null) {
-            category = categoryRepository.findByCategoryIdAndUser_UserId(request.getCategoryId(), user.getUserId())
-                    .orElseThrow(() -> new BusinessException(ErrorCode.CATEGORY_ERROR));
+            category = categoryRepository.findByCategoryIdAndUser_UserId(request.getCategoryId(), userId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.CATEGORY_NOT_FOUND));
         }
+
+        Visibility visibility = request.getVisibility() != null
+                ? request.getVisibility()
+                : Visibility.PRIVATE;
 
         Note note = noteRepository.save(new Note(
                 user,
                 category,
                 request.getTitle(),
                 request.getContent(),
-                request.getVisibility()
+                visibility
         ));
 
         return NoteResponse.from(note);
     }
 
-    public NoteResponse getNote(Long noteId) {
-
-        Note note = noteRepository.findByNoteIdAndDeletedAtIsNull(noteId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_ERROR));
-
+    public NoteResponse getNote(Long noteId, Long userId) {
+        Note note = getNoteOrThrow(noteId);
+        validateReadable(note, userId);
         return NoteResponse.from(note);
     }
 
-    public NoteResponse updateNote(Long noteId, NoteUpdateRequest request) {
-
-        Note note = noteRepository.findByNoteIdAndDeletedAtIsNull(noteId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_ERROR));
+    public NoteResponse updateNote(Long noteId, Long userId, NoteUpdateRequest request) {
+        Note note = getNoteOrThrow(noteId);
+        validateOwner(note, userId);
 
         note.update(
                 request.getTitle(),
-                request.getContent(),
-                request.getVisibility()
+                request.getContent()
         );
 
         return NoteResponse.from(note);
     }
 
-    public void deleteNote(Long noteId) {
-
-        Note note = noteRepository.findByNoteIdAndDeletedAtIsNull(noteId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_ERROR));
-
+    public void deleteNote(Long noteId, Long userId) {
+        Note note = getNoteOrThrow(noteId);
+        validateOwner(note, userId);
         note.softDelete();
     }
 
+    public NoteResponse updateVisibility(Long noteId, Long userId, NoteVisibilityRequest request) {
+        Note note = getNoteOrThrow(noteId);
+        validateOwner(note, userId);
+
+        note.updateVisibility(request.getVisibility());
+
+        return NoteResponse.from(note);
+    }
+
+    // =========================
+    // 공통 로직
+    // =========================
+
+    private Note getNoteOrThrow(Long noteId) {
+        return noteRepository.findByNoteIdAndDeletedAtIsNull(noteId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
+    }
+
+    private void validateOwner(Note note, Long userId) {
+        if (!note.getUser().getUserId().equals(userId)) {
+            throw new BusinessException(ErrorCode.NOTE_FORBIDDEN);
+        }
+    }
+
+    private void validateReadable(Note note, Long userId) {
+        boolean isOwner = note.getUser().getUserId().equals(userId);
+
+        if (isOwner) return;
+
+        if (note.getVisibility() == Visibility.PUBLIC) return;
+
+        throw new BusinessException(ErrorCode.NOTE_FORBIDDEN);
+    }
 }
