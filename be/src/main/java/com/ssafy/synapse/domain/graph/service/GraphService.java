@@ -1,12 +1,15 @@
 package com.ssafy.synapse.domain.graph.service;
 
-import com.ssafy.synapse.domain.graph.dto.GraphClusterDto;
 import com.ssafy.synapse.domain.graph.dto.GraphEdgeDto;
 import com.ssafy.synapse.domain.graph.dto.GraphNodeDto;
 import com.ssafy.synapse.domain.graph.dto.response.PersonalGraphResponse;
 import com.ssafy.synapse.domain.graph.entity.*;
+import com.ssafy.synapse.domain.cluster.entity.Cluster;
+import com.ssafy.synapse.domain.cluster.entity.ClusteringSession;
 import com.ssafy.synapse.domain.graph.repository.*;
-import com.ssafy.synapse.domain.cluster.repository.*;
+import com.ssafy.synapse.domain.cluster.repository.ClusterRepository;
+import com.ssafy.synapse.domain.cluster.repository.ClusteringSessionRepository;
+import com.ssafy.synapse.domain.graph.repository.NoteClusterMappingRepository;
 import com.ssafy.synapse.domain.note.entity.Note;
 import com.ssafy.synapse.domain.note.repository.NoteRepository;
 import com.ssafy.synapse.global.enums.EdgeType;
@@ -24,40 +27,42 @@ import java.util.*;
 @Transactional(readOnly = true)
 public class GraphService {
 
-    /** 자동 간선 유사도 임계치 */
+    // 자동 간선 유사도 임계치
     private static final double EDGE_THRESHOLD = 0.7;
 
     private final NoteRepository noteRepository;
     private final EdgeRepository edgeRepository;
-    private final ManualEdgeRepository manualEdgeRepository;
+    private final ManualConnectRepository manualConnectRepository;
     private final DisconnectEdgeRepository disconnectEdgeRepository;
+    private final EdgeSessionRepository edgeSessionRepository;
+
+    private final ClusteringSessionRepository clusteringSessionRepository;
     private final ClusterRepository clusterRepository;
     private final NoteClusterMappingRepository noteClusterMappingRepository;
-    private final EdgeSessionRepository edgeSessionRepository;
 
     /**
      * 개인 그래프 조회
      */
     public PersonalGraphResponse getPersonalGraph(Long userId) {
 
-        /** 1️⃣ 활성 EdgeSession 조회 */
+        // 1. 활성 EdgeSession 조회
         EdgeSession edgeSession = edgeSessionRepository
                 .findActiveSession(userId)
                 .orElseThrow(() -> new IllegalStateException("Active EdgeSession not found"));
 
-        /** 2️⃣ 자동 간선 조회 */
+        // 2. 자동 간선 조회
         List<Edge> autoEdges = edgeRepository.findByEdgeSessionId(edgeSession.getEdgeSessionId());
 
-        /** 3️⃣ 수동 간선 조회 */
-        List<ManualEdge> manualEdges = manualEdgeRepository.findByUserId(userId);
+        // 3. 수동 연결 조회
+        List<ManualConnect> manualEdges = manualConnectRepository.findByUserId(userId);
 
-        /** 4️⃣ 끊어진 간선 조회 */
-        List<DisconnectEdge> disconnectEdges = disconnectEdgeRepository.findByUserId(userId);
+        // 4. 연결 끊기 조회
+        List<ManualDisconnect> disconnectEdges = disconnectEdgeRepository.findByUserId(userId);
 
-        /** 5️⃣ edgeMap 생성 (중복 방지용) */
+        // 5. 간선 중복 제거를 위한 Map 생성
         Map<EdgeKey, GraphEdgeDto> edgeMap = new HashMap<>();
 
-        /** 6️⃣ 자동 간선 추가 (threshold 적용) */
+        // 6. 자동 간선 추가 (threshold 이상만)
         for (Edge edge : autoEdges) {
 
             if (edge.getSimilarityScore() < EDGE_THRESHOLD) {
@@ -66,47 +71,41 @@ public class GraphService {
 
             EdgeKey key = EdgeKey.of(edge.getNote1Id(), edge.getNote2Id());
 
-            edgeMap.put(
-                    key,
-                    new GraphEdgeDto(
-                            edge.getEdgeId(),
-                            edge.getNote1Id(),
-                            edge.getNote2Id(),
-                            edge.getSimilarityScore(),
-                            EdgeType.AUTO
-                    )
-            );
+            edgeMap.put(key, new GraphEdgeDto(
+                    edge.getEdgeId(),
+                    edge.getNote1Id(),
+                    edge.getNote2Id(),
+                    edge.getSimilarityScore(),
+                    EdgeType.AUTO
+            ));
         }
 
-        /** 7️⃣ 수동 간선 추가 (항상 포함) */
-        for (ManualEdge edge : manualEdges) {
+        // 7. 수동 연결 추가 (항상 포함, AUTO 덮어쓰기)
+        for (ManualConnect edge : manualEdges) {
 
             EdgeKey key = EdgeKey.of(edge.getNote1Id(), edge.getNote2Id());
 
-            edgeMap.put(
-                    key,
-                    new GraphEdgeDto(
-                            edge.getManualEdgeId(),
-                            edge.getNote1Id(),
-                            edge.getNote2Id(),
-                            null,
-                            EdgeType.MANUAL
-                    )
-            );
+            edgeMap.put(key, new GraphEdgeDto(
+                    edge.getManualConnectId(),
+                    edge.getNote1Id(),
+                    edge.getNote2Id(),
+                    null,
+                    EdgeType.MANUAL
+            ));
         }
 
-        /** 8️⃣ 연결 끊기 적용 */
-        for (DisconnectEdge edge : disconnectEdges) {
+        // 8. 연결 끊기 적용 (간선 제거)
+        for (ManualDisconnect edge : disconnectEdges) {
 
             EdgeKey key = EdgeKey.of(edge.getNote1Id(), edge.getNote2Id());
 
             edgeMap.remove(key);
         }
 
-        /** 9️⃣ 최종 간선 리스트 */
+        // 9. 최종 간선 리스트 생성
         List<GraphEdgeDto> edges = new ArrayList<>(edgeMap.values());
 
-        /** 10️⃣ 노드 ID 수집 */
+        // 10. 노드 ID 수집
         Set<Long> noteIds = new HashSet<>();
 
         for (GraphEdgeDto edge : edges) {
@@ -114,10 +113,35 @@ public class GraphService {
             noteIds.add(edge.targetNoteId());
         }
 
-        /** 11️⃣ 노트 조회 */
+        // 11. 노트 조회
         List<Note> notes = noteRepository.findAllById(noteIds);
 
-        /** 12️⃣ Node DTO 생성 */
+        // 12. 활성 ClusterSession 조회
+        ClusteringSession clusterSession = clusteringSessionRepository
+                .findByUserIdAndIsActiveTrue(userId)
+                .orElseThrow(() -> new IllegalStateException("Active ClusterSession not found"));
+
+        // 13. 클러스터 조회
+        List<Cluster> clusters = clusterRepository
+                .findByClusterSessionId(clusterSession.getSessionId());
+
+        // 14. noteId -> clusterId 매핑 생성
+        Map<Long, Long> noteToClusterMap = new HashMap<>();
+
+        for (Cluster cluster : clusters) {
+
+            List<Long> clusterNoteIds = noteClusterMappingRepository
+                    .findByClusterId(cluster.getClusterId())
+                    .stream()
+                    .map(mapping -> mapping.getNote().getNoteId())
+                    .toList();
+
+            for (Long noteId : clusterNoteIds) {
+                noteToClusterMap.put(noteId, cluster.getClusterId());
+            }
+        }
+
+        // 15. Node DTO 생성
         List<GraphNodeDto> nodes = new ArrayList<>();
 
         for (Note note : notes) {
@@ -125,39 +149,15 @@ public class GraphService {
             nodes.add(new GraphNodeDto(
                     note.getNoteId(),
                     note.getTitle(),
-                    null,
+                    noteToClusterMap.get(note.getNoteId()),
                     note.getIsCore(),
-                    note.getCategoryId(),
+                    note.getCategory().getCategoryId(),
                     note.getCreatedAt()
             ));
         }
 
-        /** 13️⃣ 클러스터 조회 */
-        List<Cluster> clusters = clusterRepository.findAll();
-
-        List<GraphClusterDto> clusterDtos = new ArrayList<>();
-
-        for (Cluster cluster : clusters) {
-
-            List<Long> clusterNoteIds = noteClusterMappingRepository
-                    .findByClusterId(cluster.getClusterId())
-                    .stream()
-                    .map(mapping -> mapping.getNoteId())
-                    .toList();
-
-            clusterDtos.add(new GraphClusterDto(
-                    cluster.getClusterId(),
-                    cluster.getClusterIdx(),
-                    clusterNoteIds
-            ));
-        }
-
-        /** 14️⃣ 응답 반환 */
-        return new PersonalGraphResponse(
-                nodes,
-                edges,
-                clusterDtos
-        );
+        // 16. 응답 반환
+        return new PersonalGraphResponse(nodes, edges);
     }
 
     /**
@@ -174,20 +174,13 @@ public class GraphService {
         }
 
         static EdgeKey of(Long n1, Long n2) {
-
-            if (n1 < n2) {
-                return new EdgeKey(n1, n2);
-            }
-
-            return new EdgeKey(n2, n1);
+            return (n1 < n2) ? new EdgeKey(n1, n2) : new EdgeKey(n2, n1);
         }
 
         @Override
         public boolean equals(Object o) {
-
             if (this == o) return true;
             if (!(o instanceof EdgeKey key)) return false;
-
             return a.equals(key.a) && b.equals(key.b);
         }
 

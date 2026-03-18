@@ -20,13 +20,7 @@ public record PersonalGraphResponse(
                 description = "노드 간 연결된 간선 정보",
                 requiredMode = Schema.RequiredMode.REQUIRED
         )
-        List<GraphEdgeDto> edges,
-
-        @Schema(
-                description = "그래프 클러스터 정보",
-                requiredMode = Schema.RequiredMode.REQUIRED
-        )
-        List<GraphClusterDto> clusters
+        List<GraphEdgeDto> edges
 
 ) {
 }

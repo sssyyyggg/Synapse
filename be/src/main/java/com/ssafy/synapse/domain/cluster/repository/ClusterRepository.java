@@ -13,6 +13,5 @@ public interface ClusterRepository extends JpaRepository<Cluster, Long> {
     /**
      * 특정 클러스터 세션의 군집 조회
      */
-    List<Cluster> findBySessionId(Long sessionId);
-
+    List<Cluster> findByClusterSessionId(Long clusterSessionId);
 }
