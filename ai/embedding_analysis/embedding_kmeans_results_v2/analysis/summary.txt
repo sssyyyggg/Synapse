@@ -1,0 +1,12 @@
+Embedding model comparison summary
+==================================================
+Top model: BAAI/bge-m3
+ARI: 0.187703
+NMI: 0.396351
+V_measure: 0.396351
+category_delta_mean: 0.067314
+cluster_delta_mean: 0.114608
+embedding_time_ms_per_sample: 104.586455
+kmeans_fit_time_ms_per_sample: 2.944572
+kmeans_predict_time_ms_per_sample: 0.003773
+composite_score: 0.689785

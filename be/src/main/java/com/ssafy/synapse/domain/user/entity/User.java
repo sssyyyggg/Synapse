@@ -3,6 +3,7 @@ package com.ssafy.synapse.domain.user.entity;
 import com.ssafy.synapse.global.enums.SocialType;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
@@ -36,4 +37,26 @@ public class User {
     private LocalDateTime updatedAt; // 수정일
 
     private LocalDateTime deletedAt; // 탈퇴일 (Soft Delete용)
+
+    @Builder
+    public User(String email, String nickname, String password, String profileImage, SocialType socialType, String socialUserId) {
+        this.email = email;
+        this.nickname = nickname;
+        this.password = password;
+        this.profileImage = profileImage;
+        this.socialType = socialType;
+        this.socialUserId = socialUserId;
+    }
+
+    public void updateNickname(String nickname) {
+        this.nickname = nickname;
+    }
+
+    public void updateProfileImage(String profileImage) {
+        this.profileImage = profileImage;
+    }
+
+    public void updatePassword(String password) {
+        this.password = password;
+    }
 }

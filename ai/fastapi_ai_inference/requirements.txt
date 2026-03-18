@@ -1,0 +1,17 @@
+#pip install torch==2.9.0 --index-url https://download.pytorch.org/whl/cu129
+fastapi==0.128.0
+uvicorn[standard]==0.40.0
+pydantic==2.12.5
+python-dotenv==1.2.1
+httpx==0.28.1
+
+numpy==2.1.0
+transformers==4.56.0
+accelerate==1.10.1
+bitsandbytes==0.49.1
+safetensors==0.7.0
+huggingface-hub
+peft==0.17.1
+vllm==0.13.0
+
+sentence-transformers

@@ -1,0 +1,6 @@
+{
+  "best_epoch": 4,
+  "best_rougeL": 0.5863353985372812,
+  "selection_metric": "rougeL",
+  "global_step": 884
+}
