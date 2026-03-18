@@ -54,27 +54,14 @@ public class NoteService {
     }
 
     public NoteResponse getNote(Long noteId, Long userId) {
-
-        Note note = noteRepository.findByNoteIdAndDeletedAtIsNull(noteId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
-
-        boolean isOwner = note.getUser().getUserId().equals(userId);
-
-        if (!isOwner && note.getVisibility() != Visibility.PUBLIC) {
-            throw new BusinessException(ErrorCode.NOTE_FORBIDDEN);
-        }
-
+        Note note = getNoteOrThrow(noteId);
+        validateReadable(note, userId);
         return NoteResponse.from(note);
     }
 
     public NoteResponse updateNote(Long noteId, Long userId, NoteUpdateRequest request) {
-
-        Note note = noteRepository.findByNoteIdAndDeletedAtIsNull(noteId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
-
-        if (!note.getUser().getUserId().equals(userId)) {
-            throw new BusinessException(ErrorCode.NOTE_FORBIDDEN);
-        }
+        Note note = getNoteOrThrow(noteId);
+        validateOwner(note, userId);
 
         note.update(
                 request.getTitle(),
@@ -85,27 +72,42 @@ public class NoteService {
     }
 
     public void deleteNote(Long noteId, Long userId) {
-
-        Note note = noteRepository.findByNoteIdAndDeletedAtIsNull(noteId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
-
-        if (!note.getUser().getUserId().equals(userId)) {
-            throw new BusinessException(ErrorCode.NOTE_FORBIDDEN);
-        }
-
+        Note note = getNoteOrThrow(noteId);
+        validateOwner(note, userId);
         note.softDelete();
     }
 
     public NoteResponse updateVisibility(Long noteId, Long userId, NoteVisibilityRequest request) {
-        Note note = noteRepository.findByNoteIdAndDeletedAtIsNull(noteId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
-
-        if (!note.getUser().getUserId().equals(userId)) {
-            throw new BusinessException(ErrorCode.NOTE_FORBIDDEN);
-        }
+        Note note = getNoteOrThrow(noteId);
+        validateOwner(note, userId);
 
         note.updateVisibility(request.getVisibility());
 
         return NoteResponse.from(note);
+    }
+
+    // =========================
+    // 공통 로직
+    // =========================
+
+    private Note getNoteOrThrow(Long noteId) {
+        return noteRepository.findByNoteIdAndDeletedAtIsNull(noteId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
+    }
+
+    private void validateOwner(Note note, Long userId) {
+        if (!note.getUser().getUserId().equals(userId)) {
+            throw new BusinessException(ErrorCode.NOTE_FORBIDDEN);
+        }
+    }
+
+    private void validateReadable(Note note, Long userId) {
+        boolean isOwner = note.getUser().getUserId().equals(userId);
+
+        if (isOwner) return;
+
+        if (note.getVisibility() == Visibility.PUBLIC) return;
+
+        throw new BusinessException(ErrorCode.NOTE_FORBIDDEN);
     }
 }
