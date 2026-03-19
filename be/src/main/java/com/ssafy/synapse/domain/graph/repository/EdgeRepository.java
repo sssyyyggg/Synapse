@@ -13,6 +13,6 @@ public interface EdgeRepository extends JpaRepository<Edge, Long> {
     /**
      * 특정 EdgeSession에 속한 자동 간선 조회
      */
-    List<Edge> findByEdgeSessionId(Long edgeSessionId);
+    List<Edge> findByEdgeSessionEdgeSessionId(Long edgeSessionId);
 
 }

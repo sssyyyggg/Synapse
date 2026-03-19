@@ -17,7 +17,7 @@ public interface EdgeSessionRepository extends JpaRepository<EdgeSession, Long> 
     @Query("""
         select e
         from EdgeSession e
-        where e.userId = :userId
+        where e.user.id = :userId
         and e.isActive = true
     """)
     Optional<EdgeSession> findActiveSession(Long userId);

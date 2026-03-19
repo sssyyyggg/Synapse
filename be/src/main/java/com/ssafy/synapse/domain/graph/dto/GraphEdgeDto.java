@@ -1,7 +1,6 @@
 package com.ssafy.synapse.domain.graph.dto;
 
 import com.ssafy.synapse.domain.graph.entity.Edge;
-import com.ssafy.synapse.domain.graph.entity.ManualEdge;
 import com.ssafy.synapse.global.enums.EdgeType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMax;
@@ -58,9 +57,9 @@ public record GraphEdgeDto(
         );
     }
 
-    public static GraphEdgeDto manual(ManualEdge edge) {
+    public static GraphEdgeDto manual(Edge edge) {
         return new GraphEdgeDto(
-                edge.getManualEdgeId(),
+                edge.getEdgeId(),
                 edge.getNote1Id(),
                 edge.getNote2Id(),
                 null,

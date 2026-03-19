@@ -3,15 +3,15 @@ package com.ssafy.synapse.kafka.event;
 import com.ssafy.synapse.global.enums.EntityType;
 import com.ssafy.synapse.global.enums.EventType;
 import jakarta.persistence.*;
-import lombok.AccessLevel;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
+import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.LocalDateTime;
 
 @Entity
 @Getter
+@Builder
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "Event_log")
 public class EventLog {

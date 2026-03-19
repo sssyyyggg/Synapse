@@ -3,14 +3,14 @@ package com.ssafy.synapse.kafka.event;
 import com.ssafy.synapse.global.enums.EntityType;
 import com.ssafy.synapse.global.enums.EventType;
 import jakarta.persistence.*;
-import lombok.AccessLevel;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
+import lombok.*;
 
 import java.time.LocalDateTime;
 
 @Entity
 @Getter
+@Builder
+@AllArgsConstructor(access = AccessLevel.PRIVATE)
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "Dead_letter_event")
 public class DeadLetterEvent {

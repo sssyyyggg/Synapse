@@ -1,6 +1,5 @@
 package com.ssafy.synapse.domain.graph.entity;
 
-import com.ssafy.synapse.domain.note.entity.Note;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
