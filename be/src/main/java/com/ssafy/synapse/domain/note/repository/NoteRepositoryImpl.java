@@ -3,6 +3,7 @@ package com.ssafy.synapse.domain.note.repository;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.jpa.impl.JPAQueryFactory;
+import com.ssafy.synapse.domain.note.dto.request.NoteSearchCondition;
 import com.ssafy.synapse.domain.note.entity.Note;
 import com.ssafy.synapse.domain.note.entity.QNote;
 import com.ssafy.synapse.global.enums.NoteSearchType;
@@ -20,53 +21,32 @@ public class NoteRepositoryImpl implements NoteRepositoryCustom {
     private final JPAQueryFactory queryFactory;
 
     @Override
-    public List<Note> searchNotes(Long userId, String keyword, NoteSearchType type) {
+    public List<Note> searchNotes(NoteSearchCondition condition) {
 
         QNote note = QNote.note;
-
-        BooleanBuilder builder = new BooleanBuilder();
-
-        // 기본 조건
-        builder.and(note.user.userId.eq(userId));
-        builder.and(note.deletedAt.isNull());
-
-        // 검색 조건
-        if (keyword != null && !keyword.isBlank() && type != NoteSearchType.AUTHOR) {
-            builder.and(buildSearchCondition(note, keyword, type));
-        }
 
         return queryFactory
                 .selectFrom(note)
                 .leftJoin(note.category).fetchJoin()
                 .leftJoin(note.user).fetchJoin()
-                .where(builder)
+                .where(buildCondition(condition))
                 .orderBy(
-                        note.isCore.desc(),   // 핵심 노트 우선
+                        note.isCore.desc(),
                         note.createdAt.desc()
                 )
                 .fetch();
     }
 
     @Override
-    public Page<Note> searchPublicNotes(String keyword, NoteSearchType type, Pageable pageable) {
+    public Page<Note> searchNotesPage(NoteSearchCondition condition, Pageable pageable) {
 
         QNote note = QNote.note;
-
-        BooleanBuilder builder = new BooleanBuilder();
-
-        // 🔥 public 핵심 조건
-        builder.and(note.visibility.eq(Visibility.PUBLIC));
-        builder.and(note.deletedAt.isNull());
-
-        if (keyword != null && !keyword.isBlank()) {
-            builder.and(buildPublicSearchCondition(note, keyword, type));
-        }
 
         List<Note> content = queryFactory
                 .selectFrom(note)
                 .leftJoin(note.category).fetchJoin()
                 .leftJoin(note.user).fetchJoin()
-                .where(builder)
+                .where(buildCondition(condition))
                 .offset(pageable.getOffset())
                 .limit(pageable.getPageSize())
                 .orderBy(
@@ -78,31 +58,45 @@ public class NoteRepositoryImpl implements NoteRepositoryCustom {
         Long total = queryFactory
                 .select(note.count())
                 .from(note)
-                .where(builder)
+                .where(buildCondition(condition))
                 .fetchOne();
 
         return new PageImpl<>(content, pageable, total != null ? total : 0);
     }
 
-    private BooleanExpression buildSearchCondition(QNote note, String keyword, NoteSearchType type) {
+    private BooleanBuilder buildCondition(NoteSearchCondition condition) {
 
-        return switch (type) {
-            case TITLE -> note.title.containsIgnoreCase(keyword);
+        QNote note = QNote.note;
+        BooleanBuilder builder = new BooleanBuilder();
 
-            case CONTENT -> note.content.containsIgnoreCase(keyword);
+        // 공통 조건
+        builder.and(note.deletedAt.isNull());
 
-            case TITLE_CONTENT -> note.title.containsIgnoreCase(keyword)
-                    .or(note.content.containsIgnoreCase(keyword));
+        // 개인 노트
+        if (condition.getUserId() != null) {
+            builder.and(note.user.userId.eq(condition.getUserId()));
+        }
 
-            case CATEGORY -> note.category.categoryName.containsIgnoreCase(keyword);
+        // 공개 노트
+        if (condition.getVisibility() != null) {
+            builder.and(note.visibility.eq(condition.getVisibility()));
+        }
 
-            case AUTHOR -> null;
-        };
+        // 검색 조건
+        if (condition.getKeyword() != null && !condition.getKeyword().isBlank()) {
+            builder.and(buildSearchCondition(note, condition));
+        }
+
+        return builder;
     }
 
-    private BooleanExpression buildPublicSearchCondition(QNote note, String keyword, NoteSearchType type) {
+    private BooleanExpression buildSearchCondition(QNote note, NoteSearchCondition condition) {
+
+        String keyword = condition.getKeyword();
+        NoteSearchType type = condition.getType();
 
         return switch (type) {
+
             case TITLE -> note.title.containsIgnoreCase(keyword);
 
             case CONTENT -> note.content.containsIgnoreCase(keyword);
