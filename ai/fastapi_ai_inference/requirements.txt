@@ -13,5 +13,9 @@ safetensors==0.7.0
 huggingface-hub
 peft==0.17.1
 vllm==0.13.0
-
 sentence-transformers
+
+aiokafka
+sqlalchemy>=2.0
+pymysql
+greenlet

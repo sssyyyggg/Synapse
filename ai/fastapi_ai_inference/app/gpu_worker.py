@@ -7,7 +7,7 @@ from app.job_store import InMemoryJobStore
 from app.model_manager import ModelManager
 from app.services.embed_service import EmbedService
 from app.services.summary_service import SummaryService
-from app.services.compose_service import ComposeService
+from fastapi_ai_inference.app.services.warmup_service import ComposeService
 from app.callback_client import CallbackClient
 
 
