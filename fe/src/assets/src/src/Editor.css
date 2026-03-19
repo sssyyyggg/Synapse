@@ -1,0 +1,26 @@
+/* 에디터 기본 레이아웃 */
+.editor-wrapper {
+  max-width: 800px;
+  margin: 50px auto;
+  padding: 40px;
+  font-family: 'Inter', sans-serif;
+}
+
+/* TipTap 에디터 내부 포커스 시 테두리 제거 */
+.tiptap {
+  outline: none;
+  min-height: 500px;
+}
+
+/* 노션 스타일의 텍스트 간격 및 크기 */
+.tiptap h1 { font-size: 2.5em; margin-bottom: 0.5em; }
+.tiptap h2 { font-size: 1.8em; margin-top: 1.5em; }
+.tiptap p { line-height: 1.6; margin-bottom: 0.5em; color: #37352f; }
+
+/* 인용구 스타일 */
+.tiptap blockquote {
+  border-left: 3px solid #37352f;
+  padding-left: 1rem;
+  font-style: italic;
+  color: #666;
+}

@@ -1,4 +1,11 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useEditor, EditorContent } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import { Markdown } from 'tiptap-markdown';
+import Link from '@tiptap/extension-link';
+import TaskList from '@tiptap/extension-task-list';
+import TaskItem from '@tiptap/extension-task-item';
+import './WorkspaceEditorView.css';
 
 import type { Note } from '../../shared/mocks/workspaceData';
 
@@ -12,6 +19,29 @@ interface WorkspaceEditorViewProps {
 const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggleFullWidth, onCloseEditor, note }) => {
   const [width, setWidth] = useState(500); // Initial side mode width
   const isResizing = useRef(false);
+
+  const editor = useEditor({
+    extensions: [
+      StarterKit,
+      Markdown,
+      Link.configure({ openOnClick: false }),
+      TaskList,
+      TaskItem.configure({ nested: true }),
+    ],
+    content: note?.content || '',
+    onUpdate: ({ editor }) => {
+      // Mock save logic (Now saves as native markdown instead of HTML)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      console.log('Markdown updated:', (editor.storage as any).markdown.getMarkdown());
+    },
+  });
+
+  // Sync editor content when current note switches
+  useEffect(() => {
+    if (editor && note) {
+      editor.commands.setContent(note.content, { emitUpdate: false });
+    }
+  }, [note?.id, editor]);
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
@@ -127,11 +157,9 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
           <hr className="border-gray-300 mb-8" />
 
           {/* Markdown Content */}
-          <textarea 
-            className="w-full h-full min-h-[500px] text-gray-700 leading-relaxed resize-none focus:outline-none border-none bg-transparent"
-            defaultValue={note.content}
-            placeholder="마크다운 에디터 내용이 이곳에 들어갑니다..."
-          ></textarea>
+          <div className="w-full h-full min-h-[500px]">
+             <EditorContent editor={editor} />
+          </div>
         </div>
       ) : (
         <div className="flex-1 flex items-center justify-center text-gray-400">
