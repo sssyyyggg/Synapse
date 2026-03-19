@@ -1,29 +1,16 @@
-// 파일 위치: 프로젝트루트/be/Jenkinsfile
-
 pipeline {
     agent any
-
     environment {
-        // [필수 수정] 본인의 Docker Hub 아이디로 변경하세요!
         DOCKER_HUB_ID = credentials('docker-hub-id')
         IMAGE_NAME = "synapse-be"
-        // 젠킨스 Credentials에 등록해둔 Docker Hub 로그인 ID
         REGISTRY_CREDENTIALS = 'docker-hub-creds'
     }
-
-    // Git에서 코드를 가져왔을 때 'be' 폴더에 변경사항이 있는지 확인하여
-    // 변경사항이 있을 때만 이 파이프라인을 실행시키는 최적화 옵션입니다.
-    options {
-        skipDefaultCheckout(false)
-    }
+    options { skipDefaultCheckout(false) }
 
     stages {
         stage('1. 코드 가져오기 (Checkout)') {
-            steps {
-                checkout scm
-            }
+            steps { checkout scm }
         }
-
         stage('2. Spring Boot 빌드') {
             steps {
                 dir('be') {
@@ -33,12 +20,10 @@ pipeline {
                 }
             }
         }
-
         stage('3. Docker 이미지 빌드 및 Push') {
             steps {
                 dir('be') {
                     script {
-                        // Docker Hub에 로그인하여 빌드 및 푸시
                         docker.withRegistry('', REGISTRY_CREDENTIALS) {
                             def beImage = docker.build("${DOCKER_HUB_ID}/${IMAGE_NAME}:latest")
                             beImage.push()
@@ -47,29 +32,25 @@ pipeline {
                 }
             }
         }
-
         stage('4. EC2 서버에 배포 (Deploy)') {
             steps {
-                // SCM에서 받아온 최신 infra 폴더의 docker-compose.yml을 사용하여 배포합니다.
-                // 젠킨스 컨테이너가 호스트의 docker.sock을 공유하므로, 여기서 실행한 compose 명령어는 EC2 호스트에 그대로 적용됩니다!
                 dir('infra') {
-                    script {
-                        echo "Deploying Backend..."
-                        // 최신 이미지를 다운받고 백엔드 컨테이너만 재시작합니다.
-                        sh "docker compose pull synapse-be"
-                        sh "docker compose up -d synapse-be"
+                    // [핵심 변경] 젠킨스 금고에 등록한 .env 파일을 가져와서 infra 폴더에 복사합니다.
+                    withCredentials([file(credentialsId: 'synapse-env-file', variable: 'ENV_FILE')]) {
+                        script {
+                            echo "Deploying Backend..."
+                            sh "cp ${ENV_FILE} .env" // 복사 완료! 이제 에러 없이 실행됩니다.
+                            
+                            sh "docker compose pull synapse-be"
+                            sh "docker compose up -d synapse-be"
+                        }
                     }
                 }
             }
         }
     }
-    
     post {
-        success {
-            echo "✅ Backend CI/CD Pipeline Successfully Completed!"
-        }
-        failure {
-            echo "❌ Backend CI/CD Pipeline Failed. Please check the logs."
-        }
+        success { echo "✅ Backend CI/CD Pipeline Successfully Completed!" }
+        failure { echo "❌ Backend CI/CD Pipeline Failed. Please check the logs." }
     }
 }
