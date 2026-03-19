@@ -91,6 +91,10 @@ public class CategoryService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
+        if (categoryRepository.existsByUser_UserIdAndCategoryName(userId, request.getCategoryName())) {
+            throw new BusinessException(ErrorCode.DUPLICATE_CATEGORY_NAME);
+        }
+
         Category category = Category.builder()
                 .user(user)
                 .categoryName(request.getCategoryName())
@@ -103,6 +107,10 @@ public class CategoryService {
     public CategoryResponse updateCategory(Long categoryId, Long userId, CategoryRequest request) {
         Category category = categoryRepository.findByCategoryIdAndUser_UserId(categoryId, userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.CATEGORY_NOT_FOUND));
+
+        if (categoryRepository.existsByUser_UserIdAndCategoryName(userId, request.getCategoryName())) {
+            throw new BusinessException(ErrorCode.DUPLICATE_CATEGORY_NAME);
+        }
 
         category.updateCategoryName(request.getCategoryName());
         return CategoryResponse.from(category);
