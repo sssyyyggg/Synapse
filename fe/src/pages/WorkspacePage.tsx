@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import WorkspaceSidebar from '../widgets/workspace/WorkspaceSidebar';
 import WorkspaceTabBar from '../widgets/workspace/WorkspaceTabBar';
 import WorkspaceGraphView from '../widgets/workspace/WorkspaceGraphView';
