@@ -5,6 +5,7 @@ import com.ssafy.synapse.domain.graph.repository.ManualDisconnectRepository;
 import com.ssafy.synapse.domain.note.dto.request.NoteCreateRequest;
 import com.ssafy.synapse.domain.note.dto.request.NoteUpdateRequest;
 import com.ssafy.synapse.domain.note.dto.request.NoteVisibilityRequest;
+import com.ssafy.synapse.domain.note.dto.response.CategoryNoteGroupResponse;
 import com.ssafy.synapse.domain.note.dto.response.NoteResponse;
 import com.ssafy.synapse.domain.note.entity.Category;
 import com.ssafy.synapse.domain.note.entity.Note;
@@ -12,12 +13,17 @@ import com.ssafy.synapse.domain.note.repository.CategoryRepository;
 import com.ssafy.synapse.domain.note.repository.NoteRepository;
 import com.ssafy.synapse.domain.user.entity.User;
 import com.ssafy.synapse.domain.user.repository.UserRepository;
+import com.ssafy.synapse.global.enums.NoteSearchType;
 import com.ssafy.synapse.global.enums.Visibility;
 import com.ssafy.synapse.global.exception.BusinessException;
 import com.ssafy.synapse.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -93,6 +99,28 @@ public class NoteService {
         note.updateVisibility(request.getVisibility());
 
         return NoteResponse.from(note);
+    }
+
+    public List<CategoryNoteGroupResponse> getPersonalNotes(
+            Long userId,
+            String keyword,
+            NoteSearchType type
+    ) {
+
+        List<Note> notes = noteRepository.searchNotes(userId, keyword, type);
+
+        Map<Category, List<Note>> grouped = notes.stream()
+                .collect(Collectors.groupingBy(Note::getCategory));
+
+        return grouped.entrySet().stream()
+                // Uncategorized를 항상 마지막에 보내기
+                .sorted((e1, e2) -> {
+                    if (e1.getKey() == null) return 1;
+                    if (e2.getKey() == null) return -1;
+                    return 0;
+                })
+                .map(entry -> CategoryNoteGroupResponse.from(entry.getKey(), entry.getValue()))
+                .toList();
     }
 
     // =========================

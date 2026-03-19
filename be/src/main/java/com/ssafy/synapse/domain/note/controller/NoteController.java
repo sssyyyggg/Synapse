@@ -3,16 +3,21 @@ package com.ssafy.synapse.domain.note.controller;
 import com.ssafy.synapse.domain.note.dto.request.NoteCreateRequest;
 import com.ssafy.synapse.domain.note.dto.request.NoteUpdateRequest;
 import com.ssafy.synapse.domain.note.dto.request.NoteVisibilityRequest;
+import com.ssafy.synapse.domain.note.dto.response.CategoryNoteGroupResponse;
 import com.ssafy.synapse.domain.note.dto.response.NoteResponse;
 import com.ssafy.synapse.domain.note.service.NoteService;
+import com.ssafy.synapse.global.enums.NoteSearchType;
 import com.ssafy.synapse.global.security.userdetails.CustomUserDetails;
 import com.ssafy.synapse.global.util.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
@@ -83,5 +88,34 @@ public class NoteController {
             @Valid @RequestBody NoteVisibilityRequest request
     ) {
         return ApiResponse.success(noteService.updateVisibility(noteId, userDetails.getUser().getUserId(), request));
+    }
+
+    @GetMapping("/personal")
+    @Operation(
+            summary = "개인 노트 조회 및 검색",
+            description = "로그인한 사용자의 전체 노트를 조회하며, keyword를 통해 제목과 내용을 기준으로 검색할 수 있습니다. 결과는 카테고리별로 그룹화되어 반환됩니다."
+    )
+    public ApiResponse<List<CategoryNoteGroupResponse>> getPersonalNotes(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+
+            @Parameter(
+                    description = "검색 키워드",
+                    example = "Spring"
+            )
+            @RequestParam(required = false) String keyword,
+
+            @Parameter(
+                    description = "검색 타입 (TITLE, CONTENT, TITLE_CONTENT, CATEGORY, AUTHOR)",
+                    example = "TITLE_CONTENT"
+            )
+            @RequestParam(required = false) NoteSearchType type
+    ) {
+        return ApiResponse.success(
+                noteService.getPersonalNotes(
+                        userDetails.getUser().getUserId(),
+                        keyword,
+                        type != null ? type : NoteSearchType.TITLE_CONTENT
+                )
+        );
     }
 }
