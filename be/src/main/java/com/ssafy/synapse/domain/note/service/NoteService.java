@@ -18,6 +18,9 @@ import com.ssafy.synapse.global.enums.Visibility;
 import com.ssafy.synapse.global.exception.BusinessException;
 import com.ssafy.synapse.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -121,6 +124,20 @@ public class NoteService {
                 })
                 .map(entry -> CategoryNoteGroupResponse.from(entry.getKey(), entry.getValue()))
                 .toList();
+    }
+
+    public Page<NoteResponse> getPublicNotes(
+            String keyword,
+            NoteSearchType type,
+            int page,
+            int size
+    ) {
+
+        Pageable pageable = PageRequest.of(page, size);
+
+        Page<Note> notes = noteRepository.searchPublicNotes(keyword, type, pageable);
+
+        return notes.map(NoteResponse::from);
     }
 
     // =========================
