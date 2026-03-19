@@ -1,5 +1,6 @@
 package com.ssafy.synapse.domain.graph.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.synapse.domain.graph.dto.GraphEdgeDto;
 import com.ssafy.synapse.domain.graph.dto.GraphNodeDto;
 import com.ssafy.synapse.domain.graph.dto.request.ManualEdgeRequest;
@@ -17,6 +18,7 @@ import com.ssafy.synapse.domain.user.entity.User;
 import com.ssafy.synapse.domain.note.repository.NoteRepository;
 import com.ssafy.synapse.global.enums.EdgeType;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,10 +43,21 @@ public class GraphService {
     private final ClusterRepository clusterRepository;
     private final NoteClusterMappingRepository noteClusterMappingRepository;
 
+    private final RedisTemplate<String, Object> redisTemplate;
+
     /**
      * 개인 그래프 조회
      */
     public PersonalGraphResponse getPersonalGraph(Long userId) {
+
+        String rdsKey = "personal-graph:user:" + userId; // redis 접근 키
+
+        // 0. 캐시 조회
+        Object cached = redisTemplate.opsForValue().get(rdsKey);
+
+        if (cached instanceof PersonalGraphResponse response) {
+            return response; // Redis에 캐시 데이터가 있다면 바로 반환
+        }
 
         // 1. 활성 EdgeSession 조회
         EdgeSession edgeSession = edgeSessionRepository
@@ -177,8 +190,12 @@ public class GraphService {
             ));
         }
 
-        // 19. 반환
-        return new PersonalGraphResponse(nodes, filteredEdges);
+        PersonalGraphResponse response = new PersonalGraphResponse(nodes, filteredEdges);
+
+        // 19. 캐시 저장 및 반환
+        redisTemplate.opsForValue().set(rdsKey, response);
+
+        return response;
     }
 
     /**
@@ -207,6 +224,8 @@ public class GraphService {
         ManualConnect edge = ManualConnect.of(user, n1, n2);
 
         manualConnectRepository.save(edge);
+
+        redisTemplate.delete("personal-graph:user:" + userId);
     }
 
     /**
@@ -235,6 +254,8 @@ public class GraphService {
         ManualDisconnect edge = ManualDisconnect.of(user, n1, n2);
 
         manualDisconnectRepository.save(edge);
+
+        redisTemplate.delete("personal-graph:user:" + userId);
     }
 
 
