@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import * as d3 from 'd3';
+import { DUMMY_NOTES } from '../../shared/mocks/workspaceData';
 
 interface RelatedNotesGraphViewProps {
   nodeId: string;
@@ -9,6 +10,7 @@ interface RelatedNotesGraphViewProps {
 interface GraphNode extends d3.SimulationNodeDatum {
   id: string;
   isCenter: boolean;
+  title: string;
 }
 
 interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
@@ -28,9 +30,11 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
     d3.select(containerRef.current).select("svg").remove();
 
     // Generate dummy data
-    const nodes: GraphNode[] = [{ id: nodeId, isCenter: true }];
+    const centerNote = DUMMY_NOTES.find(n => n.id === nodeId);
+    const centerTitle = centerNote ? centerNote.title : 'My Note';
+    const nodes: GraphNode[] = [{ id: nodeId, isCenter: true, title: centerTitle }];
     for (let i = 1; i <= 25; i++) {
-       nodes.push({ id: `rel-${i}`, isCenter: false });
+       nodes.push({ id: `rel-${i}`, isCenter: false, title: `Public Note ${i}` });
     }
 
     const links: GraphLink[] = [];
@@ -102,15 +106,55 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
       .selectAll('g')
       .data(nodes)
       .join('g')
-        .attr('class', 'cursor-pointer')
-        .call(drag(simulation) as any);
+        .attr('class', 'cursor-pointer node-group')
+        .call(drag(simulation) as any)
+        .on('mouseover', function(_event, d) {
+          if (!d.isCenter) {
+            d3.select(this).select('.public-title').style('opacity', 1);
+          }
+        })
+        .on('mouseout', function(_event, d) {
+          if (!d.isCenter) {
+            d3.select(this).select('.public-title').style('opacity', 0);
+          }
+        });
 
-    // Node Circles
-    node.append('circle')
-      .attr('r', d => d.isCenter ? 60 : 20)
-      .attr('fill', d => d.isCenter ? '#525252' : '#d4d4d4') // Center: dark gray, others: light gray
-      .attr('stroke', '#404040') // Dark border similar to mockup
+    // ===== Center Node Elements =====
+    const centerGroup = node.filter(d => d.isCenter);
+    centerGroup.append('circle')
+      .attr('r', 60)
+      .attr('fill', '#525252')
+      .attr('stroke', '#404040')
       .attr('stroke-width', 3);
+
+    centerGroup.append('text')
+      .attr('dy', 85) // below the circle
+      .attr('text-anchor', 'middle')
+      .text(d => d.title)
+      .attr('fill', '#111827')
+      .attr('font-size', '16px')
+      .attr('font-weight', 'bold');
+
+    // ===== Public Node Elements (Circles) =====
+    const publicGroup = node.filter(d => !d.isCenter);
+    
+    publicGroup.append('circle')
+      .attr('r', 20)
+      .attr('fill', '#d4d4d4')
+      .attr('stroke', '#404040')
+      .attr('stroke-width', 3);
+
+    // Public node titles (shown on hover)
+    publicGroup.append('text')
+      .attr('class', 'public-title')
+      .attr('dy', 35) // Below the circle
+      .attr('text-anchor', 'middle')
+      .text(d => d.title.length > 18 ? d.title.substring(0, 18) + '...' : d.title)
+      .attr('fill', '#374151')
+      .attr('font-size', '12px')
+      .attr('font-weight', '600')
+      .style('opacity', 0)
+      .style('transition', 'opacity 0.2s ease-in-out');
 
     // Tick update
     simulation.on('tick', () => {
