@@ -32,6 +32,38 @@ services:
     networks:
       - synapse-net
 
+  # 1. 스파크 마스터
+  synapse-spark-master:
+    image: bitnamilegacy/spark:3.5.0
+    container_name: synapse_spark_master
+    environment:
+      - SPARK_MODE=master
+    ports:
+      - "8080:8080"
+      - "7077:7077"
+    volumes: # 👈 [추가] 데이터 팀이 코드를 넣을 폴더 연동!
+      - ./jobs:/opt/bitnami/spark/jobs
+      - ./jars:/opt/bitnami/spark/jars
+    networks:
+      - synapse-net
+
+  # 2. 스파크 워커
+  synapse-spark-worker:
+    image: bitnamilegacy/spark:3.5.0
+    container_name: synapse_spark_worker
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://synapse-spark-master:7077
+      - SPARK_WORKER_MEMORY=2G # 👈 [수정] 벡터 및 그래프 연산을 위해 메모리 2배 확장!
+      - SPARK_WORKER_CORES=2   # 👈 [수정] CPU 코어도 2개로 확장!
+    depends_on:
+      - synapse-spark-master
+    volumes: # 👈 [추가] 워커도 동일한 파일(코드, 커넥터)을 볼 수 있어야 함!
+      - ./jobs:/opt/bitnami/spark/jobs
+      - ./jars:/opt/bitnami/spark/jars
+    networks:
+      - synapse-net
+
 volumes:
   namenode-data:
   datanode-data:
