@@ -3,6 +3,7 @@ package com.ssafy.synapse.domain.note.service;
 import com.ssafy.synapse.domain.graph.repository.ManualConnectRepository;
 import com.ssafy.synapse.domain.graph.repository.ManualDisconnectRepository;
 import com.ssafy.synapse.domain.note.dto.request.NoteCreateRequest;
+import com.ssafy.synapse.domain.note.dto.request.NoteSearchCondition;
 import com.ssafy.synapse.domain.note.dto.request.NoteUpdateRequest;
 import com.ssafy.synapse.domain.note.dto.request.NoteVisibilityRequest;
 import com.ssafy.synapse.domain.note.dto.response.CategoryNoteGroupResponse;
@@ -110,7 +111,13 @@ public class NoteService {
             NoteSearchType type
     ) {
 
-        List<Note> notes = noteRepository.searchNotes(userId, keyword, type);
+        NoteSearchCondition condition = NoteSearchCondition.builder()
+                .userId(userId)
+                .keyword(keyword)
+                .type(type)
+                .build();
+
+        List<Note> notes = noteRepository.searchNotes(condition);
 
         Map<Category, List<Note>> grouped = notes.stream()
                 .collect(Collectors.groupingBy(Note::getCategory));
@@ -135,9 +142,15 @@ public class NoteService {
 
         Pageable pageable = PageRequest.of(page, size);
 
-        Page<Note> notes = noteRepository.searchPublicNotes(keyword, type, pageable);
+        NoteSearchCondition condition = NoteSearchCondition.builder()
+                .visibility(Visibility.PUBLIC)
+                .keyword(keyword)
+                .type(type)
+                .build();
 
-        return notes.map(NoteResponse::from);
+        return noteRepository
+                .searchNotesPage(condition, pageable)
+                .map(NoteResponse::from);
     }
 
     // =========================
