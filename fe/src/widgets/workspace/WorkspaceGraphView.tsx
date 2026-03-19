@@ -70,8 +70,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ onNoteSelect })
         if (planetWrapperRef.current && selectedNodeRef.current) {
           const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
           const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
-          planetWrapperRef.current.style.left = `${sx}px`;
-          planetWrapperRef.current.style.top = `${sy}px`;
+          planetWrapperRef.current.style.left = `${sx - 25}px`;
+          planetWrapperRef.current.style.top = `${sy - 25}px`;
         }
       });
       
@@ -118,8 +118,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ onNoteSelect })
           if (planetWrapperRef.current) {
             const sx = transformRef.current.applyX(d.x!);
             const sy = transformRef.current.applyY(d.y!);
-            planetWrapperRef.current.style.left = `${sx}px`;
-            planetWrapperRef.current.style.top = `${sy}px`;
+            planetWrapperRef.current.style.left = `${sx - 25}px`;
+            planetWrapperRef.current.style.top = `${sy - 25}px`;
           }
         }, 0);
       });
@@ -154,8 +154,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ onNoteSelect })
       if (selectedNodeRef.current && planetWrapperRef.current) {
          const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
          const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
-         planetWrapperRef.current.style.left = `${sx}px`;
-         planetWrapperRef.current.style.top = `${sy}px`;
+         planetWrapperRef.current.style.left = `${sx - 25}px`;
+         planetWrapperRef.current.style.top = `${sy - 25}px`;
       }
     });
 
@@ -180,8 +180,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ onNoteSelect })
         if (selectedNodeId === event.subject.id && planetWrapperRef.current) {
            const sx = transformRef.current.applyX(event.x);
            const sy = transformRef.current.applyY(event.y);
-           planetWrapperRef.current.style.left = `${sx}px`;
-           planetWrapperRef.current.style.top = `${sy}px`;
+           planetWrapperRef.current.style.left = `${sx - 25}px`;
+           planetWrapperRef.current.style.top = `${sy - 25}px`;
         }
       })
       .on('end', (event) => {
@@ -211,7 +211,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ onNoteSelect })
            ref={planetWrapperRef}
            className="absolute pointer-events-auto"
            style={{
-             transform: 'translate(-50%, -50%)',
+             width: '50px',
+             height: '50px',
            }}
          >
            <Planet
