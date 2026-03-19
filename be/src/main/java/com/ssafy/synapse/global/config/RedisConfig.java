@@ -19,6 +19,7 @@ public class RedisConfig {
         template.setKeySerializer(new StringRedisSerializer());
         template.setValueSerializer(new GenericJackson2JsonRedisSerializer()); // 객체를 JSON으로
 
+        template.afterPropertiesSet();
         return template;
     }
 }

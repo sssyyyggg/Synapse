@@ -10,19 +10,24 @@ public enum ErrorCode {
     // Global (C)
     INVALID_INPUT_VALUE(HttpStatus.BAD_REQUEST, "C001", "올바르지 않은 입력값입니다."),
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "C002", "서버 에러가 발생했습니다."),
+    FORBIDDEN(HttpStatus.FORBIDDEN, "C003", "접근 권한이 없습니다."),
 
     // Auth (A)
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "A001", "인증에 실패했습니다. 유효한 토큰이 필요합니다."),
+    LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "A002", "이메일 또는 비밀번호가 일치하지 않습니다."),
 
     // User/Auth (U)
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "U001", "사용자를 찾을 수 없습니다."),
     USER_ERROR(HttpStatus.BAD_REQUEST, "U002", "유저 서비스 에러"),
+    WRONG_PASSWORD(HttpStatus.BAD_REQUEST, "U003", "비밀번호가 일치하지 않습니다."),
 
     // Note (N)
-    NOTE_ERROR(HttpStatus.BAD_REQUEST, "N001", "노트 서비스 에러"),
+    NOTE_NOT_FOUND(HttpStatus.NOT_FOUND, "N001", "노트를 찾을 수 없습니다."),
+    NOTE_FORBIDDEN(HttpStatus.FORBIDDEN, "N002", "해당 노트에 접근할 수 없습니다."),
 
     // Category (CT)
-    CATEGORY_ERROR(HttpStatus.BAD_REQUEST, "CT01", "카테고리 서비스 에러");
+    CATEGORY_NOT_FOUND(HttpStatus.NOT_FOUND, "CT01", "카테고리를 찾을 수 없습니다."),
+    DUPLICATE_CATEGORY_NAME(HttpStatus.BAD_REQUEST, "CT02", "이미 존재하는 카테고리 이름입니다.");
 
     private final HttpStatus status;
     private final String code;

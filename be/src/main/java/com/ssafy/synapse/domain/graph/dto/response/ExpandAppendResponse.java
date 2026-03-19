@@ -1,4 +1,7 @@
-package com.ssafy.synapse.domain.graph.dto;
+package com.ssafy.synapse.domain.graph.dto.response;
+
+import com.ssafy.synapse.domain.graph.dto.GraphEdgeDto;
+import com.ssafy.synapse.domain.graph.dto.GraphNodeDto;
 
 import java.util.List;
 

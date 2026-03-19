@@ -1,0 +1,56 @@
+pipeline {
+    agent any
+    environment {
+        DOCKER_HUB_ID = credentials('docker-hub-id')
+        IMAGE_NAME = "synapse-be"
+        REGISTRY_CREDENTIALS = 'docker-hub-creds'
+    }
+    options { skipDefaultCheckout(false) }
+
+    stages {
+        stage('1. 코드 가져오기 (Checkout)') {
+            steps { checkout scm }
+        }
+        stage('2. Spring Boot 빌드') {
+            steps {
+                dir('be') {
+                    echo "Backend Build Start..."
+                    sh 'chmod +x gradlew'
+                    sh './gradlew clean build -x test'
+                }
+            }
+        }
+        stage('3. Docker 이미지 빌드 및 Push') {
+            steps {
+                dir('be') {
+                    script {
+                        docker.withRegistry('', REGISTRY_CREDENTIALS) {
+                            def beImage = docker.build("${DOCKER_HUB_ID}/${IMAGE_NAME}:latest")
+                            beImage.push()
+                        }
+                    }
+                }
+            }
+        }
+        stage('4. EC2 서버에 배포 (Deploy)') {
+            steps {
+                dir('infra') {
+                    // [핵심 변경] 젠킨스 금고에 등록한 .env 파일을 가져와서 infra 폴더에 복사합니다.
+                    withCredentials([file(credentialsId: 'synapse-env-file', variable: 'ENV_FILE')]) {
+                        script {
+                            echo "Deploying Backend..."
+                            sh "cp ${ENV_FILE} .env" // 복사 완료! 이제 에러 없이 실행됩니다.
+                            
+                            sh "docker compose pull synapse-be"
+                            sh "docker compose up -d synapse-be"
+                        }
+                    }
+                }
+            }
+        }
+    }
+    post {
+        success { echo "✅ Backend CI/CD Pipeline Successfully Completed!" }
+        failure { echo "❌ Backend CI/CD Pipeline Failed. Please check the logs." }
+    }
+}

@@ -1,0 +1,48 @@
+pipeline {
+    agent any
+    environment {
+        DOCKER_HUB_ID = credentials('docker-hub-id')
+        REGISTRY_CREDENTIALS = 'docker-hub-creds'
+        IMAGE_NAME = "synapse-fe"
+    }
+    options { skipDefaultCheckout(false) }
+
+    stages {
+        stage('1. 코드 가져오기 (Checkout)') {
+            steps { checkout scm }
+        }
+        stage('2. Frontend 이미지 빌드 및 Push') {
+            steps {
+                dir('fe') {
+                    script {
+                        echo "Frontend Build & Push Start..."
+                        docker.withRegistry('', REGISTRY_CREDENTIALS) {
+                            def feImage = docker.build("${DOCKER_HUB_ID}/${IMAGE_NAME}:latest")
+                            feImage.push()
+                        }
+                    }
+                }
+            }
+        }
+        stage('3. EC2 서버에 배포 (Deploy)') {
+            steps {
+                dir('infra') {
+                    // [핵심 변경] 프론트엔드도 마찬가지로 .env 파일을 챙겨줍니다.
+                    withCredentials([file(credentialsId: 'synapse-env-file', variable: 'ENV_FILE')]) {
+                        script {
+                            echo "Deploying Frontend..."
+                            sh "cp ${ENV_FILE} .env" // 복사 완료!
+                            
+                            sh "docker compose pull synapse-fe"
+                            sh "docker compose up -d synapse-fe"
+                        }
+                    }
+                }
+            }
+        }
+    }
+    post {
+        success { echo "✅ Frontend CI/CD Pipeline Successfully Completed!" }
+        failure { echo "❌ Frontend CI/CD Pipeline Failed. Please check the logs." }
+    }
+}

@@ -50,10 +50,10 @@ public class AuthService {
     @Transactional
     public AuthTokens login(LoginRequest request) {
         User user = userRepository.findByEmail(request.email())
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+                .orElseThrow(() -> new BusinessException(ErrorCode.LOGIN_FAILED));
 
         if (!passwordEncoder.matches(request.password(), user.getPassword())) {
-            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+            throw new BusinessException(ErrorCode.LOGIN_FAILED);
         }
 
         // 1. 토큰 발급
@@ -77,5 +77,11 @@ public class AuthService {
         refreshTokenRepository.save(refreshToken);
         
         return new AuthTokens(accessToken, refreshTokenString, refreshTokenValidityInSeconds);
+    }
+    @Transactional
+    public void logout(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        refreshTokenRepository.deleteByUser(user);
     }
 }

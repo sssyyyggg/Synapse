@@ -1,0 +1,94 @@
+/* TipTap Editor Layout Focus */
+.tiptap {
+  outline: none;
+  min-height: 500px;
+  width: 100%;
+}
+
+/* Placeholder for empty blocks */
+.tiptap p.is-editor-empty:first-child::before {
+  color: #9ca3af;
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+/* Notion-style Typography */
+.tiptap h1 { 
+  font-size: 2.5em; 
+  margin-bottom: 0.5em; 
+  font-weight: 700;
+  line-height: 1.2;
+}
+.tiptap h2 { 
+  font-size: 1.8em; 
+  margin-top: 1.5em; 
+  margin-bottom: 0.5em;
+  font-weight: 600;
+}
+.tiptap h3 {
+  font-size: 1.5em;
+  margin-top: 1.2em;
+  margin-bottom: 0.5em;
+  font-weight: 600;
+}
+.tiptap p { 
+  line-height: 1.6; 
+  margin-bottom: 0.5em; 
+  color: #37352f;
+  word-break: break-word;
+}
+.tiptap ul, .tiptap ol {
+  padding-left: 1.5rem;
+  margin-bottom: 0.5em;
+  color: #37352f;
+}
+.tiptap ul { list-style-type: disc; }
+.tiptap ol { list-style-type: decimal; }
+
+/* Quote Styles */
+.tiptap blockquote {
+  border-left: 3px solid #37352f;
+  padding-left: 1rem;
+  font-style: italic;
+  color: #666;
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+}
+
+/* Code block styles (if markdown uses them) */
+.tiptap pre {
+  background: #f3f4f6;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  font-family: inherit;
+  font-size: 0.9em;
+}
+.tiptap code {
+  background: #f3f4f6;
+  padding: 0.2em 0.4em;
+  border-radius: 0.2em;
+  font-size: 0.9em;
+}
+
+/* Task List Styles */
+.tiptap ul[data-type="taskList"] {
+  list-style: none;
+  padding: 0;
+}
+.tiptap ul[data-type="taskList"] p {
+  margin: 0;
+}
+.tiptap ul[data-type="taskList"] li {
+  display: flex;
+  align-items: flex-start;
+}
+.tiptap ul[data-type="taskList"] li > label {
+  flex: 0 0 auto;
+  margin-right: 0.5rem;
+  user-select: none;
+}
+.tiptap ul[data-type="taskList"] li > div {
+  flex: 1 1 auto;
+}
