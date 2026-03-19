@@ -3,7 +3,6 @@ package com.ssafy.synapse.domain.note.dto.request;
 import com.ssafy.synapse.global.enums.Visibility;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 
 @Getter
@@ -21,8 +20,6 @@ public class NoteCreateRequest {
     @Schema(description = "마크다운 본문", example = "## Spring Boot란?")
     private String content;
 
-    @NotNull
     @Schema(description = "노트 공개 범위", example = "PRIVATE")
     private Visibility visibility;
-
 }

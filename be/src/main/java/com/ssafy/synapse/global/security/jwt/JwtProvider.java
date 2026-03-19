@@ -9,7 +9,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.userdetails.User;
+import com.ssafy.synapse.global.security.userdetails.CustomUserDetailsService;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
@@ -30,6 +31,8 @@ public class JwtProvider {
 
     @Value("${jwt.refresh-token-validity-in-seconds}")
     private long refreshTokenValidityInSeconds; // 1209600 (14 days)
+
+    private final CustomUserDetailsService customUserDetailsService;
 
     private SecretKey key;
 
@@ -93,11 +96,10 @@ public class JwtProvider {
                 .parseSignedClaims(token)
                 .getPayload();
 
-        // SecurityContext에 userId를 저장하기 위해 UserDetails 객체를 생성
-        // 권한은 기본 USER 권한을 부여 (현재 권한 분리가 없으므로)
-        User principal = new User(claims.getSubject(), "", Collections.singletonList(new SimpleGrantedAuthority("ROLE_USER")));
+        // DB를 조회하여 진짜 User 엔티티를 품은 CustomUserDetails 객체를 가져옵니다.
+        UserDetails userDetails = customUserDetailsService.loadUserByUsername(claims.getSubject());
 
-        return new UsernamePasswordAuthenticationToken(principal, token, principal.getAuthorities());
+        return new UsernamePasswordAuthenticationToken(userDetails, token, userDetails.getAuthorities());
     }
 
     // 토큰에서 userId(Subject) 반환 (단순 조회용)

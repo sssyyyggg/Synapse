@@ -1,0 +1,10 @@
+{
+  "raw_total_rows": 4000,
+  "total_rows_after_summary_filter": 3627,
+  "dropped_summary_na_rows": 373,
+  "dropped_empty_summary_rows": 373,
+  "train_rows": 3527,
+  "valid_rows": 100,
+  "valid_size_requested": 100,
+  "seed": 42
+}

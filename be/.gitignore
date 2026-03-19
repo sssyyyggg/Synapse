@@ -43,4 +43,4 @@ out/
 be/src/main/resources/application.yml
 
 # docker
-be/docker-compose.yml
+docker-compose.yml

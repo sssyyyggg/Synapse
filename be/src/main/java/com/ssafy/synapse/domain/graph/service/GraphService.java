@@ -1,0 +1,270 @@
+package com.ssafy.synapse.domain.graph.service;
+
+import com.ssafy.synapse.domain.graph.dto.GraphEdgeDto;
+import com.ssafy.synapse.domain.graph.dto.GraphNodeDto;
+import com.ssafy.synapse.domain.graph.dto.request.ManualEdgeRequest;
+import com.ssafy.synapse.domain.graph.dto.response.PersonalGraphResponse;
+import com.ssafy.synapse.domain.graph.entity.*;
+import com.ssafy.synapse.domain.cluster.entity.Cluster;
+import com.ssafy.synapse.domain.cluster.entity.ClusteringSession;
+import com.ssafy.synapse.domain.graph.repository.*;
+import com.ssafy.synapse.domain.cluster.repository.ClusterRepository;
+import com.ssafy.synapse.domain.cluster.repository.ClusteringSessionRepository;
+import com.ssafy.synapse.domain.graph.repository.NoteClusterMappingRepository;
+import com.ssafy.synapse.domain.user.repository.UserRepository;
+import com.ssafy.synapse.domain.note.entity.Note;
+import com.ssafy.synapse.domain.user.entity.User;
+import com.ssafy.synapse.domain.note.repository.NoteRepository;
+import com.ssafy.synapse.global.enums.EdgeType;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.*;
+
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class GraphService {
+
+    // 자동 간선 유사도 임계치
+    private static final double EDGE_THRESHOLD = 0.7;
+
+    private final NoteRepository noteRepository;
+    private final EdgeRepository edgeRepository;
+    private final ManualConnectRepository manualConnectRepository;
+    private final ManualDisconnectRepository manualDisconnectRepository;
+    private final EdgeSessionRepository edgeSessionRepository;
+    private final UserRepository userRepository;
+
+    private final ClusteringSessionRepository clusteringSessionRepository;
+    private final ClusterRepository clusterRepository;
+    private final NoteClusterMappingRepository noteClusterMappingRepository;
+
+    /**
+     * 개인 그래프 조회
+     */
+    public PersonalGraphResponse getPersonalGraph(Long userId) {
+
+        // 1. 활성 EdgeSession 조회
+        EdgeSession edgeSession = edgeSessionRepository
+                .findActiveSession(userId)
+                .orElseThrow(() -> new IllegalStateException("Active EdgeSession not found"));
+
+        // 2. 자동 간선 조회
+        List<Edge> autoEdges = edgeRepository.findByEdgeSessionEdgeSessionId(edgeSession.getEdgeSessionId());
+
+        // 3. 수동 연결 조회
+        List<ManualConnect> manualEdges = manualConnectRepository.findByUserUserId(userId);
+
+        // 4. 연결 끊기 조회
+        List<ManualDisconnect> disconnectEdges = manualDisconnectRepository.findByUserUserId(userId);
+
+        // 5. 간선 중복 제거를 위한 Map 생성
+        Map<EdgeKey, GraphEdgeDto> edgeMap = new HashMap<>();
+
+        // 6. 자동 간선 추가 (threshold 이상만)
+        for (Edge edge : autoEdges) {
+
+            if (edge.getSimilarityScore() < EDGE_THRESHOLD) {
+                continue;
+            }
+
+            EdgeKey key = EdgeKey.of(edge.getNote1Id(), edge.getNote2Id());
+
+            edgeMap.put(key, new GraphEdgeDto(
+                    edge.getEdgeId(),
+                    edge.getNote1Id(),
+                    edge.getNote2Id(),
+                    edge.getSimilarityScore(),
+                    EdgeType.AUTO
+            ));
+        }
+
+        // 7. 수동 연결 추가 (항상 포함, AUTO 덮어쓰기)
+        for (ManualConnect edge : manualEdges) {
+
+            EdgeKey key = EdgeKey.of(edge.getNote1Id(), edge.getNote2Id());
+
+            edgeMap.put(key, new GraphEdgeDto(
+                    edge.getManualConnectId(),
+                    edge.getNote1Id(),
+                    edge.getNote2Id(),
+                    null,
+                    EdgeType.MANUAL
+            ));
+        }
+
+        // 8. 연결 끊기 적용 (간선 제거)
+        for (ManualDisconnect edge : disconnectEdges) {
+
+            EdgeKey key = EdgeKey.of(edge.getNote1Id(), edge.getNote2Id());
+
+            edgeMap.remove(key);
+        }
+
+        // 9. 최종 간선 리스트 생성
+        List<GraphEdgeDto> edges = new ArrayList<>(edgeMap.values());
+
+        // 10. 노드 ID 수집
+        Set<Long> noteIds = new HashSet<>();
+
+        for (GraphEdgeDto edge : edges) {
+            noteIds.add(edge.sourceNoteId());
+            noteIds.add(edge.targetNoteId());
+        }
+
+        // 11. 노트 조회
+        List<Note> notes = noteRepository.findAllById(noteIds);
+
+        // 12. soft delete 필터링 (deletedAt != null 제거)
+        List<Note> validNotes = notes.stream()
+                .filter(note -> note.getDeletedAt() == null)
+                .toList();
+
+        // 13. 유효 noteId Set
+        Set<Long> validNoteIds = new HashSet<>();
+        for (Note note : validNotes) {
+            validNoteIds.add(note.getNoteId());
+        }
+
+        // 14. edge 필터링 (삭제된 노트 포함된 간선 제거)
+        List<GraphEdgeDto> filteredEdges = edges.stream()
+                .filter(edge ->
+                        validNoteIds.contains(edge.sourceNoteId()) &&
+                                validNoteIds.contains(edge.targetNoteId())
+                )
+                .toList();
+
+        // 15. 활성 클러스터 세션 조회
+        ClusteringSession clusterSession = clusteringSessionRepository
+                .findByUserUserIdAndIsActiveTrue(userId)
+                .orElseThrow(() -> new IllegalStateException("Active ClusterSession not found"));
+
+        // 16. 클러스터 조회
+        List<Cluster> clusters = clusterRepository
+                .findBySessionSessionId(clusterSession.getSessionId());
+
+        // 17. noteId -> clusterId 매핑
+        Map<Long, Long> noteToClusterMap = new HashMap<>();
+
+        for (Cluster cluster : clusters) {
+
+            List<Long> clusterNoteIds = noteClusterMappingRepository
+                    .findByClusterClusterId(cluster.getClusterId())
+                    .stream()
+                    .map(mapping -> mapping.getNote().getNoteId())
+                    .filter(validNoteIds::contains)
+                    .toList();
+
+            for (Long noteId : clusterNoteIds) {
+                noteToClusterMap.put(noteId, cluster.getClusterId());
+            }
+        }
+
+        // 18. Node DTO 생성
+        List<GraphNodeDto> nodes = new ArrayList<>();
+
+        for (Note note : validNotes) {
+
+            nodes.add(new GraphNodeDto(
+                    note.getNoteId(),
+                    note.getTitle(),
+                    noteToClusterMap.get(note.getNoteId()),
+                    note.getIsCore(),
+                    note.getCategory().getCategoryId(),
+                    note.getCreatedAt()
+            ));
+        }
+
+        // 19. 반환
+        return new PersonalGraphResponse(nodes, filteredEdges);
+    }
+
+    /**
+     * 수동 연결 생성
+     */
+    public void connect(Long userId, ManualEdgeRequest request) {
+
+        // 사용자 조회
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+
+        Long n1 = Math.min(request.noteId1(), request.noteId2());
+        Long n2 = Math.max(request.noteId1(), request.noteId2());
+
+        // 기존 disconnect 제거
+        manualDisconnectRepository
+                .findByUserUserIdAndNote1IdAndNote2Id(userId, n1, n2)
+                .ifPresent(manualDisconnectRepository::delete);
+
+        // 이미 connect 존재하면 종료
+        if (manualConnectRepository.findByUserUserIdAndNote1IdAndNote2Id(userId, n1, n2).isPresent()) {
+            return;
+        }
+
+        // 수동 연결 생성
+        ManualConnect edge = ManualConnect.of(user, n1, n2);
+
+        manualConnectRepository.save(edge);
+    }
+
+    /**
+     * 수동 연결 해제
+     */
+    public void disconnect(Long userId, ManualEdgeRequest request) {
+
+        // 사용자 조회
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+
+        Long n1 = Math.min(request.noteId1(), request.noteId2());
+        Long n2 = Math.max(request.noteId1(), request.noteId2());
+
+        // 기존 connect 제거
+        manualConnectRepository
+                .findByUserUserIdAndNote1IdAndNote2Id(userId, n1, n2)
+                .ifPresent(manualConnectRepository::delete);
+
+        // 이미 disconnect 존재하면 종료
+        if (manualDisconnectRepository.findByUserUserIdAndNote1IdAndNote2Id(userId, n1, n2).isPresent()) {
+            return;
+        }
+
+        // 수동 disconnect 생성
+        ManualDisconnect edge = ManualDisconnect.of(user, n1, n2);
+
+        manualDisconnectRepository.save(edge);
+    }
+
+
+    /**
+     * 간선 키 (순서 무시)
+     */
+    private static class EdgeKey {
+
+        private final Long a;
+        private final Long b;
+
+        private EdgeKey(Long a, Long b) {
+            this.a = a;
+            this.b = b;
+        }
+
+        static EdgeKey of(Long n1, Long n2) {
+            return (n1 < n2) ? new EdgeKey(n1, n2) : new EdgeKey(n2, n1);
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (!(o instanceof EdgeKey key)) return false;
+            return a.equals(key.a) && b.equals(key.b);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(a, b);
+        }
+    }
+}
