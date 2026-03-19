@@ -3,6 +3,7 @@ import WorkspaceSidebar from '../widgets/workspace/WorkspaceSidebar';
 import WorkspaceTabBar from '../widgets/workspace/WorkspaceTabBar';
 import WorkspaceGraphView from '../widgets/workspace/WorkspaceGraphView';
 import WorkspaceEditorView from '../widgets/workspace/WorkspaceEditorView';
+import RelatedNotesGraphView from '../widgets/workspace/RelatedNotesGraphView';
 import { DUMMY_FOLDERS, DUMMY_NOTES } from '../shared/mocks/workspaceData';
 
 const WorkspacePage = () => {
@@ -10,6 +11,7 @@ const WorkspacePage = () => {
   const [activeTab, setActiveTab] = useState('graph');
   const [editorMode, setEditorMode] = useState<'hidden' | 'side' | 'full'>('hidden');
   const [openNoteIds, setOpenNoteIds] = useState<string[]>([]);
+  const [relatedNodeId, setRelatedNodeId] = useState<string | null>(null);
   
   // Combine Graph tab with dynamically opened note tabs
   const tabs = [
@@ -36,8 +38,20 @@ const WorkspacePage = () => {
     handleTabSelect(noteId);
   };
 
+  const handleTabClose = (tabId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setOpenNoteIds(prev => prev.filter(id => id !== tabId));
+    if (activeTab === tabId) {
+      handleTabSelect('graph');
+    }
+  };
+
   const handleToggleEditorFullWidth = () => {
     setEditorMode(prev => prev === 'full' ? 'side' : 'full');
+  };
+
+  const handleCloseEditor = () => {
+    setEditorMode('hidden');
   };
 
   return (
@@ -58,14 +72,25 @@ const WorkspacePage = () => {
           tabs={tabs} 
           activeTab={activeTab} 
           onTabSelect={handleTabSelect} 
+          onTabClose={handleTabClose}
         />
 
         {/* Content Area */}
-        <div className="flex-1 flex bg-white overflow-hidden shadow-inner relative h-full">
+        <div className="flex-1 bg-white overflow-hidden shadow-inner relative h-full w-full">
            {/* Graph View (Hidden when editor is full) */}
            {editorMode !== 'full' && (
-             <div className="transition-all duration-300 flex-1 overflow-hidden min-w-[300px] h-full">
-               <WorkspaceGraphView onNoteSelect={handleNoteSelect} />
+             <div className="w-full h-full absolute inset-0 z-0">
+               {relatedNodeId ? (
+                 <RelatedNotesGraphView 
+                   nodeId={relatedNodeId} 
+                   onBack={() => setRelatedNodeId(null)} 
+                 />
+               ) : (
+                 <WorkspaceGraphView 
+                   onNoteSelect={handleNoteSelect}
+                   onShowRelated={setRelatedNodeId}
+                 />
+               )}
              </div>
            )}
 
@@ -74,6 +99,7 @@ const WorkspacePage = () => {
            <WorkspaceEditorView 
              mode={editorMode} 
              onToggleFullWidth={handleToggleEditorFullWidth} 
+             onCloseEditor={handleCloseEditor}
              note={DUMMY_NOTES.find(n => n.id === activeTab)}
            />
         </div>

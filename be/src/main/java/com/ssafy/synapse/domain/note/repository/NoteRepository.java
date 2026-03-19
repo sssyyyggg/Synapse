@@ -9,7 +9,7 @@ import org.springframework.data.repository.query.Param;
 import java.util.List;
 import java.util.Optional;
 
-public interface NoteRepository extends JpaRepository<Note, Long> {
+public interface NoteRepository extends JpaRepository<Note, Long>, NoteRepositoryCustom {
     Optional<Note> findByNoteIdAndDeletedAtIsNull(Long noteId); // soft delete
 
     List<Note> findAllByUser_UserIdAndDeletedAtIsNull(Long userId);
