@@ -1,5 +1,7 @@
 package com.ssafy.synapse.domain.note.service;
 
+import com.ssafy.synapse.domain.graph.repository.ManualConnectRepository;
+import com.ssafy.synapse.domain.graph.repository.ManualDisconnectRepository;
 import com.ssafy.synapse.domain.note.dto.request.NoteCreateRequest;
 import com.ssafy.synapse.domain.note.dto.request.NoteUpdateRequest;
 import com.ssafy.synapse.domain.note.dto.request.NoteVisibilityRequest;
@@ -25,6 +27,8 @@ public class NoteService {
     private final NoteRepository noteRepository;
     private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
+    private final ManualConnectRepository manualConnectRepository;
+    private final ManualDisconnectRepository manualDisconnectRepository;
 
     public NoteResponse createNote(Long userId, NoteCreateRequest request) {
 
@@ -74,6 +78,11 @@ public class NoteService {
     public void deleteNote(Long noteId, Long userId) {
         Note note = getNoteOrThrow(noteId);
         validateOwner(note, userId);
+
+        // 해당 노트가 포함된 수동 연결/끊김 관계 삭제
+        manualConnectRepository.deleteAllByNote1IdOrNote2Id(noteId, noteId);
+        manualDisconnectRepository.deleteAllByNote1IdOrNote2Id(noteId, noteId);
+
         note.softDelete();
     }
 
