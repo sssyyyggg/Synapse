@@ -39,7 +39,7 @@ pipeline {
                     withCredentials([file(credentialsId: 'synapse-env-file', variable: 'ENV_FILE')]) {
                         script {
                             echo "Deploying Backend..."
-                            sh 'cp ${ENV_FILE} .env' // 복사 완료! 이제 에러 없이 실행됩니다.
+                            sh "cp ${ENV_FILE} .env" // 복사 완료! 이제 에러 없이 실행됩니다.
                             
                             sh "docker compose pull synapse-be"
                             sh "docker compose up -d synapse-be"

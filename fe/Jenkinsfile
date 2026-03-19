@@ -31,7 +31,7 @@ pipeline {
                     withCredentials([file(credentialsId: 'synapse-env-file', variable: 'ENV_FILE')]) {
                         script {
                             echo "Deploying Frontend..."
-                            sh 'cp ${ENV_FILE} .env' // 복사 완료!
+                            sh "cp ${ENV_FILE} .env" // 복사 완료!
                             
                             sh "docker compose pull synapse-fe"
                             sh "docker compose up -d synapse-fe"
