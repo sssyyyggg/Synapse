@@ -18,9 +18,10 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
 
 interface WorkspaceGraphViewProps {
   onNoteSelect: (noteId: string) => void;
+  onShowRelated: (nodeId: string) => void;
 }
 
-const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ onNoteSelect }) => {
+const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ onNoteSelect, onShowRelated }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -72,6 +73,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ onNoteSelect })
           const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
           planetWrapperRef.current.style.left = `${sx - 25}px`;
           planetWrapperRef.current.style.top = `${sy - 25}px`;
+          planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
         }
       });
       
@@ -83,6 +85,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ onNoteSelect })
       .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(150))
       .force('charge', d3.forceManyBody().strength(-400))
       .force('center', d3.forceCenter(width / 2, height / 2))
+      .force('x', d3.forceX(width / 2).strength(0.015)) // Weak gravity so floating nodes don't fly away
+      .force('y', d3.forceY(height / 2).strength(0.015))
       .force('collide', d3.forceCollide().radius(40));
 
     // Draw Links
@@ -120,6 +124,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ onNoteSelect })
             const sy = transformRef.current.applyY(d.y!);
             planetWrapperRef.current.style.left = `${sx - 25}px`;
             planetWrapperRef.current.style.top = `${sy - 25}px`;
+            planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
           }
         }, 0);
       });
@@ -156,6 +161,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ onNoteSelect })
          const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
          planetWrapperRef.current.style.left = `${sx - 25}px`;
          planetWrapperRef.current.style.top = `${sy - 25}px`;
+         planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
       }
     });
 
@@ -182,6 +188,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ onNoteSelect })
            const sy = transformRef.current.applyY(event.y);
            planetWrapperRef.current.style.left = `${sx - 25}px`;
            planetWrapperRef.current.style.top = `${sy - 25}px`;
+           planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
         }
       })
       .on('end', (event) => {
@@ -209,10 +216,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ onNoteSelect })
       {selectedNodeId && (
          <div 
            ref={planetWrapperRef}
-           className="absolute pointer-events-auto"
+           className="absolute pointer-events-auto origin-center"
            style={{
              width: '50px',
              height: '50px',
+             transform: `scale(${transformRef.current.k})`,
            }}
          >
            <Planet
@@ -238,6 +246,13 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ onNoteSelect })
                 title="View Info"
               >
                 <span className="text-xl">ℹ️</span>
+              </button>
+              <button 
+                className="w-10 h-10 bg-white shadow-md rounded-full flex items-center justify-center hover:bg-gray-100 hover:scale-110 transition-transform"
+                title="View Related Notes"
+                onClick={() => onShowRelated(selectedNodeId)}
+              >
+                <span className="text-xl">🌐</span>
               </button>
               <button 
                 className="w-10 h-10 bg-white shadow-md rounded-full flex items-center justify-center hover:bg-red-50 hover:scale-110 transition-transform text-red-500"
