@@ -1,71 +1,74 @@
-from contextlib import asynccontextmanager
-from fastapi import FastAPI
 import asyncio
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
 
 from app.config import settings
-from app.job_store import InMemoryJobStore
-from app.model_manager import ModelManager
-from app.gpu_worker import GPUJobWorker
-from app.callback_client import CallbackClient
-from app.services.embed_service import EmbedService
+from app.kafka_client import build_kafka_consumer, build_kafka_producer
+from app.consumer import AIKafkaConsumerWorker
+from app.services.model_manager import ModelManager
 from app.services.summary_service import SummaryService
-from app.services.compose_service import ComposeService
-from app.routers.inference import router as inference_router
+from app.services.embed_service import EmbedService
+from app.services.warmup_service import WarmupService
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    job_store = InMemoryJobStore()
     model_manager = ModelManager()
-    callback_client = CallbackClient()
 
-    embed_service = EmbedService(model_manager, settings.EMBEDDING_MODEL_NAME)
+    embedding_model = model_manager.load_embedding_model(
+        settings.EMBEDDING_MODEL_NAME,
+        device=settings.DEVICE,
+    )
 
     summary_service = SummaryService(
-    model_manager=model_manager,
-    base_model_name=settings.SUMMARY_BASE_MODEL_NAME,
-    lora_adapter_name=settings.SUMMARY_LORA_ADAPTER_NAME,
-    gpu_memory_utilization=settings.SUMMARY_GPU_MEMORY_UTILIZATION,
-    max_model_len=settings.SUMMARY_MAX_MODEL_LEN,
-    max_tokens=settings.SUMMARY_MAX_TOKENS,
-    temperature=settings.SUMMARY_TEMPERATURE,
-    top_p=settings.SUMMARY_TOP_P,
-)
-
-    compose_service = ComposeService(
-        model_manager,
-        settings.COMPOSE_MODEL_NAME,
-        settings.DEVICE,
-    )
-
-    gpu_worker = GPUJobWorker(
-        job_store=job_store,
         model_manager=model_manager,
-        embed_service=embed_service,
+        base_model_name=settings.SUMMARY_BASE_MODEL_NAME,
+        lora_adapter_name=settings.SUMMARY_LORA_ADAPTER_NAME,
+        gpu_memory_utilization=settings.SUMMARY_GPU_MEMORY_UTILIZATION,
+        max_model_len=settings.SUMMARY_MAX_MODEL_LEN,
+        max_tokens=settings.SUMMARY_MAX_TOKENS,
+        temperature=settings.SUMMARY_TEMPERATURE,
+        top_p=settings.SUMMARY_TOP_P,
+        dtype=settings.SUMMARY_DTYPE,
+        quantization=settings.SUMMARY_QUANTIZATIOM,
+    )
+    embed_service = EmbedService(embedding_model)
+
+    warmup_service = WarmupService(
         summary_service=summary_service,
-        compose_service=compose_service,
-        callback_client=callback_client,
-        max_queue_size=settings.MAX_QUEUE_SIZE,
+        embed_service=embed_service,
+        runs=settings.WARMUP_RUNS,
+    )
+    warmup_service.run()
+
+    consumer = build_kafka_consumer()
+    producer = build_kafka_producer()
+
+    kafka_worker = AIKafkaConsumerWorker(
+        consumer=consumer,
+        producer=producer,
+        summary_service=summary_service,
+        embed_service=embed_service,
     )
 
-    app.state.job_store = job_store
-    app.state.model_manager = model_manager
-    app.state.gpu_worker = gpu_worker
+    worker_task = asyncio.create_task(kafka_worker.start())
 
-    await gpu_worker.start()
-    cleanup_task = asyncio.create_task(periodic_cleanup(job_store))
+    app.state.model_manager = model_manager
+    app.state.summary_service = summary_service
+    app.state.embed_service = embed_service
+    app.state.kafka_worker = kafka_worker
+    app.state.worker_task = worker_task
 
     try:
         yield
     finally:
-        cleanup_task.cancel()
-        await gpu_worker.stop()
-
-
-async def periodic_cleanup(job_store: InMemoryJobStore):
-    while True:
-        await asyncio.sleep(300)
-        job_store.cleanup(settings.JOB_RETENTION_SECONDS)
+        kafka_worker.stop()
+        worker_task.cancel()
+        try:
+            await worker_task
+        except asyncio.CancelledError:
+            pass
 
 
 app = FastAPI(
@@ -74,14 +77,23 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-app.include_router(inference_router)
-
 
 @app.get("/health")
 async def health():
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "service": settings.APP_NAME,
+        "version": settings.APP_VERSION,
+    }
 
 
 @app.get("/health/ready")
 async def ready():
-    return {"status": "ready"}
+    return {
+        "status": "ready",
+        "kafka_note_created_topic": settings.KAFKA_NOTE_CREATED_TOPIC,
+        "kafka_embedding_generated_topic": settings.KAFKA_EMBEDDING_GENERATED_TOPIC,
+        "embedding_model": settings.EMBEDDING_MODEL_NAME,
+        "summary_base_model": settings.SUMMARY_BASE_MODEL_NAME,
+        "summary_lora_adapter": settings.SUMMARY_LORA_ADAPTER_NAME,
+    }

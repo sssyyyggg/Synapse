@@ -3,13 +3,14 @@ from transformers import PreTrainedTokenizerBase
 from vllm import SamplingParams
 from vllm.lora.request import LoRARequest
 
-from app.model_manager import ModelManager
+from app.services.model_manager import ModelManager
 
 
 SYSTEM_PROMPT = (
-    "당신은 한국어 노트 요약 모델입니다. "
-    "입력 내용의 핵심만 간결하고 명확하게 정리하세요. "
-    "없는 사실을 만들지 말고, 입력에 근거한 내용만 요약하세요."
+    """
+        당신은 한국어 문서 요약 전문가다. 
+        입력 문서의 핵심 사실만 유지하여 간결하고 자연스러운 한국어 요약을 작성하라.
+    """
 )
 
 
@@ -20,11 +21,13 @@ class SummaryService:
         *,
         base_model_name: str,
         lora_adapter_name: str,
-        gpu_memory_utilization: float = 0.60,
-        max_model_len: int = 3072,
-        max_tokens: int = 160,
-        temperature: float = 0.0,
-        top_p: float = 1.0,
+        gpu_memory_utilization: float,
+        max_model_len: int,
+        max_tokens: int,
+        temperature: float,
+        top_p: float,
+        dtype: str,
+        quantization: str,
     ):
         self.model_manager = model_manager
         self.base_model_name = base_model_name
@@ -34,28 +37,36 @@ class SummaryService:
         self.max_tokens = max_tokens
         self.temperature = temperature
         self.top_p = top_p
+        self.dtype = dtype
+        self.quantization = quantization
+    def _build_messages(self, title: str | None, content: str) -> List[Dict[str, str]]:
+        title = (title or "").strip()
+        content = content.strip()
 
-    def _build_messages(self, payload: Dict[str, Any]) -> List[Dict[str, str]]:
-        title = (payload.get("title") or "").strip()
-        content = payload["content"].strip()
+        user_prompt = f"""다음 제목과 본문을 바탕으로 핵심 내용을 2~6문장으로 요약하라.
+            중요한 인물, 기관, 수치, 일정, 결과가 있으면 유지하라.
+            불필요한 수식어는 줄이고, 기사체 복사,붙여넣기처럼 쓰지 말고 자연스럽게 정리하라.
+            메타정보는 입력하지 않고 요약문만 출력한다. ex) 다음은 요약된 문장입니다~, [요약], summary: 등
 
-        user_prompt = f"""[제목]
-{title}
+            [제목]
+            {title}
 
-[본문]
-{content}
-
-위 내용을 3~6문장 정도의 한국어 요약으로 작성하세요.
-핵심 사실 위주로 정리하고, 추측은 하지 마세요.
-"""
-
+            [본문]
+            {content}
+            """
         return [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": user_prompt},
         ]
 
-    def _build_prompt(self, tokenizer: PreTrainedTokenizerBase, payload: Dict[str, Any]) -> str:
-        messages = self._build_messages(payload)
+    def _build_prompt(
+        self,
+        tokenizer: PreTrainedTokenizerBase,
+        *,
+        title: str | None,
+        content: str,
+    ) -> str:
+        messages = self._build_messages(title, content)
 
         if getattr(tokenizer, "chat_template", None):
             return tokenizer.apply_chat_template(
@@ -71,18 +82,17 @@ class SummaryService:
         prompt_parts.append("[ASSISTANT]\n")
         return "\n\n".join(prompt_parts)
 
-    def run(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+    def summarize(self, *, title: str | None, content: str) -> str:
         tokenizer, llm, lora_local_path = self.model_manager.load_summary_vllm_with_lora(
             base_model_name=self.base_model_name,
             lora_adapter_name=self.lora_adapter_name,
             gpu_memory_utilization=self.gpu_memory_utilization,
             max_model_len=self.max_model_len,
-            tensor_parallel_size=1,
-            trust_remote_code=True,
-            enforce_eager=True,
+            dtype=self.dtype,
+            quantization=self.quantization,
         )
 
-        prompt = self._build_prompt(tokenizer, payload)
+        prompt = self._build_prompt(tokenizer, title=title, content=content)
 
         sampling_params = SamplingParams(
             max_tokens=self.max_tokens,
@@ -98,11 +108,7 @@ class SummaryService:
 
         outputs = llm.generate(
             [prompt],
-            sampling_params,
+            sampling_params=sampling_params,
             lora_request=lora_request,
         )
-        summary = outputs[0].outputs[0].text.strip()
-
-        return {
-            "summary": summary
-        }
+        return outputs[0].outputs[0].text.strip()

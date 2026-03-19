@@ -1,58 +1,66 @@
-from pydantic import BaseModel
 from pathlib import Path
 from dotenv import load_dotenv
+from pydantic import BaseModel
 import os
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
+
 class Settings(BaseModel):
-    APP_NAME: str = "Synapse AI Inference Server"
-    APP_VERSION: str = "0.4.0"
+    APP_NAME: str = os.getenv("APP_NAME", "Synapse AI Worker")
+    APP_VERSION: str = os.getenv("APP_VERSION", "0.5.0")
     HOST: str = os.getenv("HOST", "0.0.0.0")
     PORT: int = int(os.getenv("PORT", 8001))
+    DEVICE: str = os.getenv("DEVICE", "cuda")
 
-    MAX_QUEUE_SIZE: int = int(os.getenv("MAX_QUEUE_SIZE", 100))
-    JOB_RETENTION_SECONDS: int = int(os.getenv("JOB_RETENTION_SECONDS", 3600))
+    MYSQL_HOST: str = os.getenv("MYSQL_HOST", "127.0.0.1")
+    MYSQL_PORT: int = int(os.getenv("MYSQL_PORT", 3306))
+    MYSQL_USER: str = os.getenv("MYSQL_USER", "root")
+    MYSQL_PASSWORD: str = os.getenv("MYSQL_PASSWORD", "")
+    MYSQL_DATABASE: str = os.getenv("MYSQL_DATABASE", "synapse")
+
+    KAFKA_BOOTSTRAP_SERVERS: str = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "localhost:9092")
+    KAFKA_NOTE_CREATED_TOPIC: str = os.getenv("KAFKA_NOTE_CREATED_TOPIC", "note-created")
+    KAFKA_EMBEDDING_GENERATED_TOPIC: str = os.getenv(
+        "KAFKA_EMBEDDING_GENERATED_TOPIC",
+        "embedding-generated",
+    )
+    KAFKA_CONSUMER_GROUP: str = os.getenv("KAFKA_CONSUMER_GROUP", "ai-worker-group")
 
     EMBEDDING_MODEL_NAME: str = os.getenv(
         "EMBEDDING_MODEL_NAME",
-        "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+        "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
     )
 
     SUMMARY_BASE_MODEL_NAME: str = os.getenv(
         "SUMMARY_BASE_MODEL_NAME",
-        "Qwen/Qwen2.5-0.5B-Instruct"
+        "Qwen/Qwen2.5-0.5B-Instruct",
     )
     SUMMARY_LORA_ADAPTER_NAME: str = os.getenv(
         "SUMMARY_LORA_ADAPTER_NAME",
-        "aetin/qwen25-05b-kd-summarization-adapter"
+        "aetin/qwen25-05b-kd-summarization-adapter",
     )
-
-    COMPOSE_MODEL_NAME: str = os.getenv(
-        "COMPOSE_MODEL_NAME",
-        "Qwen/Qwen2.5-0.5B-Instruct"
-    )
-
-    DEVICE: str = os.getenv("DEVICE", "cuda")
-    CALLBACK_SECRET: str = os.getenv("CALLBACK_SECRET", "change-me")
-    CALLBACK_TIMEOUT_SECONDS: float = float(os.getenv("CALLBACK_TIMEOUT_SECONDS", 10.0))
 
     SUMMARY_GPU_MEMORY_UTILIZATION: float = float(
-        os.getenv("SUMMARY_GPU_MEMORY_UTILIZATION", 0.60)
+        os.getenv("SUMMARY_GPU_MEMORY_UTILIZATION", 0.95)
     )
-    SUMMARY_MAX_MODEL_LEN: int = int(
-        os.getenv("SUMMARY_MAX_MODEL_LEN", 3072)
-    )
-    SUMMARY_MAX_TOKENS: int = int(
-        os.getenv("SUMMARY_MAX_TOKENS", 160)
-    )
-    SUMMARY_TEMPERATURE: float = float(
-        os.getenv("SUMMARY_TEMPERATURE", 0.0)
-    )
-    SUMMARY_TOP_P: float = float(
-        os.getenv("SUMMARY_TOP_P", 1.0)
-    )
+    SUMMARY_MAX_MODEL_LEN: int = int(os.getenv("SUMMARY_MAX_MODEL_LEN", 2048))
+    SUMMARY_MAX_TOKENS: int = int(os.getenv("SUMMARY_MAX_TOKENS", 160))
+    SUMMARY_TEMPERATURE: float = float(os.getenv("SUMMARY_TEMPERATURE", 0.0))
+    SUMMARY_TOP_P: float = float(os.getenv("SUMMARY_TOP_P", 1.0))
+    SUMMARY_DTYPE: str = os.getenv("SUMMARY_DTYPE", None)
+    SUMMARY_QUANTIZATIOM: str = os.getenv("SUMMARY_QUANTIZATIOM", None)
+
+    WARMUP_RUNS: int = int(os.getenv("WARMUP_RUNS", 10))
+
+    @property
+    def database_url(self) -> str:
+        return (
+            f"mysql+pymysql://{self.MYSQL_USER}:{self.MYSQL_PASSWORD}"
+            f"@{self.MYSQL_HOST}:{self.MYSQL_PORT}/{self.MYSQL_DATABASE}"
+            f"?charset=utf8mb4"
+        )
 
 
 settings = Settings()
