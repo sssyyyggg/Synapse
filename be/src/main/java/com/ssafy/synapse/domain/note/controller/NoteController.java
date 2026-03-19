@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -115,6 +116,38 @@ public class NoteController {
                         userDetails.getUser().getUserId(),
                         keyword,
                         type != null ? type : NoteSearchType.TITLE_CONTENT
+                )
+        );
+    }
+
+    @GetMapping("/public")
+    @Operation(
+            summary = "공개 노트 탐색",
+            description = "공개된 노트를 검색하고 페이지 단위로 조회합니다."
+    )
+    public ApiResponse<Page<NoteResponse>> getPublicNotes(
+
+            @Parameter(description = "검색 키워드", example = "Spring")
+            @RequestParam(required = false) String keyword,
+
+            @Parameter(
+                    description = "검색 타입 (기본값: TITLE_CONTENT)",
+                    example = "TITLE_CONTENT"
+            )
+            @RequestParam(required = false) NoteSearchType type,
+
+            @Parameter(description = "페이지 번호 (0부터 시작)", example = "0")
+            @RequestParam(defaultValue = "0") int page,
+
+            @Parameter(description = "페이지 크기", example = "10")
+            @RequestParam(defaultValue = "10") int size
+    ) {
+        return ApiResponse.success(
+                noteService.getPublicNotes(
+                        keyword,
+                        type != null ? type : NoteSearchType.TITLE_CONTENT,
+                        page,
+                        size
                 )
         );
     }

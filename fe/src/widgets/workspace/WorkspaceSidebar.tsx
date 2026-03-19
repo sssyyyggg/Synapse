@@ -11,36 +11,36 @@ interface WorkspaceSidebarProps {
 }
 
 const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, folders, notes, onNoteSelect }) => {
-  if (!isOpen) {
-    return (
-      <div className="w-12 h-full bg-[#a3a3a3] flex flex-col items-center py-4 border-r border-gray-400 transition-all duration-300 relative">
-        <button onClick={onToggle} className="text-gray-700 hover:text-black mt-2 bg-white/20 p-2 rounded">
-          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+  return (
+    <div className={`h-full bg-[#a3a3a3] flex flex-col transition-all duration-300 text-black shrink-0 relative ${isOpen ? 'w-64' : 'w-12 border-r border-gray-400'}`}>
+      
+      {/* Toggle Button for Closed State */}
+      <div className={`absolute top-4 left-0 w-12 flex justify-center transition-opacity duration-300 ${isOpen ? 'opacity-0 pointer-events-none' : 'opacity-100 delay-150'}`}>
+        <button onClick={onToggle} className="text-gray-700 hover:text-black mt-2 bg-white/20 p-2 rounded w-8 h-8 flex items-center justify-center">
+          <svg className="w-5 h-5 ml-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" /></svg>
         </button>
       </div>
-    );
-  }
 
-  return (
-    <div className="w-64 h-full bg-[#a3a3a3] flex flex-col transition-all duration-300 text-black">
-      {/* Top Part: User info & Search */}
-      <div className="p-4 pt-6">
-        <div className="flex items-center justify-between mb-4">
-          {/* Profile Circle */}
-          <div className="w-10 h-10 rounded-full bg-gray-500 shadow-inner"></div>
-          
-          <button onClick={onToggle} className="text-gray-600 hover:text-black transition-colors bg-white/20 p-1.5 rounded">
-             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
-          </button>
+      {/* Main Content container with fixed width to prevent squishing during animation */}
+      <div className={`w-64 h-full flex flex-col transition-opacity duration-300 overflow-hidden ${isOpen ? 'opacity-100 delay-100' : 'opacity-0 pointer-events-none'}`}>
+        {/* Top Part: User info & Search */}
+        <div className="p-4 pt-6 shrink-0">
+          <div className="flex items-center justify-between mb-4">
+            {/* Profile Circle */}
+            <div className="w-10 h-10 rounded-full bg-gray-500 shadow-inner"></div>
+            
+            <button onClick={onToggle} className="text-gray-600 hover:text-black transition-colors bg-white/20 p-1.5 rounded" title="Collapse Sidebar">
+               <svg className="w-5 h-5 pr-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7m8 14l-7-7 7-7" /></svg>
+            </button>
+          </div>
+          <div className="bg-gray-200/80 rounded px-3 py-1.5 flex items-center">
+            <input 
+              type="text" 
+              placeholder="Search" 
+              className="w-full bg-transparent text-sm placeholder-gray-600 focus:outline-none text-black text-center"
+            />
+          </div>
         </div>
-        <div className="bg-gray-200/80 rounded px-3 py-1.5 flex items-center">
-          <input 
-            type="text" 
-            placeholder="Search" 
-            className="w-full bg-transparent text-sm placeholder-gray-600 focus:outline-none text-black text-center"
-          />
-        </div>
-      </div>
 
       {/* Notes Header */}
       <div className="px-4 py-1.5 bg-[#e5e5e5] text-xs font-semibold text-gray-800 border-y border-gray-300 shadow-sm">
@@ -80,6 +80,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, f
         <button className="text-gray-600 hover:text-black transition-colors">
            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
         </button>
+      </div>
       </div>
     </div>
   );

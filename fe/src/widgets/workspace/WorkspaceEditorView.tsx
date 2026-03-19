@@ -1,16 +1,47 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useEditor, EditorContent } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import { Markdown } from 'tiptap-markdown';
+import Link from '@tiptap/extension-link';
+import TaskList from '@tiptap/extension-task-list';
+import TaskItem from '@tiptap/extension-task-item';
+import './WorkspaceEditorView.css';
 
 import type { Note } from '../../shared/mocks/workspaceData';
 
 interface WorkspaceEditorViewProps {
   mode: 'hidden' | 'side' | 'full';
   onToggleFullWidth: () => void;
+  onCloseEditor: () => void;
   note?: Note;
 }
 
-const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggleFullWidth, note }) => {
+const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggleFullWidth, onCloseEditor, note }) => {
   const [width, setWidth] = useState(500); // Initial side mode width
   const isResizing = useRef(false);
+
+  const editor = useEditor({
+    extensions: [
+      StarterKit,
+      Markdown,
+      Link.configure({ openOnClick: false }),
+      TaskList,
+      TaskItem.configure({ nested: true }),
+    ],
+    content: note?.content || '',
+    onUpdate: ({ editor }) => {
+      // Mock save logic (Now saves as native markdown instead of HTML)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      console.log('Markdown updated:', (editor.storage as any).markdown.getMarkdown());
+    },
+  });
+
+  // Sync editor content when current note switches
+  useEffect(() => {
+    if (editor && note) {
+      editor.commands.setContent(note.content, { emitUpdate: false });
+    }
+  }, [note?.id, editor]);
 
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
@@ -45,16 +76,20 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
     };
   }, []);
 
-  if (mode === 'hidden') return null;
-
+  const isHidden = mode === 'hidden';
   const isFull = mode === 'full';
   
-  // Custom style for dynamic width
-  const viewStyle = isFull ? { width: '100%' } : { width: `${width}px` };
+  // Custom style for dynamic width and slide out animation
+  const viewStyle: React.CSSProperties = { 
+    width: isFull ? '100%' : `${width}px`,
+    transform: isHidden ? 'translateX(100%)' : 'translateX(0)',
+    opacity: isHidden ? 0 : 1, // Optional fade
+    pointerEvents: isHidden ? 'none' : 'auto'
+  };
 
   return (
     <div 
-      className={`h-full bg-white flex shrink-0 border-l border-gray-200 ${!isFull && !isResizing.current ? 'transition-all duration-300 ease-in-out' : ''}`}
+      className={`absolute right-0 top-0 bottom-0 z-50 h-full bg-white flex shrink-0 border-l border-gray-200 shadow-2xl ${!isResizing.current ? 'transition-all duration-500 ease-out' : 'transition-none'}`}
       style={viewStyle}
     >
       {/* Resizer Handle */}
@@ -76,7 +111,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
       <div className="flex justify-between items-center p-4 border-b border-gray-100 text-gray-400">
         <div className="flex space-x-2">
           {!isFull && (
-            <button className="p-1 hover:text-gray-700 hover:bg-gray-100 rounded transition-colors" title="Collapse">
+            <button onClick={onCloseEditor} className="p-1 hover:text-gray-700 hover:bg-gray-100 rounded transition-colors" title="Close Editor">
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" /></svg>
             </button>
           )}
@@ -122,11 +157,9 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
           <hr className="border-gray-300 mb-8" />
 
           {/* Markdown Content */}
-          <textarea 
-            className="w-full h-full min-h-[500px] text-gray-700 leading-relaxed resize-none focus:outline-none border-none bg-transparent"
-            defaultValue={note.content}
-            placeholder="마크다운 에디터 내용이 이곳에 들어갑니다..."
-          ></textarea>
+          <div className="w-full h-full min-h-[500px]">
+             <EditorContent editor={editor} />
+          </div>
         </div>
       ) : (
         <div className="flex-1 flex items-center justify-center text-gray-400">

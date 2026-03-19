@@ -3,6 +3,7 @@ package com.ssafy.synapse.domain.note.service;
 import com.ssafy.synapse.domain.graph.repository.ManualConnectRepository;
 import com.ssafy.synapse.domain.graph.repository.ManualDisconnectRepository;
 import com.ssafy.synapse.domain.note.dto.request.NoteCreateRequest;
+import com.ssafy.synapse.domain.note.dto.request.NoteSearchCondition;
 import com.ssafy.synapse.domain.note.dto.request.NoteUpdateRequest;
 import com.ssafy.synapse.domain.note.dto.request.NoteVisibilityRequest;
 import com.ssafy.synapse.domain.note.dto.response.CategoryNoteGroupResponse;
@@ -18,6 +19,9 @@ import com.ssafy.synapse.global.enums.Visibility;
 import com.ssafy.synapse.global.exception.BusinessException;
 import com.ssafy.synapse.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -107,7 +111,13 @@ public class NoteService {
             NoteSearchType type
     ) {
 
-        List<Note> notes = noteRepository.searchNotes(userId, keyword, type);
+        NoteSearchCondition condition = NoteSearchCondition.builder()
+                .userId(userId)
+                .keyword(keyword)
+                .type(type)
+                .build();
+
+        List<Note> notes = noteRepository.searchNotes(condition);
 
         Map<Category, List<Note>> grouped = notes.stream()
                 .collect(Collectors.groupingBy(Note::getCategory));
@@ -121,6 +131,26 @@ public class NoteService {
                 })
                 .map(entry -> CategoryNoteGroupResponse.from(entry.getKey(), entry.getValue()))
                 .toList();
+    }
+
+    public Page<NoteResponse> getPublicNotes(
+            String keyword,
+            NoteSearchType type,
+            int page,
+            int size
+    ) {
+
+        Pageable pageable = PageRequest.of(page, size);
+
+        NoteSearchCondition condition = NoteSearchCondition.builder()
+                .visibility(Visibility.PUBLIC)
+                .keyword(keyword)
+                .type(type)
+                .build();
+
+        return noteRepository
+                .searchNotesPage(condition, pageable)
+                .map(NoteResponse::from);
     }
 
     // =========================

@@ -26,7 +26,8 @@ public enum ErrorCode {
     NOTE_FORBIDDEN(HttpStatus.FORBIDDEN, "N002", "해당 노트에 접근할 수 없습니다."),
 
     // Category (CT)
-    CATEGORY_NOT_FOUND(HttpStatus.NOT_FOUND, "CT01", "카테고리를 찾을 수 없습니다.");
+    CATEGORY_NOT_FOUND(HttpStatus.NOT_FOUND, "CT01", "카테고리를 찾을 수 없습니다."),
+    DUPLICATE_CATEGORY_NAME(HttpStatus.BAD_REQUEST, "CT02", "이미 존재하는 카테고리 이름입니다.");
 
     private final HttpStatus status;
     private final String code;
