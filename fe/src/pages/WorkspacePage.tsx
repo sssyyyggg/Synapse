@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import WorkspaceSidebar from '../widgets/workspace/WorkspaceSidebar';
 import WorkspaceTabBar from '../widgets/workspace/WorkspaceTabBar';
 import WorkspaceGraphView from '../widgets/workspace/WorkspaceGraphView';
 import WorkspaceEditorView from '../widgets/workspace/WorkspaceEditorView';
 import RelatedNotesGraphView from '../widgets/workspace/RelatedNotesGraphView';
-import { DUMMY_FOLDERS, DUMMY_NOTES } from '../shared/mocks/workspaceData';
+import { getCategoryNotes, type CategoryNoteResponse } from '../shared/api/category';
+import { createNote, getNote, updateNote, deleteNote, type NoteResponse } from '../shared/api/note';
 
 const WorkspacePage = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -13,12 +14,39 @@ const WorkspacePage = () => {
   const [openNoteIds, setOpenNoteIds] = useState<string[]>([]);
   const [relatedNodeId, setRelatedNodeId] = useState<string | null>(null);
 
-  // Combine Graph tab with dynamically opened note tabs
+  const [categories, setCategories] = useState<CategoryNoteResponse[]>([]);
+  const [openNotesData, setOpenNotesData] = useState<Record<string, NoteResponse>>({});
+
+  useEffect(() => {
+    fetchCategories();
+  }, []);
+
+  const fetchCategories = async () => {
+    try {
+      const res = await getCategoryNotes();
+      if (res.success) {
+        setCategories(res.data);
+      }
+    } catch (error) {
+      console.error('Failed to fetch categories:', error);
+    }
+  };
+
+  // Helper to find note title from fetched categories or cached data
+  const getNoteTitle = (noteId: string) => {
+    if (openNotesData[noteId]) return openNotesData[noteId].title;
+    for (const cat of categories) {
+      const found = cat.notes.find(n => n.noteId.toString() === noteId);
+      if (found) return found.title;
+    }
+    return 'Loading...';
+  };
+
   const tabs = [
     { id: 'graph', label: 'Graph' },
     ...openNoteIds.map(id => {
-      const note = DUMMY_NOTES.find(n => n.id === id);
-      return { id, label: note ? note.title.substring(0, 10) + '...' : id };
+      const title = getNoteTitle(id);
+      return { id, label: title.length > 10 ? title.substring(0, 10) + '...' : title };
     })
   ];
 
@@ -31,11 +59,22 @@ const WorkspacePage = () => {
     }
   };
 
-  const handleNoteSelect = (noteId: string) => {
+  const handleNoteSelect = async (noteId: string) => {
     if (!openNoteIds.includes(noteId)) {
       setOpenNoteIds(prev => [...prev, noteId]);
     }
     handleTabSelect(noteId);
+
+    if (!openNotesData[noteId]) {
+      try {
+        const res = await getNote(Number(noteId));
+        if (res.success) {
+          setOpenNotesData(prev => ({ ...prev, [noteId]: res.data }));
+        }
+      } catch (e) {
+        console.error('Failed to fetch note detail', e);
+      }
+    }
   };
 
   const handleTabClose = (tabId: string, e: React.MouseEvent) => {
@@ -54,15 +93,66 @@ const WorkspacePage = () => {
     setEditorMode('hidden');
   };
 
+  const currentNote = activeTab !== 'graph' ? openNotesData[activeTab] || null : null;
+
+  const handleSaveNote = async (noteId: number, title: string, content: string) => {
+    try {
+      const res = await updateNote(noteId, { title, content });
+      if (res.success) {
+        setOpenNotesData(prev => ({ ...prev, [noteId]: res.data }));
+        fetchCategories(); // Refresh sidebar titles
+      }
+    } catch (e) {
+      console.error('Failed to save note', e);
+    }
+  };
+
+  const handleDeleteNote = async (noteId: number) => {
+    try {
+      await deleteNote(noteId);
+      const strId = noteId.toString();
+      setOpenNoteIds(prev => prev.filter(id => id !== strId));
+      if (activeTab === strId) handleTabSelect('graph');
+      fetchCategories();
+    } catch (e) {
+      console.error('Failed to delete note', e);
+    }
+  };
+
+  const handleCreateNoteInCategory = async (categoryId: number | null) => {
+    try {
+      const res = await createNote({
+        title: '',
+        content: '',
+        categoryId: categoryId === null ? undefined : categoryId
+      });
+      if (res.success) {
+        const newId = res.data.noteId.toString();
+        setOpenNotesData(prev => ({ ...prev, [newId]: res.data }));
+        setOpenNoteIds(prev => [...prev, newId]);
+        handleTabSelect(newId);
+        fetchCategories(); // Update sidebar
+      }
+    } catch (e) {
+      console.error('Failed to create note in category', e);
+    }
+  };
+
   return (
-    <div className="w-full h-screen flex bg-space-dark text-gray-900 overflow-hidden">
+    <div className="w-full h-screen flex bg-space-dark text-gray-900 overflow-hidden relative">
       {/* Sidebar */}
       <WorkspaceSidebar
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
-        folders={DUMMY_FOLDERS}
-        notes={DUMMY_NOTES}
+        categories={categories}
         onNoteSelect={handleNoteSelect}
+        onRefresh={fetchCategories}
+        onCreateNoteInCategory={handleCreateNoteInCategory}
+        onDeleteNote={(noteId, title) => {
+          if (window.confirm(`'${title}' 노트를 정말 삭제하시겠습니까?`)) {
+            handleDeleteNote(noteId);
+          }
+        }}
       />
 
       {/* Main Area */}
@@ -77,7 +167,6 @@ const WorkspacePage = () => {
 
         {/* Content Area */}
         <div className="flex-1 bg-white overflow-hidden shadow-inner relative h-full w-full">
-          {/* Graph View (Hidden when editor is full) */}
           {editorMode !== 'full' && (
             <div className="w-full h-full absolute inset-0 z-0">
               {relatedNodeId ? (
@@ -95,14 +184,28 @@ const WorkspacePage = () => {
           )}
 
           {/* Editor View */}
-          {/* Pass the currently selected note so it can display correct contents */}
           <WorkspaceEditorView
             mode={editorMode}
             onToggleFullWidth={handleToggleEditorFullWidth}
             onCloseEditor={handleCloseEditor}
-            note={DUMMY_NOTES.find(n => n.id === activeTab)}
+            note={currentNote}
+            onSaveNote={handleSaveNote}
+            onDeleteNote={handleDeleteNote}
           />
         </div>
+
+        {/* Floating Action Button (bottom right corner for creating uncategorized notes) */}
+        {editorMode !== 'full' && (
+          <div className="absolute bottom-8 right-8 z-20 pointer-events-auto">
+            <button
+              onClick={() => handleCreateNoteInCategory(null)}
+              title="새 노트 고안하기"
+              className="w-14 h-14 rounded-full bg-[#e0e0e0] flex items-center justify-center shadow-lg border border-gray-300 hover:bg-[#d0d0d0] hover:scale-105 transition-all focus:outline-none focus:ring-2 focus:ring-gray-400"
+            >
+              <svg className="w-6 h-6 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

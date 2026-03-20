@@ -12,11 +12,11 @@ public class NoteCreateRequest {
     @Schema(description = "카테고리 ID", example = "1")
     private Long categoryId;
 
-    @NotBlank
+    // @NotBlank
     @Schema(description = "노트 제목", example = "Spring Boot 정리")
     private String title;
 
-    @NotBlank
+    // @NotBlank
     @Schema(description = "마크다운 본문", example = "## Spring Boot란?")
     private String content;
 
