@@ -1,16 +1,73 @@
-import React from 'react';
-
-import type { FolderNode, Note } from '../../shared/mocks/workspaceData';
+import React, { useState } from 'react';
+import { createCategory, updateCategory, deleteCategory, type CategoryNoteResponse } from '../../shared/api/category';
 
 interface WorkspaceSidebarProps {
   isOpen: boolean;
   onToggle: () => void;
-  folders: FolderNode[];
-  notes: Note[];
+  categories: CategoryNoteResponse[];
   onNoteSelect: (noteId: string) => void;
+  onRefresh: () => void;
+  onCreateNoteInCategory: (categoryId: number | null) => void;
+  onDeleteNote: (noteId: number, noteTitle: string) => void;
 }
 
-const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, folders, notes, onNoteSelect }) => {
+const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote }) => {
+  const [isAdding, setIsAdding] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editName, setEditName] = useState('');
+
+  // Sort so uncategorized (null) goes to the bottom
+  const sortedCategories = [...categories].sort((a, b) => {
+    if (a.categoryId === null) return 1;
+    if (b.categoryId === null) return -1;
+    return (a.categoryName || '').localeCompare(b.categoryName || '');
+  });
+
+  const handleCreateCategory = async () => {
+    if (!newCategoryName.trim()) {
+      setIsAdding(false);
+      return;
+    }
+    try {
+      await createCategory({ categoryName: newCategoryName.trim() });
+      setNewCategoryName('');
+      setIsAdding(false);
+      onRefresh();
+    } catch (e: any) {
+      if (e.errorCode === 'CT02') {
+        alert('이미 사용 중인 폴더 이름입니다.');
+      }
+    }
+  };
+
+  const handleUpdateCategory = async (categoryId: number) => {
+    if (!editName.trim()) {
+      setEditingId(null);
+      return;
+    }
+    try {
+      await updateCategory(categoryId, { categoryName: editName.trim() });
+      setEditingId(null);
+      onRefresh();
+    } catch (e: any) {
+      if (e.errorCode === 'CT02') {
+        alert('이미 사용 중인 폴더 이름입니다.');
+      }
+    }
+  };
+
+  const handleDeleteCategory = async (categoryId: number, categoryName: string) => {
+    if (window.confirm(`'${categoryName}' 폴더를 정말 삭제하시겠습니까? 안의 노트들은 미분류로 이동됩니다.`)) {
+      try {
+        await deleteCategory(categoryId);
+        onRefresh();
+      } catch (e) {
+        console.error('Delete failed', e);
+      }
+    }
+  };
+
   return (
     <div className={`h-full bg-[#a3a3a3] flex flex-col transition-all duration-300 text-black shrink-0 relative ${isOpen ? 'w-64' : 'w-12 border-r border-gray-400'}`}>
       
@@ -43,33 +100,112 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, f
         </div>
 
       {/* Notes Header */}
-      <div className="px-4 py-1.5 bg-[#e5e5e5] text-xs font-semibold text-gray-800 border-y border-gray-300 shadow-sm">
-        Notes
+      <div className="px-4 py-1.5 bg-[#e5e5e5] text-xs font-semibold text-gray-800 border-y border-gray-300 shadow-sm flex justify-between items-center">
+        <span>Notes</span>
+        <button 
+          onClick={() => setIsAdding(true)}
+          className="hover:text-black hover:bg-gray-300 rounded px-1 transition-colors"
+          title="새 폴더 추가"
+        >
+          ➕
+        </button>
       </div>
 
       {/* Notes List */}
       <div className="flex-1 overflow-y-auto p-4 space-y-3">
-        {folders.map(folder => (
-          <div key={folder.id}>
-            <div className="flex items-center space-x-2 text-sm text-gray-800 cursor-pointer hover:bg-black/5 px-1 -mx-1 rounded transition-colors" title={folder.name}>
-              <div className="w-3.5 h-3.5 bg-gray-300 rounded-sm shrink-0"></div>
-              <span className="font-medium text-xs truncate">{folder.name}</span>
+        {isAdding && (
+          <div className="flex flex-col space-y-1">
+            <input 
+              autoFocus
+              className="text-sm px-2 py-1 border border-gray-400 rounded outline-none w-full"
+              placeholder="폴더 이름"
+              value={newCategoryName}
+              onChange={(e) => setNewCategoryName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleCreateCategory();
+                if (e.key === 'Escape') setIsAdding(false);
+              }}
+              onBlur={() => setIsAdding(false)}
+            />
+          </div>
+        )}
+
+        {sortedCategories.map(category => (
+          <div key={category.categoryId || 'uncategorized'} className="group/folder mb-2">
+            <div className="flex items-center space-x-2 text-sm text-gray-800 cursor-pointer hover:bg-black/5 px-1 py-0.5 -mx-1 rounded transition-colors group/item" title={category.categoryName || '미분류'}>
+              <div className="w-3.5 h-3.5 bg-gray-300 rounded-sm shrink-0 flex items-center justify-center">
+                {category.categoryId === null ? '📁' : ''}
+              </div>
+              
+              <div className="flex-1 min-w-0">
+                {editingId === category.categoryId && category.categoryId !== null ? (
+                  <input 
+                    autoFocus
+                    className="text-xs px-1 border border-gray-400 rounded outline-none w-full"
+                    value={editName}
+                    onChange={e => setEditName(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') handleUpdateCategory(category.categoryId!);
+                      if (e.key === 'Escape') setEditingId(null);
+                    }}
+                    onBlur={() => setEditingId(null)}
+                  />
+                ) : (
+                  <span className="font-medium text-xs truncate block">
+                    {category.categoryName || '미분류'}
+                  </span>
+                )}
+              </div>
+              
+              {/* Hover Actions */}
+              <div className="hidden group-hover/item:flex items-center space-x-1 shrink-0 text-[10px]">
+                <button 
+                  onClick={(e) => { e.stopPropagation(); onCreateNoteInCategory(category.categoryId); }}
+                  className="text-gray-500 hover:text-black hover:bg-gray-300 rounded px-1 transition-colors"
+                  title="이 폴더에 새 노트 만들기"
+                >
+                  📝
+                </button>
+                {category.categoryId !== null && editingId !== category.categoryId && (
+                  <>
+                    <button 
+                      onClick={(e) => { e.stopPropagation(); setEditName(category.categoryName || ''); setEditingId(category.categoryId!); }}
+                      className="text-gray-500 hover:text-black hover:bg-gray-300 rounded px-1 transition-colors"
+                      title="이름 변경"
+                    >
+                      ✏️
+                    </button>
+                    <button 
+                      onClick={(e) => { e.stopPropagation(); handleDeleteCategory(category.categoryId!, category.categoryName!); }}
+                      className="text-gray-500 hover:text-red-600 hover:bg-gray-300 rounded px-1 transition-colors"
+                      title="삭제"
+                    >
+                      🗑️
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
             
-            {/* Child items (notes and subfolders could go here, for now just notes mapping to this folder) */}
             <div className="ml-5 mt-1.5 flex flex-col space-y-1 text-xs text-gray-700">
-              {notes.filter(n => n.folderId === folder.id || (folder.children && folder.children.some((c: FolderNode) => c.id === n.folderId))).map(note => (
-                 <span 
-                   key={note.id} 
-                   onClick={() => onNoteSelect(note.id)}
-                   className="cursor-pointer hover:text-black py-0.5 truncate flex items-center before:content-['📄'] before:mr-1.5 before:text-[10px]"
-                   title={note.title}
-                 >
-                   {note.title}
-                 </span>
+              {category.notes.map(note => (
+                <div 
+                  key={note.noteId}
+                  className="group/note flex items-center justify-between cursor-pointer hover:bg-black/5 px-2 py-0.5 -mx-2 rounded transition-colors"
+                  onClick={() => onNoteSelect(note.noteId.toString())}
+                >
+                  <span className="truncate flex-1 flex items-center before:content-['📄'] before:mr-1.5 before:text-[10px]" title={note.title}>
+                    {note.title.length > 15 ? note.title.substring(0, 15) + '...' : note.title}
+                  </span>
+                  <button 
+                    onClick={(e) => { e.stopPropagation(); onDeleteNote(note.noteId, note.title); }}
+                    className="hidden group-hover/note:flex items-center text-gray-400 hover:text-red-500 hover:bg-black/10 rounded px-1 -mr-1 transition-colors text-xs"
+                    title="노트 삭제"
+                  >
+                    🗑️
+                  </button>
+                </div>
               ))}
-              
-              {/* Optional mapping of hardcoded children if strictly following the mock tree, simplified above for ease of view */}
             </div>
           </div>
         ))}
