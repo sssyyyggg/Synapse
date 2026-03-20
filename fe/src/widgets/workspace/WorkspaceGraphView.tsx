@@ -1,14 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { Planet } from 'react-planet';
-import type { Note } from '../../shared/mocks/workspaceData';
-import { DUMMY_NOTES, DUMMY_LINKS } from '../../shared/mocks/workspaceData';
 
 // Types for D3 simulation
 interface GraphNode extends d3.SimulationNodeDatum {
   id: string;
   title: string;
-  originalData: Note;
 }
 
 interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
@@ -17,11 +14,12 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
 }
 
 interface WorkspaceGraphViewProps {
+  nodesData: { noteId: number; title: string }[];
   onNoteSelect: (noteId: string) => void;
   onShowRelated: (nodeId: string) => void;
 }
 
-const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ onNoteSelect, onShowRelated }) => {
+const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNoteSelect, onShowRelated }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -30,6 +28,9 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ onNoteSelect, o
   const selectedNodeRef = useRef<GraphNode | null>(null);
   const transformRef = useRef<d3.ZoomTransform>(d3.zoomIdentity);
   
+  // Use a stringified version of the data to avoid infinite re-renders 
+  // from parent components passing new array references on every render.
+  const nodesHash = JSON.stringify(nodesData);
 
 
   useEffect(() => {
@@ -42,14 +43,13 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ onNoteSelect, o
     d3.select(containerRef.current).select("svg").remove();
 
     // Prepare data
-    const nodes: GraphNode[] = DUMMY_NOTES.map(note => ({
-      id: note.id,
+    const nodes: GraphNode[] = nodesData.map(note => ({
+      id: note.noteId.toString(),
       title: note.title,
-      originalData: note,
     }));
     
-    // Copy links so D3 can mutate them safely
-    const links: GraphLink[] = DUMMY_LINKS.map(link => ({ ...link }));
+    // For now, no links until backend API provides relations
+    const links: GraphLink[] = [];
 
     const svg = d3.select(containerRef.current)
       .append('svg')
@@ -169,7 +169,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ onNoteSelect, o
     return () => {
       simulation.stop();
     };
-  }, []);
+  }, [nodesHash]);
 
   // Drag behavior generator
   function drag(simulation: d3.Simulation<GraphNode, undefined>) {
@@ -264,12 +264,6 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ onNoteSelect, o
          </div>
       )}
 
-      {/* Floating Action Button (bottom right corner) */}
-      <div className="absolute bottom-8 right-8 z-20 pointer-events-auto">
-        <button className="w-14 h-14 rounded-full bg-[#e0e0e0] flex items-center justify-center shadow-lg hover:bg-[#d0d0d0] hover:scale-105 transition-all focus:outline-none focus:ring-2 focus:ring-gray-400">
-          <svg className="w-6 h-6 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
-        </button>
-      </div>
     </div>
   );
 };

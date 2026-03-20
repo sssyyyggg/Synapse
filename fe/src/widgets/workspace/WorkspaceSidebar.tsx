@@ -1,4 +1,7 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useAuthStore } from '../../shared/store/authStore';
+import { logOut } from '../../shared/api/auth';
 import { createCategory, updateCategory, deleteCategory, type CategoryNoteResponse } from '../../shared/api/category';
 
 interface WorkspaceSidebarProps {
@@ -12,17 +15,26 @@ interface WorkspaceSidebarProps {
 }
 
 const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote }) => {
+  const navigate = useNavigate();
+  const logoutStore = useAuthStore(state => state.logout);
+
+  const handleLogoutClick = async () => {
+    try {
+      await logOut();
+    } catch (e) {
+      console.error('Logout API err:', e);
+    }
+    logoutStore();
+    navigate('/');
+  };
   const [isAdding, setIsAdding] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState('');
 
-  // Sort so uncategorized (null) goes to the bottom
-  const sortedCategories = [...categories].sort((a, b) => {
-    if (a.categoryId === null) return 1;
-    if (b.categoryId === null) return -1;
-    return (a.categoryName || '').localeCompare(b.categoryName || '');
-  });
+  const folders = [...categories].filter(c => c.categoryId !== null).sort((a, b) => (a.categoryName || '').localeCompare(b.categoryName || ''));
+  const uncategorizedCategory = categories.find(c => c.categoryId === null);
+  const uncategorizedNotes = uncategorizedCategory ? uncategorizedCategory.notes : [];
 
   const handleCreateCategory = async () => {
     if (!newCategoryName.trim()) {
@@ -130,15 +142,15 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
           </div>
         )}
 
-        {sortedCategories.map(category => (
-          <div key={category.categoryId || 'uncategorized'} className="group/folder mb-2">
+        {folders.map(category => (
+          <div key={category.categoryId} className="group/folder mb-2">
             <div className="flex items-center space-x-2 text-sm text-gray-800 cursor-pointer hover:bg-black/5 px-1 py-0.5 -mx-1 rounded transition-colors group/item" title={category.categoryName || '미분류'}>
               <div className="w-3.5 h-3.5 bg-gray-300 rounded-sm shrink-0 flex items-center justify-center">
-                {category.categoryId === null ? '📁' : ''}
+                
               </div>
               
               <div className="flex-1 min-w-0">
-                {editingId === category.categoryId && category.categoryId !== null ? (
+                {editingId === category.categoryId ? (
                   <input 
                     autoFocus
                     className="text-xs px-1 border border-gray-400 rounded outline-none w-full"
@@ -152,7 +164,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                   />
                 ) : (
                   <span className="font-medium text-xs truncate block">
-                    {category.categoryName || '미분류'}
+                    {category.categoryName}
                   </span>
                 )}
               </div>
@@ -166,7 +178,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                 >
                   📝
                 </button>
-                {category.categoryId !== null && editingId !== category.categoryId && (
+                {editingId !== category.categoryId && (
                   <>
                     <button 
                       onClick={(e) => { e.stopPropagation(); setEditName(category.categoryName || ''); setEditingId(category.categoryId!); }}
@@ -209,13 +221,47 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
             </div>
           </div>
         ))}
+
+        {/* Uncategorized Notes (rendered at root level without folder wrap) */}
+        {uncategorizedNotes.length > 0 && (
+          <div className="mt-4 flex flex-col space-y-1 text-xs text-gray-700 border-t border-gray-300 pt-2">
+            <span className="text-[10px] text-gray-500 font-semibold mb-1 px-1">미분류 노트</span>
+            {uncategorizedNotes.map(note => (
+              <div 
+                key={note.noteId}
+                className="group/note flex items-center justify-between cursor-pointer hover:bg-black/5 px-2 py-1 -mx-2 rounded transition-colors"
+                onClick={() => onNoteSelect(note.noteId.toString())}
+              >
+                <span className="truncate flex-1 flex items-center before:content-['📄'] before:mr-1.5 before:text-[10px]" title={note.title}>
+                  {note.title.length > 15 ? note.title.substring(0, 15) + '...' : note.title}
+                </span>
+                <button 
+                  onClick={(e) => { e.stopPropagation(); onDeleteNote(note.noteId, note.title); }}
+                  className="hidden group-hover/note:flex items-center text-gray-400 hover:text-red-500 hover:bg-black/10 rounded px-1 -mr-1 transition-colors text-xs"
+                  title="노트 삭제"
+                >
+                  🗑️
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Footer / Settings Pin */}
-      <div className="p-4 flex items-center justify-start border-t border-gray-300 mt-auto">
-        <button className="text-gray-600 hover:text-black transition-colors">
+      <div className="p-4 flex items-center justify-between border-t border-gray-300 mt-auto">
+        <button className="text-gray-600 hover:text-black transition-colors" title="설정">
            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
         </button>
+        {isOpen && (
+          <button 
+            onClick={handleLogoutClick}
+            className="text-gray-600 hover:text-red-600 transition-colors text-xs font-semibold px-2 py-1 rounded hover:bg-black/5" 
+            title="로그아웃"
+          >
+             로그아웃 🚪
+          </button>
+        )}
       </div>
       </div>
     </div>
