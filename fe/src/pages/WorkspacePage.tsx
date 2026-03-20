@@ -176,6 +176,7 @@ const WorkspacePage = () => {
                 />
               ) : (
                 <WorkspaceGraphView
+                  nodesData={categories.flatMap(cat => cat.notes)}
                   onNoteSelect={handleNoteSelect}
                   onShowRelated={setRelatedNodeId}
                 />

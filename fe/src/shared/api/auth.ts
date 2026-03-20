@@ -1,3 +1,5 @@
+import { apiClient } from './apiClient';
+
 export interface ApiResponse<T> {
   success: boolean;
   message: string;
@@ -48,5 +50,9 @@ export const logIn = async (data: LoginRequest) => {
     body: JSON.stringify(data),
   });
   return handleResponse<TokenResponse>(response);
+};
+
+export const logOut = async () => {
+  return apiClient<void>('/api/auth/logout', { method: 'POST' });
 };
 
