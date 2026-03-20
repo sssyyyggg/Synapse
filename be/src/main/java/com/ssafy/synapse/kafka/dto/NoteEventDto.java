@@ -4,6 +4,7 @@ package com.ssafy.synapse.kafka.dto;
 public record NoteEventDto(
         Long noteId,
         String authorId,
-        String title
+        String title,
+        Boolean fromExpand
 ) {
 }
