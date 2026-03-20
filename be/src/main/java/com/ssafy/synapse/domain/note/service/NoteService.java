@@ -153,7 +153,7 @@ public class NoteService {
                 .map(NoteResponse::from);
     }
 
-    public NoteResponse appendNote(Long noteId, Long userId) {
+    public NoteResponse appendNote(Long noteId, Long userId, Boolean fromExpand) {
 
         // 1. 원본 노트 조회
         Note source = getNoteOrThrow(noteId);
@@ -169,6 +169,7 @@ public class NoteService {
 
         // 4. 복제 생성
         Note copied = Note.copyOf(user, source);
+        copied.updateFromExpand(fromExpand);
 
         // 5. 저장
         noteRepository.save(copied);

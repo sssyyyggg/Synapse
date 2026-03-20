@@ -161,12 +161,16 @@ public class NoteController {
             @AuthenticationPrincipal CustomUserDetails userDetails,
 
             @Parameter(description = "복제할 원본 노트 ID", example = "1")
-            @RequestParam Long noteId
+            @RequestParam Long noteId,
+
+            @Parameter(description = "BANG! 기능에서 복제했는지 여부", example = "false")
+            @RequestParam(required = false, defaultValue = "false") boolean fromExpand
     ) {
         return ApiResponse.success(
                 noteService.appendNote(
                         noteId,
-                        userDetails.getUser().getUserId()
+                        userDetails.getUser().getUserId(),
+                        fromExpand
                 )
         );
     }

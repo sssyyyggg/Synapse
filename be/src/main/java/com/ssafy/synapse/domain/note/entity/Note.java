@@ -57,6 +57,7 @@ public class Note {
         this.content = content;
         this.visibility = visibility;
         this.createdBy = user.getUserId();
+        this.fromExpand = false; // 기본값: false
     }
 
     public void update(String title, String content) {
@@ -70,6 +71,10 @@ public class Note {
 
     public void updateVisibility(Visibility visibility) {
         this.visibility = visibility;
+    }
+
+    public void updateFromExpand(Boolean fromExpand) {
+        this.fromExpand = fromExpand;
     }
 
     public static Note copyOf(User user, Note source) {
