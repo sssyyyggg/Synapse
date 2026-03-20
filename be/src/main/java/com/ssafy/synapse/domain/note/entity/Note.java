@@ -71,4 +71,19 @@ public class Note {
     public void updateVisibility(Visibility visibility) {
         this.visibility = visibility;
     }
+
+    public static Note copyOf(User user, Note source) {
+        Note note = new Note(
+                user,
+                null, // category 복제 X (정책)
+                source.getTitle(),
+                source.getContent(),
+                Visibility.PRIVATE // 기본 PRIVATE
+        );
+
+        // 원본 작성자 유지
+        note.createdBy = source.getCreatedBy();
+
+        return note;
+    }
 }

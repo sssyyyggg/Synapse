@@ -153,6 +153,31 @@ public class NoteService {
                 .map(NoteResponse::from);
     }
 
+    public NoteResponse appendNote(Long noteId, Long userId) {
+
+        // 1. 원본 노트 조회
+        Note source = getNoteOrThrow(noteId);
+
+        // 2. PUBLIC 검증
+        if (source.getVisibility() != Visibility.PUBLIC) {
+            throw new BusinessException(ErrorCode.NOTE_FORBIDDEN);
+        }
+
+        // 3. 사용자 조회
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+
+        // 4. 복제 생성
+        Note copied = Note.copyOf(user, source);
+
+        // 5. 저장
+        noteRepository.save(copied);
+
+        // TODO: Kafka 이벤트 발행 (note-copied)
+
+        return NoteResponse.from(copied);
+    }
+
     // =========================
     // 공통 로직
     // =========================

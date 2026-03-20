@@ -151,4 +151,23 @@ public class NoteController {
                 )
         );
     }
+
+    @PostMapping("/public/append")
+    @Operation(
+            summary = "노트 퍼오기",
+            description = "공개 노트를 내 노트로 복제합니다."
+    )
+    public ApiResponse<NoteResponse> appendNote(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+
+            @Parameter(description = "복제할 원본 노트 ID", example = "1")
+            @RequestParam Long noteId
+    ) {
+        return ApiResponse.success(
+                noteService.appendNote(
+                        noteId,
+                        userDetails.getUser().getUserId()
+                )
+        );
+    }
 }
