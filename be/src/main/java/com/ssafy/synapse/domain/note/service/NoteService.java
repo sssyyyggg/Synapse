@@ -1,5 +1,6 @@
 package com.ssafy.synapse.domain.note.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.synapse.domain.graph.repository.ManualConnectRepository;
 import com.ssafy.synapse.domain.graph.repository.ManualDisconnectRepository;
 import com.ssafy.synapse.domain.note.dto.request.NoteCreateRequest;
@@ -14,11 +15,16 @@ import com.ssafy.synapse.domain.note.repository.CategoryRepository;
 import com.ssafy.synapse.domain.note.repository.NoteRepository;
 import com.ssafy.synapse.domain.user.entity.User;
 import com.ssafy.synapse.domain.user.repository.UserRepository;
+import com.ssafy.synapse.global.enums.EntityType;
+import com.ssafy.synapse.global.enums.EventType;
 import com.ssafy.synapse.global.enums.NoteSearchType;
 import com.ssafy.synapse.global.enums.Visibility;
 import com.ssafy.synapse.global.exception.BusinessException;
 import com.ssafy.synapse.global.exception.ErrorCode;
+import com.ssafy.synapse.kafka.dto.NoteEventDto;
+import com.ssafy.synapse.kafka.producer.KafkaProducerService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -29,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -37,8 +44,12 @@ public class NoteService {
     private final NoteRepository noteRepository;
     private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
+
     private final ManualConnectRepository manualConnectRepository;
     private final ManualDisconnectRepository manualDisconnectRepository;
+
+    private final KafkaProducerService kafkaProducerService;
+    private final ObjectMapper objectMapper;
 
     public NoteResponse createNote(Long userId, NoteCreateRequest request) {
 
@@ -63,6 +74,9 @@ public class NoteService {
                 request.getContent(),
                 visibility
         ));
+
+        // 이벤트 발행
+        sendNoteCreatedEvent(note);
 
         return NoteResponse.from(note);
     }
@@ -174,7 +188,8 @@ public class NoteService {
         // 5. 저장
         noteRepository.save(copied);
 
-        // TODO: Kafka 이벤트 발행 (note-copied)
+        // 이벤트 발행
+        sendNoteCreatedEvent(copied);
 
         return NoteResponse.from(copied);
     }
@@ -202,5 +217,32 @@ public class NoteService {
         if (note.getVisibility() == Visibility.PUBLIC) return;
 
         throw new BusinessException(ErrorCode.NOTE_FORBIDDEN);
+    }
+
+    private void sendNoteCreatedEvent(Note note) {
+        try {
+            String eventKey = "note-created:" + note.getNoteId();
+
+            NoteEventDto dto = new NoteEventDto(
+                    note.getNoteId(),
+                    String.valueOf(note.getUser().getUserId()),
+                    note.getTitle(),
+                    note.getFromExpand()
+            );
+
+            String payload = objectMapper.writeValueAsString(dto);
+
+            kafkaProducerService.sendMessage(
+                    "synapse-note-topic",
+                    eventKey,
+                    EventType.NOTE_CREATED,
+                    EntityType.NOTE,
+                    note.getNoteId(),
+                    payload
+            );
+
+        } catch (Exception e) {
+            log.error("Kafka 이벤트 생성 실패", e);
+        }
     }
 }
