@@ -35,6 +35,11 @@ const handleResponse = async <T>(response: Response): Promise<ApiResponse<T>> =>
 };
 
 export const signUp = async (data: SignUpRequest) => {
+  if (import.meta.env.DEV) {
+    console.log('[DEV MODE] Mock Signup Success');
+    return new Promise<ApiResponse<null>>((resolve) => setTimeout(() => resolve({ success: true, message: 'Dev mode signup', data: null, errorCode: null }), 300));
+  }
+
   const response = await fetch('/api/auth/signup', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -44,6 +49,11 @@ export const signUp = async (data: SignUpRequest) => {
 };
 
 export const logIn = async (data: LoginRequest) => {
+  if (import.meta.env.DEV) {
+    console.log('[DEV MODE] Mock Login Success');
+    return new Promise<ApiResponse<TokenResponse>>((resolve) => setTimeout(() => resolve({ success: true, message: 'Dev mode login', data: { accessToken: 'dev-mock-token' }, errorCode: null }), 300));
+  }
+
   const response = await fetch('/api/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

@@ -26,7 +26,15 @@ const LandingPage = () => {
     try {
       const response = await logIn({ email: loginEmail, password: loginPassword });
       setToken(response.data.accessToken);
-      navigate('/app');
+      
+      // Use document.startViewTransition if supported, otherwise normal navigate
+      if ('startViewTransition' in document) {
+        (document as any).startViewTransition(() => {
+          navigate('/app');
+        });
+      } else {
+        navigate('/app');
+      }
     } catch (err: any) {
       // Cast the caught error to an ApiResponse to read errorCode
       const errorResult = err as ApiResponse<any>;
