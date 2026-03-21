@@ -6,6 +6,8 @@ import { Planet } from 'react-planet';
 interface GraphNode extends d3.SimulationNodeDatum {
   id: string;
   title: string;
+  isCore?: boolean;
+  colorType?: 'cyan' | 'orange';
 }
 
 interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
@@ -42,13 +44,14 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
     // Clear previous SVG if any (for hot reloading)
     d3.select(containerRef.current).select("svg").remove();
 
-    // Prepare data
-    const nodes: GraphNode[] = nodesData.map(note => ({
+    // Prepare data (no central core node for now)
+    const nodes: GraphNode[] = nodesData.map((note, idx) => ({
       id: note.noteId.toString(),
       title: note.title,
+      colorType: idx % 2 === 0 ? 'cyan' : 'orange',
     }));
     
-    // For now, no links until backend API provides relations
+    // No links until backend API provides relations
     const links: GraphLink[] = [];
 
     const svg = d3.select(containerRef.current)
@@ -56,6 +59,21 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
       .attr('width', '100%')
       .attr('height', '100%')
       .attr('viewBox', [0, 0, width, height]);
+
+    // Define Glow Filters
+    const defs = svg.append("defs");
+    
+    const createGlow = (id: string, stdDeviation: string = "8") => {
+      const filter = defs.append("filter").attr("id", id).attr("x", "-50%").attr("y", "-50%").attr("width", "200%").attr("height", "200%");
+      filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
+      const feMerge = filter.append("feMerge");
+      feMerge.append("feMergeNode").attr("in", "coloredBlur");
+      feMerge.append("feMergeNode").attr("in", "SourceGraphic");
+    };
+    
+    createGlow("glow-core", "12");
+    createGlow("glow-cyan", "6");
+    createGlow("glow-orange", "6");
 
     // Zoom container
     const g = svg.append('g');
@@ -82,21 +100,20 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
 
     // Setup Simulation
     const simulation = d3.forceSimulation<GraphNode>(nodes)
-      .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(150))
-      .force('charge', d3.forceManyBody().strength(-400))
+      .force('charge', d3.forceManyBody().strength(-500))
       .force('center', d3.forceCenter(width / 2, height / 2))
-      .force('x', d3.forceX(width / 2).strength(0.015)) // Weak gravity so floating nodes don't fly away
-      .force('y', d3.forceY(height / 2).strength(0.015))
-      .force('collide', d3.forceCollide().radius(40));
+      .force('x', d3.forceX(width / 2).strength(0.03))
+      .force('y', d3.forceY(height / 2).strength(0.03))
+      .force('collide', d3.forceCollide<GraphNode>().radius(45));
 
     // Draw Links
     const link = g.append('g')
-      .attr('stroke', '#a3a3a3')
+      .attr('stroke', '#64748b') // slate-500
       .attr('stroke-opacity', 0.6)
       .selectAll('line')
       .data(links)
       .join('line')
-      .attr('stroke-width', 2);
+      .attr('stroke-width', 1.5);
 
     // Draw Nodes
     const node = g.append('g')
@@ -108,12 +125,21 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
 
     // Node Circles
     node.append('circle')
-      .attr('r', 25)
-      .attr('fill', '#4b5563') // gray-600
-      .attr('stroke', '#fff')
-      .attr('stroke-width', 3)
+      .attr('r', d => d.isCore ? 35 : 12)
+      .attr('fill', d => {
+         if (d.isCore) return '#ffffff';
+         return d.colorType === 'cyan' ? '#67e8f9' : '#fdba74';
+      })
+      .attr('filter', d => {
+         if (d.isCore) return 'url(#glow-core)';
+         return d.colorType === 'cyan' ? 'url(#glow-cyan)' : 'url(#glow-orange)';
+      })
+      .attr('stroke', d => d.isCore ? 'rgba(255,255,255,0.8)' : '#ffffff')
+      .attr('stroke-width', d => d.isCore ? 0 : 1.5)
       .on('click', (event, d) => {
         event.stopPropagation();
+        if (d.isCore) return; // Ignore click on core
+        
         selectedNodeRef.current = d;
         setSelectedNodeId(d.id);
         
@@ -131,12 +157,14 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
 
     // Node Labels
     node.append('text')
-      .attr('dy', 40)
+      .attr('dy', d => d.isCore ? 55 : 28)
       .attr('text-anchor', 'middle')
-      .text(d => d.title.length > 15 ? d.title.substring(0, 15) + '...' : d.title)
-      .attr('fill', '#374151') // gray-700
-      .attr('font-size', '12px')
-      .attr('font-weight', '500');
+      .text(d => d.title.length > 20 ? d.title.substring(0, 20) + '...' : d.title)
+      .attr('fill', '#cbd5e1') // slate-300
+      .attr('font-size', d => d.isCore ? '13px' : '11px')
+      .attr('font-weight', d => d.isCore ? '700' : '400')
+      .attr('letter-spacing', '0.5px')
+      .style('pointer-events', 'none');
 
     // Click on background clears selection
     svg.on('click', () => {
@@ -199,16 +227,19 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
   }
 
   return (
-    <div className="w-full h-full relative bg-white overflow-hidden">
+    <div className="w-full h-full relative bg-transparent overflow-hidden">
       {/* Container for SVG */}
       <div ref={containerRef} className="w-full h-full absolute inset-0 z-0"></div>
       
-      {/* Background Dots placeholder */}
+      {/* Background Grid */}
       <div 
-        className="absolute inset-0 opacity-40 pointer-events-none z-[-1]" 
+        className="absolute inset-0 opacity-[0.15] pointer-events-none z-[-1]" 
         style={{
-          backgroundImage: 'radial-gradient(#d4d4d4 1px, transparent 1px)',
-          backgroundSize: '20px 20px'
+          backgroundImage: `
+            linear-gradient(to right, #60a5fa 1px, transparent 1px),
+            linear-gradient(to bottom, #60a5fa 1px, transparent 1px)
+          `,
+          backgroundSize: '40px 40px'
         }}
       ></div>
 
@@ -235,30 +266,30 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
            >
               {/* Actions */}
               <button 
-                className="w-10 h-10 bg-white shadow-md rounded-full flex items-center justify-center hover:bg-gray-100 hover:scale-110 transition-transform"
+                className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
                 title="Open Editor"
                 onClick={() => onNoteSelect(selectedNodeId)}
               >
-                <span className="text-xl">📝</span>
+                <span className="text-[16px]">📝</span>
               </button>
               <button 
-                className="w-10 h-10 bg-white shadow-md rounded-full flex items-center justify-center hover:bg-gray-100 hover:scale-110 transition-transform"
+                className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
                 title="View Info"
               >
-                <span className="text-xl">ℹ️</span>
+                <span className="text-[16px]">ℹ️</span>
               </button>
               <button 
-                className="w-10 h-10 bg-white shadow-md rounded-full flex items-center justify-center hover:bg-gray-100 hover:scale-110 transition-transform"
+                className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
                 title="View Related Notes"
                 onClick={() => onShowRelated(selectedNodeId)}
               >
-                <span className="text-xl">🌐</span>
+                <span className="text-[16px]">🌐</span>
               </button>
               <button 
-                className="w-10 h-10 bg-white shadow-md rounded-full flex items-center justify-center hover:bg-red-50 hover:scale-110 transition-transform text-red-500"
+                className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-red-900/50 hover:border-red-500 hover:scale-110 transition-all text-red-400"
                 title="Delete"
               >
-                <span className="text-xl">🗑️</span>
+                <span className="text-[16px]">🗑️</span>
               </button>
            </Planet>
          </div>
