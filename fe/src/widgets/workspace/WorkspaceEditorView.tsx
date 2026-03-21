@@ -110,12 +110,12 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
 
   return (
     <div
-      className={`absolute right-0 top-0 bottom-0 z-50 h-full bg-white flex shrink-0 border-l border-gray-200 shadow-2xl ${!isResizing.current ? 'transition-all duration-500 ease-out' : 'transition-none'}`}
+      className={`absolute right-0 top-0 bottom-0 z-50 h-full bg-[#0d121f]/95 backdrop-blur-md flex shrink-0 border-l border-white/10 shadow-2xl ${!isResizing.current ? 'transition-all duration-500 ease-out' : 'transition-none'}`}
       style={viewStyle}
     >
       {!isFull && (
         <div
-          className="w-2 h-full cursor-col-resize hover:bg-stellar-blue/50 active:bg-stellar-blue absolute left-0 top-0 z-50 transition-colors"
+          className="w-2 h-full cursor-col-resize hover:bg-blue-500/30 active:bg-blue-500/50 absolute left-0 top-0 z-50 transition-colors"
           onMouseDown={(e) => {
             e.preventDefault();
             isResizing.current = true;
@@ -146,7 +146,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                     onDeleteNote(note.noteId);
                   }
                 }}
-                className="p-1 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
+                className="p-1 hover:text-red-400 hover:bg-white/10 rounded transition-colors"
                 title="Delete Note"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
@@ -157,20 +157,20 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
 
         {/* Editor Content Area */}
         {note ? (
-          <div className="flex-1 overflow-y-auto w-full max-w-4xl mx-auto p-8 lg:p-12">
+          <div className="flex-1 overflow-y-auto w-full max-w-4xl mx-auto p-8 lg:p-12 custom-scrollbar">
             <input
               type="text"
               value={localTitle}
               onChange={(e) => setLocalTitle(e.target.value)}
-              className="w-full text-4xl lg:text-5xl font-bold text-black mb-4 focus:outline-none placeholder-gray-300 bg-transparent"
+              className="w-full text-4xl lg:text-5xl font-bold text-slate-100 mb-4 focus:outline-none placeholder-slate-700 bg-transparent tracking-tight"
               placeholder="제목 없는 문서"
             />
 
-            <div className="text-sm text-gray-500 mb-8 font-medium">
-              {new Date(note.updatedAt).toLocaleString()}
+            <div className="text-sm text-slate-500 mb-8 font-light">
+              최근 수정: {new Date(note.updatedAt).toLocaleString()}
             </div>
 
-            <hr className="border-gray-300 mb-8" />
+            <hr className="border-white/10 mb-8" />
 
             {/* Markdown Content */}
             <div className="w-full h-full min-h-[500px]">
@@ -178,7 +178,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
             </div>
           </div>
         ) : (
-          <div className="flex-1 flex items-center justify-center text-gray-400">
+          <div className="flex-1 flex items-center justify-center text-slate-500 font-light">
             노트를 선택해주세요.
           </div>
         )}

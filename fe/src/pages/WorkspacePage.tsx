@@ -4,6 +4,7 @@ import WorkspaceTabBar from '../widgets/workspace/WorkspaceTabBar';
 import WorkspaceGraphView from '../widgets/workspace/WorkspaceGraphView';
 import WorkspaceEditorView from '../widgets/workspace/WorkspaceEditorView';
 import RelatedNotesGraphView from '../widgets/workspace/RelatedNotesGraphView';
+import LLMInsightsSidebar from '../widgets/workspace/LLMInsightsSidebar';
 import { getCategoryNotes, type CategoryNoteResponse } from '../shared/api/category';
 import { createNote, getNote, updateNote, deleteNote, type NoteResponse } from '../shared/api/note';
 
@@ -139,7 +140,7 @@ const WorkspacePage = () => {
   };
 
   return (
-    <div className="w-full h-screen flex bg-space-dark text-gray-900 overflow-hidden relative">
+    <div className="w-full h-screen flex bg-gradient-to-br from-[#030712] via-[#0f172a] to-[#1e1b4b] text-slate-200 overflow-hidden relative">
       {/* Sidebar */}
       <WorkspaceSidebar
         isOpen={isSidebarOpen}
@@ -156,7 +157,7 @@ const WorkspacePage = () => {
       />
 
       {/* Main Area */}
-      <div className="flex-1 flex flex-col bg-[#e0e0e0] overflow-hidden relative shadow-sm h-full">
+      <div className="flex-1 flex flex-col bg-transparent overflow-hidden relative h-full">
         {/* Tab Bar */}
         <WorkspaceTabBar
           tabs={tabs}
@@ -166,7 +167,7 @@ const WorkspacePage = () => {
         />
 
         {/* Content Area */}
-        <div className="flex-1 bg-white overflow-hidden shadow-inner relative h-full w-full">
+        <div className="flex-1 bg-transparent overflow-hidden relative h-full w-full">
           {editorMode !== 'full' && (
             <div className="w-full h-full absolute inset-0 z-0">
               {relatedNodeId ? (
@@ -181,6 +182,8 @@ const WorkspacePage = () => {
                   onShowRelated={setRelatedNodeId}
                 />
               )}
+              {/* Right Sidebar Mockup (Only shows when no full editor is open) */}
+              <LLMInsightsSidebar />
             </div>
           )}
 
@@ -201,9 +204,9 @@ const WorkspacePage = () => {
             <button
               onClick={() => handleCreateNoteInCategory(null)}
               title="새 노트 고안하기"
-              className="w-14 h-14 rounded-full bg-[#e0e0e0] flex items-center justify-center shadow-lg border border-gray-300 hover:bg-[#d0d0d0] hover:scale-105 transition-all focus:outline-none focus:ring-2 focus:ring-gray-400"
+              className="w-14 h-14 rounded-full bg-blue-600/80 backdrop-blur-md flex items-center justify-center shadow-[0_0_15px_rgba(37,99,235,0.5)] border border-blue-400/50 hover:bg-blue-500 hover:scale-105 transition-all focus:outline-none"
             >
-              <svg className="w-6 h-6 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+              <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
             </button>
           </div>
         )}
