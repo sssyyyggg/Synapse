@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { signUp, logIn, type ApiResponse } from '../shared/api/auth';
 import { useAuthStore } from '../shared/store/authStore';
+import { useAlertStore } from '../shared/store/alertStore';
 
 const LandingPage = () => {
   const navigate = useNavigate();
@@ -57,7 +58,7 @@ const LandingPage = () => {
 
     try {
       await signUp({ email, password, nickname });
-      alert('회원가입이 완료되었습니다! 로그인해주세요.');
+      useAlertStore.getState().showAlert('회원가입이 완료되었습니다! 로그인해주세요.', 'success');
       setIsLogin(true); // Switch back to login
       // Clear form
       setEmail('');

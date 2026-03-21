@@ -7,6 +7,7 @@ import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
 import './WorkspaceEditorView.css';
 import Placeholder from '@tiptap/extension-placeholder';
+import { useConfirmStore } from '../../shared/store/confirmStore';
 
 import type { NoteResponse } from '../../shared/api/note';
 
@@ -26,7 +27,6 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
   // Local state for auto-save
   const [localTitle, setLocalTitle] = useState('');
   const [localContent, setLocalContent] = useState('');
-  const timeoutRef = useRef<number | null>(null);
 
   const editor = useEditor({
     extensions: [
@@ -56,18 +56,8 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
     }
   }, [note?.noteId, editor]);
 
-  // Auto-save logic
-  useEffect(() => {
-    if (note && (localTitle !== note.title || localContent !== note.content)) {
-      if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
-      timeoutRef.current = window.setTimeout(() => {
-        onSaveNote(note.noteId, localTitle, localContent);
-      }, 1000); // 1-second debounce
-    }
-    return () => {
-      if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
-    };
-  }, [localTitle, localContent, note, onSaveNote]);
+  // Check for unsaved changes
+  const hasChanges = note ? (localTitle !== note.title || localContent !== note.content) : false;
 
 
   useEffect(() => {
@@ -138,15 +128,26 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" /></svg>
             </button>
           </div>
-          <div>
+          <div className="flex items-center space-x-2">
+            {hasChanges && note && (
+              <button
+                onClick={() => onSaveNote(note.noteId, localTitle, localContent)}
+                className="px-3 py-1.5 bg-blue-500/20 hover:bg-blue-500/40 text-blue-400 border border-blue-500/50 rounded shadow-[0_0_15px_rgba(59,130,246,0.2)] transition-all animate-[pulse_2s_cubic-bezier(0.4,0,0.6,1)_infinite] text-xs font-semibold flex items-center"
+                title="Save Changes"
+              >
+                <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
+                저장하기
+              </button>
+            )}
             {onDeleteNote && note && (
               <button
-                onClick={() => {
-                  if (window.confirm("이 노트를 삭제하시겠습니까?")) {
+                onClick={async () => {
+                  const confirmed = await useConfirmStore.getState().showConfirm("이 노트를 삭제하시겠습니까?");
+                  if (confirmed) {
                     onDeleteNote(note.noteId);
                   }
                 }}
-                className="p-1 hover:text-red-400 hover:bg-white/10 rounded transition-colors"
+                className="p-1.5 hover:text-red-400 hover:bg-white/10 rounded transition-colors"
                 title="Delete Note"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
