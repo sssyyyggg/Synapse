@@ -20,9 +20,10 @@ interface WorkspaceGraphViewProps {
   nodesData: { noteId: number; title: string }[];
   onNoteSelect: (noteId: string) => void;
   onShowRelated: (nodeId: string) => void;
+  flashingNodeId?: string | null;
 }
 
-const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNoteSelect, onShowRelated }) => {
+const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNoteSelect, onShowRelated, flashingNodeId }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -140,6 +141,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
 
     // Node Circles
     node.append('circle')
+      .attr('class', d => `node-circle-${d.id}`)
       .attr('r', d => d.isCore ? 35 : 12)
       .attr('fill', d => {
          if (d.isCore) return '#ffffff';
@@ -213,6 +215,24 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
       simulation.stop();
     };
   }, [nodesHash]);
+
+  // Handle node flashing
+  useEffect(() => {
+    if (flashingNodeId && containerRef.current) {
+      d3.select(containerRef.current)
+        .select(`.node-circle-${flashingNodeId}`)
+        .transition()
+        .duration(150)
+        .attr('fill', '#ffffff')
+        .attr('filter', 'url(#glow-core)')
+        .attr('r', 20)
+        .transition()
+        .duration(800)
+        .attr('fill', (d: any) => d.colorType === 'cyan' ? '#67e8f9' : '#fdba74')
+        .attr('filter', (d: any) => d.colorType === 'cyan' ? 'url(#glow-cyan)' : 'url(#glow-orange)')
+        .attr('r', 12);
+    }
+  }, [flashingNodeId]);
 
   // Drag behavior generator
   function drag(simulation: d3.Simulation<GraphNode, undefined>) {

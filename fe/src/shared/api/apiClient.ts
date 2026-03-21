@@ -1,4 +1,5 @@
 import { useAuthStore } from '../store/authStore';
+import { useAlertStore } from '../store/alertStore';
 import type { ApiResponse } from './auth';
 
 /**
@@ -25,8 +26,10 @@ export const apiClient = async <T>(url: string, options: RequestInit = {}): Prom
     // Global A001 Error Interceptor
     if (result.errorCode === 'A001') {
       useAuthStore.getState().logout();
-      alert('세션이 만료되었습니다. 로그인을 다시 진행해주세요.');
-      window.location.href = '/';
+      useAlertStore.getState().showAlert('세션이 만료되었습니다. 로그인을 다시 진행해주세요.', 'error', 2000);
+      setTimeout(() => {
+        window.location.href = '/';
+      }, 2000);
     }
     
     // Pass the error down to component boundaries

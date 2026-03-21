@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../shared/store/authStore';
 import { logOut } from '../../shared/api/auth';
 import { createCategory, updateCategory, deleteCategory, type CategoryNoteResponse } from '../../shared/api/category';
+import { useAlertStore } from '../../shared/store/alertStore';
+import { useConfirmStore } from '../../shared/store/confirmStore';
 
 interface WorkspaceSidebarProps {
   isOpen: boolean;
@@ -41,6 +43,13 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
       setIsAdding(false);
       return;
     }
+    // Check for duplicate name
+    if (categories.some(c => c.categoryName === newCategoryName.trim())) {
+      useAlertStore.getState().showAlert('이미 사용 중인 폴더 이름입니다.', 'warning');
+      setNewCategoryName('');
+      setIsAdding(false);
+      return;
+    }
     try {
       await createCategory({ categoryName: newCategoryName.trim() });
       setNewCategoryName('');
@@ -48,7 +57,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
       onRefresh();
     } catch (e: any) {
       if (e.errorCode === 'CT02') {
-        alert('이미 사용 중인 폴더 이름입니다.');
+        useAlertStore.getState().showAlert('이미 사용 중인 폴더 이름입니다.', 'warning');
       }
     }
   };
@@ -58,19 +67,26 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
       setEditingId(null);
       return;
     }
+    // Check for duplicate name excluding self
+    if (categories.some(c => c.categoryId !== categoryId && c.categoryName === editName.trim())) {
+      useAlertStore.getState().showAlert('이미 사용 중인 폴더 이름입니다.', 'warning');
+      setEditName('');
+      return;
+    }
     try {
       await updateCategory(categoryId, { categoryName: editName.trim() });
       setEditingId(null);
       onRefresh();
     } catch (e: any) {
       if (e.errorCode === 'CT02') {
-        alert('이미 사용 중인 폴더 이름입니다.');
+        useAlertStore.getState().showAlert('이미 사용 중인 폴더 이름입니다.', 'warning');
       }
     }
   };
 
   const handleDeleteCategory = async (categoryId: number, categoryName: string) => {
-    if (window.confirm(`'${categoryName}' 폴더를 정말 삭제하시겠습니까? 안의 노트들은 미분류로 이동됩니다.`)) {
+    const confirmed = await useConfirmStore.getState().showConfirm(`'${categoryName}' 폴더를 정말 삭제하시겠습니까?\n안의 노트들은 미분류로 이동됩니다.`);
+    if (confirmed) {
       try {
         await deleteCategory(categoryId);
         onRefresh();

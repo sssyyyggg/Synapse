@@ -7,6 +7,7 @@ import RelatedNotesGraphView from '../widgets/workspace/RelatedNotesGraphView';
 import LLMInsightsSidebar from '../widgets/workspace/LLMInsightsSidebar';
 import { getCategoryNotes, type CategoryNoteResponse } from '../shared/api/category';
 import { createNote, getNote, updateNote, deleteNote, type NoteResponse } from '../shared/api/note';
+import { useConfirmStore } from '../shared/store/confirmStore';
 
 const WorkspacePage = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -14,6 +15,7 @@ const WorkspacePage = () => {
   const [editorMode, setEditorMode] = useState<'hidden' | 'side' | 'full'>('hidden');
   const [openNoteIds, setOpenNoteIds] = useState<string[]>([]);
   const [relatedNodeId, setRelatedNodeId] = useState<string | null>(null);
+  const [flashingNodeId, setFlashingNodeId] = useState<string | null>(null);
 
   const [categories, setCategories] = useState<CategoryNoteResponse[]>([]);
   const [openNotesData, setOpenNotesData] = useState<Record<string, NoteResponse>>({});
@@ -35,10 +37,10 @@ const WorkspacePage = () => {
 
   // Helper to find note title from fetched categories or cached data
   const getNoteTitle = (noteId: string) => {
-    if (openNotesData[noteId]) return openNotesData[noteId].title;
+    if (openNotesData[noteId]) return openNotesData[noteId].title || '새 노트';
     for (const cat of categories) {
       const found = cat.notes.find(n => n.noteId.toString() === noteId);
-      if (found) return found.title;
+      if (found) return found.title || '새 노트';
     }
     return 'Loading...';
   };
@@ -98,10 +100,46 @@ const WorkspacePage = () => {
 
   const handleSaveNote = async (noteId: number, title: string, content: string) => {
     try {
-      const res = await updateNote(noteId, { title, content });
-      if (res.success) {
-        setOpenNotesData(prev => ({ ...prev, [noteId]: res.data }));
-        fetchCategories(); // Refresh sidebar titles
+      if (noteId < 0) {
+        // 임시 노트(Draft)인 경우 -> 새 노트 생성 API 호출
+        const draftNote = openNotesData[noteId.toString()];
+        const res = await createNote({
+          title,
+          content,
+          categoryId: draftNote.categoryId
+        });
+        
+        if (res.success) {
+          const newIdStr = res.data.noteId.toString();
+          
+          setOpenNotesData(prev => {
+            const newData = { ...prev };
+            delete newData[noteId.toString()];
+            newData[newIdStr] = res.data;
+            return newData;
+          });
+          
+          setOpenNoteIds(prev => prev.map(id => id === noteId.toString() ? newIdStr : id));
+          if (activeTab === noteId.toString()) {
+            setActiveTab(newIdStr);
+          }
+          
+          fetchCategories();
+          
+          setFlashingNodeId(newIdStr);
+          setTimeout(() => setFlashingNodeId(null), 1000);
+        }
+      } else {
+        // 기존 노트인 경우 -> 수정 API 호출
+        const res = await updateNote(noteId, { title, content });
+        if (res.success) {
+          setOpenNotesData(prev => ({ ...prev, [noteId]: res.data }));
+          fetchCategories(); // Refresh sidebar titles
+          
+          // Trigger flash effect
+          setFlashingNodeId(noteId.toString());
+          setTimeout(() => setFlashingNodeId(null), 1000);
+        }
       }
     } catch (e) {
       console.error('Failed to save note', e);
@@ -121,22 +159,22 @@ const WorkspacePage = () => {
   };
 
   const handleCreateNoteInCategory = async (categoryId: number | null) => {
-    try {
-      const res = await createNote({
-        title: '',
-        content: '',
-        categoryId: categoryId === null ? undefined : categoryId
-      });
-      if (res.success) {
-        const newId = res.data.noteId.toString();
-        setOpenNotesData(prev => ({ ...prev, [newId]: res.data }));
-        setOpenNoteIds(prev => [...prev, newId]);
-        handleTabSelect(newId);
-        fetchCategories(); // Update sidebar
-      }
-    } catch (e) {
-      console.error('Failed to create note in category', e);
-    }
+    // 백엔드 요청 없이 프론트엔드 단에만 임시 노트를 생성
+    const tempId = -Date.now();
+    const tempNote: NoteResponse = {
+      noteId: tempId,
+      title: '',
+      content: '',
+      categoryId: categoryId,
+      visibility: 'PRIVATE',
+      isCore: false,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
+    };
+    
+    setOpenNotesData(prev => ({ ...prev, [tempId.toString()]: tempNote }));
+    setOpenNoteIds(prev => [...prev, tempId.toString()]);
+    handleTabSelect(tempId.toString());
   };
 
   return (
@@ -149,8 +187,9 @@ const WorkspacePage = () => {
         onNoteSelect={handleNoteSelect}
         onRefresh={fetchCategories}
         onCreateNoteInCategory={handleCreateNoteInCategory}
-        onDeleteNote={(noteId, title) => {
-          if (window.confirm(`'${title}' 노트를 정말 삭제하시겠습니까?`)) {
+        onDeleteNote={async (noteId, title) => {
+          const confirmed = await useConfirmStore.getState().showConfirm(`'${title}' 노트를 정말 삭제하시겠습니까?`);
+          if (confirmed) {
             handleDeleteNote(noteId);
           }
         }}
@@ -180,6 +219,7 @@ const WorkspacePage = () => {
                   nodesData={categories.flatMap(cat => cat.notes)}
                   onNoteSelect={handleNoteSelect}
                   onShowRelated={setRelatedNodeId}
+                  flashingNodeId={flashingNodeId}
                 />
               )}
               {/* Right Sidebar Mockup (Only shows when no full editor is open) */}
