@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { Planet } from 'react-planet';
+import BigBangTransition from '@/shared/components/BigBangTransition';
 
 // Types for D3 simulation
 interface GraphNode extends d3.SimulationNodeDatum {
@@ -25,6 +26,20 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  
+  // Big Bang Transition State
+  const [bigBangState, setBigBangState] = useState<{ active: boolean, x?: number, y?: number, nodeId?: string }>({ active: false });
+
+  const handleShowRelatedClick = (nodeId: string) => {
+    if (selectedNodeRef.current && transformRef.current && containerRef.current) {
+      const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
+      const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
+      const rect = containerRef.current.getBoundingClientRect();
+      setBigBangState({ active: true, x: rect.left + sx, y: rect.top + sy, nodeId });
+    } else {
+      setBigBangState({ active: true, nodeId });
+    }
+  };
   
   // Refs to mutably track exact coordinates without React re-renders
   const selectedNodeRef = useRef<GraphNode | null>(null);
@@ -281,7 +296,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
               <button 
                 className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
                 title="View Related Notes"
-                onClick={() => onShowRelated(selectedNodeId)}
+                onClick={() => handleShowRelatedClick(selectedNodeId)}
               >
                 <span className="text-[16px]">🌐</span>
               </button>
@@ -293,6 +308,21 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
               </button>
            </Planet>
          </div>
+      )}
+
+      {/* Big Bang Transition Overlay */}
+      {bigBangState.active && (
+        <BigBangTransition
+          isActive={true}
+          originX={bigBangState.x}
+          originY={bigBangState.y}
+          onAnimationTriggerNavigate={() => {
+            if (bigBangState.nodeId) onShowRelated(bigBangState.nodeId);
+          }}
+          onAnimationComplete={() => {
+            setBigBangState({ active: false });
+          }}
+        />
       )}
 
     </div>
