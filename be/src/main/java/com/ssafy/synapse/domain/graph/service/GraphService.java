@@ -1,6 +1,5 @@
 package com.ssafy.synapse.domain.graph.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.synapse.domain.graph.dto.GraphEdgeDto;
 import com.ssafy.synapse.domain.graph.dto.GraphNodeDto;
 import com.ssafy.synapse.domain.graph.dto.request.ManualEdgeRequest;
@@ -17,8 +16,11 @@ import com.ssafy.synapse.domain.note.entity.Note;
 import com.ssafy.synapse.domain.user.entity.User;
 import com.ssafy.synapse.domain.note.repository.NoteRepository;
 import com.ssafy.synapse.global.enums.EdgeType;
+import com.ssafy.synapse.global.exception.ErrorCode;
+import com.ssafy.synapse.global.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.util.Pair;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -62,7 +64,7 @@ public class GraphService {
         // 1. 활성 EdgeSession 조회
         EdgeSession edgeSession = edgeSessionRepository
                 .findActiveSession(userId)
-                .orElseThrow(() -> new IllegalStateException("Active EdgeSession not found"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.GRAPH_SESSION_NOT_FOUND));
 
         // 2. 자동 간선 조회
         List<Edge> autoEdges = edgeRepository.findByEdgeSessionEdgeSessionId(edgeSession.getEdgeSessionId());
@@ -152,27 +154,28 @@ public class GraphService {
         // 15. 활성 클러스터 세션 조회
         ClusteringSession clusterSession = clusteringSessionRepository
                 .findByUserUserIdAndIsActiveTrue(userId)
-                .orElseThrow(() -> new IllegalStateException("Active ClusterSession not found"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.CLUSTER_SESSION_NOT_FOUND));
 
         // 16. 클러스터 조회
         List<Cluster> clusters = clusterRepository
                 .findBySessionSessionId(clusterSession.getSessionId());
 
-        // 17. noteId -> clusterId 매핑
+        // 17. noteId -> clusterId 매핑 (N+1 개선)
         Map<Long, Long> noteToClusterMap = new HashMap<>();
 
-        for (Cluster cluster : clusters) {
+        List<Long> clusterIds = clusters.stream()
+                .map(Cluster::getClusterId)
+                .toList();
 
-            List<Long> clusterNoteIds = noteClusterMappingRepository
-                    .findByClusterClusterId(cluster.getClusterId())
-                    .stream()
-                    .map(mapping -> mapping.getNote().getNoteId())
-                    .filter(validNoteIds::contains)
-                    .toList();
+        List<NoteClusterMapping> mappings = noteClusterMappingRepository
+                .findByClusterClusterIdIn(clusterIds);
 
-            for (Long noteId : clusterNoteIds) {
-                noteToClusterMap.put(noteId, cluster.getClusterId());
-            }
+        for (NoteClusterMapping mapping : mappings) {
+            Long noteId = mapping.getNote().getNoteId();
+
+            if (!validNoteIds.contains(noteId)) continue;
+
+            noteToClusterMap.put(noteId, mapping.getCluster().getClusterId());
         }
 
         // 18. Node DTO 생성
@@ -205,10 +208,13 @@ public class GraphService {
 
         // 사용자 조회
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
         Long n1 = Math.min(request.noteId1(), request.noteId2());
         Long n2 = Math.max(request.noteId1(), request.noteId2());
+
+        // 유효성 확인
+        validateNotes(n1, n2);
 
         // 기존 disconnect 제거
         manualDisconnectRepository
@@ -235,10 +241,13 @@ public class GraphService {
 
         // 사용자 조회
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException("User not found"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
         Long n1 = Math.min(request.noteId1(), request.noteId2());
         Long n2 = Math.max(request.noteId1(), request.noteId2());
+
+        // 유효성 확인
+        validateNotes(n1, n2);
 
         // 기존 connect 제거
         manualConnectRepository
@@ -287,5 +296,31 @@ public class GraphService {
         public int hashCode() {
             return Objects.hash(a, b);
         }
+    }
+
+    /**
+     * 두 노트 유효성 검사 (서로 다른지, 존재하는지, 삭제되지 않았는지)
+     */
+    private void validateNotes(Long n1, Long n2) {
+
+        if (n1.equals(n2)) {
+            throw new BusinessException(ErrorCode.SELF_CONNECTION_NOT_ALLOWED);
+        }
+
+        Note note1 = noteRepository.findById(n1)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
+
+        if (note1.getDeletedAt() != null) {
+            throw new BusinessException(ErrorCode.NOTE_NOT_FOUND);
+        }
+
+        Note note2 = noteRepository.findById(n2)
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
+
+        if (note2.getDeletedAt() != null) {
+            throw new BusinessException(ErrorCode.NOTE_NOT_FOUND);
+        }
+
+        Pair.of(note1, note2);
     }
 }
