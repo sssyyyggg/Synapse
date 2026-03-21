@@ -11,6 +11,7 @@ interface GraphNode extends d3.SimulationNodeDatum {
   id: string;
   isCenter: boolean;
   title: string;
+  colorType?: 'cyan' | 'orange';
 }
 
 interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
@@ -31,10 +32,10 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
 
     // Generate dummy data
     const centerNote = DUMMY_NOTES.find(n => n.id === nodeId);
-    const centerTitle = centerNote ? centerNote.title : 'My Note';
+    const centerTitle = centerNote ? centerNote.title : 'SELECTED CORE';
     const nodes: GraphNode[] = [{ id: nodeId, isCenter: true, title: centerTitle }];
     for (let i = 1; i <= 25; i++) {
-       nodes.push({ id: `rel-${i}`, isCenter: false, title: `Public Note ${i}` });
+       nodes.push({ id: `rel-${i}`, isCenter: false, title: `Public Note ${i}`, colorType: i % 2 === 0 ? 'cyan' : 'orange' });
     }
 
     const links: GraphLink[] = [];
@@ -67,6 +68,21 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
       .attr('height', '100%')
       .attr('viewBox', [0, 0, width, height]);
 
+    // Define Glow Filters
+    const defs = svg.append("defs");
+    
+    const createGlow = (id: string, stdDeviation: string = "8") => {
+      const filter = defs.append("filter").attr("id", id).attr("x", "-50%").attr("y", "-50%").attr("width", "200%").attr("height", "200%");
+      filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
+      const feMerge = filter.append("feMerge");
+      feMerge.append("feMergeNode").attr("in", "coloredBlur");
+      feMerge.append("feMergeNode").attr("in", "SourceGraphic");
+    };
+    
+    createGlow("glow-core", "15");
+    createGlow("glow-cyan", "8");
+    createGlow("glow-orange", "8");
+
     const g = svg.append('g');
 
     // Setup Zoom
@@ -94,12 +110,12 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
 
     // Draw Links
     const link = g.append('g')
-      .attr('stroke', '#a3a3a3') // gray line
-      .attr('stroke-opacity', 0.8)
+      .attr('stroke', '#475569') // slate-600
+      .attr('stroke-opacity', 0.6)
       .selectAll('line')
       .data(links)
       .join('line')
-      .attr('stroke-width', 2);
+      .attr('stroke-width', 1.5);
 
     // Draw Nodes
     const node = g.append('g')
@@ -122,37 +138,41 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
     // ===== Center Node Elements =====
     const centerGroup = node.filter(d => d.isCenter);
     centerGroup.append('circle')
-      .attr('r', 60)
-      .attr('fill', '#525252')
-      .attr('stroke', '#404040')
-      .attr('stroke-width', 3);
+      .attr('r', 45)
+      .attr('fill', '#ffffff')
+      .attr('filter', 'url(#glow-core)')
+      .attr('stroke', 'rgba(255,255,255,0.8)')
+      .attr('stroke-width', 0);
 
     centerGroup.append('text')
-      .attr('dy', 85) // below the circle
+      .attr('dy', 70) // below the circle
       .attr('text-anchor', 'middle')
       .text(d => d.title)
-      .attr('fill', '#111827')
-      .attr('font-size', '16px')
-      .attr('font-weight', 'bold');
+      .attr('fill', '#ffffff')
+      .attr('font-size', '15px')
+      .attr('font-weight', '700')
+      .attr('letter-spacing', '1px');
 
     // ===== Public Node Elements (Circles) =====
     const publicGroup = node.filter(d => !d.isCenter);
     
     publicGroup.append('circle')
-      .attr('r', 20)
-      .attr('fill', '#d4d4d4')
-      .attr('stroke', '#404040')
-      .attr('stroke-width', 3);
+      .attr('r', 16)
+      .attr('fill', d => d.colorType === 'cyan' ? '#67e8f9' : '#fdba74')
+      .attr('filter', d => d.colorType === 'cyan' ? 'url(#glow-cyan)' : 'url(#glow-orange)')
+      .attr('stroke', '#ffffff')
+      .attr('stroke-width', 1.5);
 
     // Public node titles (shown on hover)
     publicGroup.append('text')
       .attr('class', 'public-title')
       .attr('dy', 35) // Below the circle
       .attr('text-anchor', 'middle')
-      .text(d => d.title.length > 18 ? d.title.substring(0, 18) + '...' : d.title)
-      .attr('fill', '#374151')
+      .text(d => d.title.length > 20 ? d.title.substring(0, 20) + '...' : d.title)
+      .attr('fill', '#cbd5e1') // slate-300
       .attr('font-size', '12px')
       .attr('font-weight', '600')
+      .attr('letter-spacing', '0.5px')
       .style('opacity', 0)
       .style('transition', 'opacity 0.2s ease-in-out');
 
@@ -192,17 +212,29 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
   }
 
   return (
-    <div className="w-full h-full relative bg-white overflow-hidden">
+    <div className="w-full h-full relative bg-transparent overflow-hidden">
+      {/* Background Grid */}
+      <div 
+        className="absolute inset-0 opacity-[0.15] pointer-events-none z-[-1]" 
+        style={{
+          backgroundImage: `
+            linear-gradient(to right, #60a5fa 1px, transparent 1px),
+            linear-gradient(to bottom, #60a5fa 1px, transparent 1px)
+          `,
+          backgroundSize: '40px 40px'
+        }}
+      ></div>
+
       {/* Container for SVG */}
       <div ref={containerRef} className="w-full h-full absolute inset-0 z-0"></div>
       
-      {/* Back Button */}
-      <div className="absolute top-4 left-4 z-20">
+      {/* Sci-Fi Back Button */}
+      <div className="absolute top-6 left-6 z-20 pointer-events-auto">
         <button 
           onClick={onBack}
-          className="w-16 h-16 rounded-full bg-[#d4d4d4] flex items-center justify-center shadow-md hover:bg-[#a3a3a3] transition-colors border border-gray-400"
+          className="w-12 h-12 rounded-full border border-cyan-400/50 bg-[#0f172a]/80 shadow-[0_0_15px_rgba(34,211,238,0.3)] flex items-center justify-center hover:bg-[#1e293b] hover:shadow-[0_0_25px_rgba(34,211,238,0.5)] transition-all hover:scale-105 group"
         >
-          <svg className="w-8 h-8 text-black" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={3}>
+          <svg className="w-6 h-6 text-cyan-400 group-hover:text-cyan-200 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
           </svg>
         </button>
