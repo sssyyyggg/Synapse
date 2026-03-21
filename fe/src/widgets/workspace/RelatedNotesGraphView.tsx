@@ -212,21 +212,15 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
   }
 
   return (
-    <div className="w-full h-full relative bg-transparent overflow-hidden">
-      {/* Background Grid */}
-      <div 
-        className="absolute inset-0 opacity-[0.15] pointer-events-none z-[-1]" 
-        style={{
-          backgroundImage: `
-            linear-gradient(to right, #60a5fa 1px, transparent 1px),
-            linear-gradient(to bottom, #60a5fa 1px, transparent 1px)
-          `,
-          backgroundSize: '40px 40px'
-        }}
-      ></div>
+    <div 
+      className="w-full h-full relative overflow-hidden bg-cover bg-center bg-no-repeat"
+      style={{ backgroundImage: "url('/space-bg.jpg')" }}
+    >
+      {/* Background Darkener for better contrast */}
+      <div className="absolute inset-0 bg-[#030712]/40 pointer-events-none z-0"></div>
 
       {/* Container for SVG */}
-      <div ref={containerRef} className="w-full h-full absolute inset-0 z-0"></div>
+      <div ref={containerRef} className="w-full h-full absolute inset-0 z-10"></div>
       
       {/* Sci-Fi Back Button */}
       <div className="absolute top-6 left-6 z-20 pointer-events-auto">
