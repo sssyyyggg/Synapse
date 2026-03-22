@@ -13,6 +13,11 @@ services:
       - "19000:9000"
     volumes:
       - namenode-data:/hadoop/dfs/name
+    logging: &default-logging
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
     networks:
       - synapse-net
 
@@ -30,6 +35,7 @@ services:
       - datanode-data:/hadoop/dfs/data
     depends_on:
       - synapse-namenode
+    logging: *default-logging
     networks:
       - synapse-net
 
@@ -43,6 +49,7 @@ services:
       - ZOOKEEPER_CLIENT_PORT=2181
     volumes:
       - zookeeper-data:/var/lib/zookeeper/data
+    logging: *default-logging
     networks:
       - synapse-net
 
@@ -63,6 +70,7 @@ services:
       - kafka-data:/var/lib/kafka/data
     depends_on:
       - synapse-zookeeper
+    logging: *default-logging
     networks:
       - synapse-net
 
@@ -76,6 +84,7 @@ services:
       - KAFKA_CLUSTERS_0_NAME=synapse-pipeline
       - KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS=synapse-kafka:29092
       - SERVER_SERVLET_CONTEXT_PATH=/kafka-ui
+    logging: *default-logging
     networks:
       - synapse-net
 
@@ -93,6 +102,7 @@ services:
     volumes:
       - ./jobs:/opt/bitnami/spark/custom-jobs
       - ./jars:/opt/bitnami/spark/custom-jars
+    logging: *default-logging
     networks:
       - synapse-net
 
@@ -111,6 +121,7 @@ services:
     volumes:
       - ./jobs:/opt/bitnami/spark/custom-jobs
       - ./jars:/opt/bitnami/spark/custom-jars
+    logging: *default-logging
     networks:
       - synapse-net
 
