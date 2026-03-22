@@ -1,0 +1,47 @@
+pipeline {
+    agent any
+    
+    triggers {
+        cron('H 3 * * *') // 매일 새벽 3시 자동 실행
+    }
+
+    environment {
+        BASE_DIR = "/home/ubuntu/data-pipeline"
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                script {
+                    echo "🚚 파일을 서버 경로로 동기화합니다..."
+                    sh "rsync -av --delete data-pipeline/jobs/ ${BASE_DIR}/jobs/"
+                    sh "rsync -av --delete data-pipeline/jars/ ${BASE_DIR}/jars/"
+                    sh "cp data-pipeline/docker-compose.yml ${BASE_DIR}/"
+                    
+                    // 컨테이너가 떠있지 않다면 실행, 떠있다면 유지 (무중단)
+                    sh "cd ${BASE_DIR} && docker compose up -d"
+                }
+            }
+        }
+
+        stage('Run KMeans Job') {
+            steps {
+                script {
+                    echo "⚡ Spark KMeans 배치를 실행합니다..."
+                    sh """
+                    docker exec synapse_spark_master spark-submit \
+                        --master spark://synapse-spark-master:7077 \
+                        --jars /opt/bitnami/spark/custom-jars/mysql-connector-j.jar \
+                        /opt/bitnami/spark/custom-jobs/public_cluster_job.py
+                    """
+                }
+            }
+        }
+    }
+}
