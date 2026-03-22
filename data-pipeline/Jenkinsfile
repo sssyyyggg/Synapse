@@ -49,7 +49,7 @@ pipeline {
                         sh "cp ${SECRET_ENV} ${BASE_DIR}/.env"
                         
                         // 컨테이너 실행 (설정 변경 시 무중단 업데이트)
-                        sh "cd ${BASE_DIR} && docker compose up -d"
+                        sh "cd ${BASE_DIR} && docker-compose up -d"
                     }
                 }
             }
