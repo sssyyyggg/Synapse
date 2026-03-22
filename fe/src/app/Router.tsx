@@ -6,6 +6,7 @@ import ProtectedRoute from './ProtectedRoute';
 // 거대한 라이브러리가 포함된 페이지들을 로드 시점에 분할(Code Splitting)하여 다운로드
 const LandingPage = lazy(() => import('@/pages/LandingPage'));
 const WorkspacePage = lazy(() => import('@/pages/WorkspacePage'));
+const OAuth2RedirectHandler = lazy(() => import('@/pages/OAuth2RedirectHandler'));
 
 // 페이지 로딩 시 띄워줄 fallback UI
 const LoadingFallback = () => (
@@ -20,6 +21,14 @@ export const router = createBrowserRouter([
     element: (
       <Suspense fallback={<LoadingFallback />}>
         <LandingPage />
+      </Suspense>
+    ),
+  },
+  {
+    path: '/oauth2/redirect',
+    element: (
+      <Suspense fallback={<LoadingFallback />}>
+        <OAuth2RedirectHandler />
       </Suspense>
     ),
   },
