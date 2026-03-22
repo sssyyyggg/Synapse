@@ -8,6 +8,7 @@ import com.ssafy.synapse.kafka.event.EventProcessing;
 import com.ssafy.synapse.kafka.repository.DeadLetterEventRepository;
 import com.ssafy.synapse.kafka.repository.EventLogRepository;
 import com.ssafy.synapse.kafka.repository.EventProcessingRepository;
+import com.ssafy.synapse.domain.cluster.service.PublicClusteringService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -25,6 +26,7 @@ public class PublicClusteringConsumer {
     private final EventProcessingRepository eventProcessingRepository;
     private final EventLogRepository eventLogRepository;
     private final DeadLetterEventRepository deadLetterEventRepository;
+    private final PublicClusteringService publicClusteringService;
 
     @KafkaListener(topics = "synapse-public-clustering-topic", groupId = "clustering-consumer-group")
     @Transactional // DB 작업이 많으므로 트랜잭션 걸어줍니다.
@@ -43,11 +45,13 @@ public class PublicClusteringConsumer {
             }
 
             // 3. 비즈니스 로직 처리
-            // (예: START면 웹소켓으로 '계산중' 알림, DONE이면 캐시 삭제 등 로직 작성)
             if (dto.getEventType() == com.ssafy.synapse.global.enums.EventType.PUBLIC_CLUSTERING_START) {
                 log.info("▶️ 비즈니스 로직: 클러스터링 시작 처리...");
             } else if (dto.getEventType() == com.ssafy.synapse.global.enums.EventType.PUBLIC_CLUSTERING_DONE) {
-                log.info("⏹️ 비즈니스 로직: 클러스터링 완료 처리...");
+                log.info("⏹️ 비즈니스 로직: 클러스터링 완료 처리. 임시 데이터 이관 시작...");
+                
+                // 💡 핵심 추가 로직: 스파크가 임시 테이블에 넣어둔 데이터를 정규 테이블로 이관!
+                publicClusteringService.processStagingData();
             }
 
             // 4. 성공 처리: EventProcessing(중복방지용) 및 EventLog 저장
