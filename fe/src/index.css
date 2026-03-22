@@ -28,6 +28,7 @@ body {
 
 .star-twinkle {
   animation: twinkle 3s infinite ease-in-out alternate;
+  will-change: transform, opacity; /* GPU 가속 최적화 적용 */
 }
 
 @keyframes twinkle {
@@ -50,3 +51,34 @@ body {
   background-color: rgba(255, 255, 255, 0.3);
 }
 
+/* --- View Transitions: Telescope Reveal Effect --- */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1; /* Keep the old page (starry sky) in the background */
+}
+
+::view-transition-new(root) {
+  z-index: 2; /* Reveal the new page (workspace) over it */
+  animation: telescope-reveal 1.5s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+}
+
+@keyframes telescope-reveal {
+  0% {
+    clip-path: circle(0% at 50% 100%);
+  }
+  40% {
+    clip-path: circle(15% at 50% 50%);
+  }
+  70% {
+    /* Slight pause/focusing effect */
+    clip-path: circle(20% at 50% 50%);
+  }
+  100% {
+    clip-path: circle(150% at 50% 50%);
+  }
+}

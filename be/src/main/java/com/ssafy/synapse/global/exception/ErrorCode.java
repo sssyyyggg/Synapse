@@ -27,7 +27,17 @@ public enum ErrorCode {
 
     // Category (CT)
     CATEGORY_NOT_FOUND(HttpStatus.NOT_FOUND, "CT01", "카테고리를 찾을 수 없습니다."),
-    DUPLICATE_CATEGORY_NAME(HttpStatus.BAD_REQUEST, "CT02", "이미 존재하는 카테고리 이름입니다.");
+    DUPLICATE_CATEGORY_NAME(HttpStatus.BAD_REQUEST, "CT02", "이미 존재하는 카테고리 이름입니다."),
+
+    // Graph (G)
+    GRAPH_SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "G001", "그래프 세션을 찾을 수 없습니다."),
+    INVALID_EDGE_REQUEST(HttpStatus.BAD_REQUEST, "G002", "잘못된 노트 연결 요청입니다."),
+    DUPLICATE_EDGE_REQUEST(HttpStatus.BAD_REQUEST, "G003", "이미 존재하는 연결입니다."),
+    SELF_CONNECTION_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "G004", "자기 자신과 연결할 수 없습니다."),
+
+    // Cluster (CL)
+    CLUSTER_SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "CL001", "클러스터 세션을 찾을 수 없습니다."),
+    CLUSTER_NOT_FOUND(HttpStatus.NOT_FOUND, "CL002", "클러스터를 찾을 수 없습니다.");
 
     private final HttpStatus status;
     private final String code;

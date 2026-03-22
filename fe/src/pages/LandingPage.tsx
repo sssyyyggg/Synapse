@@ -1,11 +1,74 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { signUp, logIn, type ApiResponse } from '../shared/api/auth';
+import { useAuthStore } from '../shared/store/authStore';
+import { useAlertStore } from '../shared/store/alertStore';
 
 const LandingPage = () => {
   const navigate = useNavigate();
+  const setToken = useAuthStore((state) => state.setToken);
+  const [isLogin, setIsLogin] = useState(true);
+  
+  // Login form state
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
 
-  const handleLogin = (e: React.FormEvent) => {
+  // Registration form state
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [passwordConfirm, setPasswordConfirm] = useState('');
+  const [nickname, setNickname] = useState('');
+  const [error, setError] = useState('');
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    navigate('/app');
+    setError('');
+
+    try {
+      const response = await logIn({ email: loginEmail, password: loginPassword });
+      setToken(response.data.accessToken);
+      
+      // Use document.startViewTransition if supported, otherwise normal navigate
+      if ('startViewTransition' in document) {
+        (document as any).startViewTransition(() => {
+          navigate('/app');
+        });
+      } else {
+        navigate('/app');
+      }
+    } catch (err: any) {
+      // Cast the caught error to an ApiResponse to read errorCode
+      const errorResult = err as ApiResponse<any>;
+      if (errorResult.errorCode === 'A002' || errorResult.errorCode === 'U001') {
+        setError('이메일 또는 비밀번호가 일치하지 않습니다.');
+      } else {
+        setError(errorResult.message || '로그인 중 서버 오류가 발생했습니다.');
+      }
+    }
+  };
+
+  const handleSignUp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+
+    if (password !== passwordConfirm) {
+      setError('비밀번호가 일치하지 않습니다.');
+      return;
+    }
+
+    try {
+      await signUp({ email, password, nickname });
+      useAlertStore.getState().showAlert('회원가입이 완료되었습니다! 로그인해주세요.', 'success');
+      setIsLogin(true); // Switch back to login
+      // Clear form
+      setEmail('');
+      setPassword('');
+      setPasswordConfirm('');
+      setNickname('');
+    } catch (err: any) {
+      const errorResult = err as ApiResponse<any>;
+      setError(errorResult.message || '회원가입 중 오류가 발생했습니다.');
+    }
   };
 
   return (
@@ -26,37 +89,134 @@ const LandingPage = () => {
           </div>
         </div>
 
-        {/* Login Form */}
+        {/* Auth Form Container */}
         <div className="w-80 bg-white border border-gray-200 rounded-lg p-6 shadow-sm mr-10 relative">
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs text-gray-500 mb-1">Email</label>
-              <input 
-                type="email" 
-                placeholder="Value" 
-                className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-black text-black"
-                required
-              />
+          
+          <div className="mb-4">
+            <h3 className="text-lg font-bold text-black border-b pb-2 mb-4">
+              {isLogin ? 'Sign In' : 'Sign Up'}
+            </h3>
+          </div>
+
+          {error && (
+            <div className="mb-4 text-xs text-red-500 bg-red-50 border border-red-200 p-2 rounded break-keep">
+              {error}
             </div>
-            <div>
-              <label className="block text-xs text-gray-500 mb-1">Password</label>
-              <input 
-                type="password" 
-                placeholder="Value" 
-                className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-black text-black"
-                required
-              />
-            </div>
-            <button 
-              type="submit" 
-              className="w-full bg-black text-white rounded py-2 text-sm font-medium hover:bg-gray-800 transition-colors"
-            >
-              Sign In
-            </button>
-            <div className="text-xs text-gray-500 underline cursor-pointer hover:text-black">
-              Forgot password?
-            </div>
-          </form>
+          )}
+
+          {isLogin ? (
+            /* Login Form */
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">Email</label>
+                <input 
+                  type="email" 
+                  value={loginEmail}
+                  onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="name@example.com" 
+                  className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-black text-black"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">Password</label>
+                <input 
+                  type="password" 
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="비밀번호" 
+                  className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-black text-black"
+                  required
+                />
+              </div>
+              <button 
+                type="submit" 
+                className="w-full bg-black text-white rounded py-2 text-sm font-medium hover:bg-gray-800 transition-colors"
+              >
+                Sign In
+              </button>
+              
+              <div className="flex justify-between items-center mt-2">
+                <div className="text-xs text-gray-500 underline cursor-pointer hover:text-black">
+                  Forgot password?
+                </div>
+                <div 
+                  className="text-xs font-semibold text-blue-500 cursor-pointer hover:underline"
+                  onClick={() => setIsLogin(false)}
+                >
+                  Sign Up
+                </div>
+              </div>
+            </form>
+          ) : (
+            /* Sign Up Form */
+            <form onSubmit={handleSignUp} className="space-y-4">
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">Email</label>
+                <input 
+                  type="email" 
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@example.com" 
+                  className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-black text-black"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">Nickname</label>
+                <input 
+                  type="text" 
+                  value={nickname}
+                  onChange={(e) => setNickname(e.target.value)}
+                  placeholder="2~10자" 
+                  minLength={2}
+                  maxLength={10}
+                  className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-black text-black"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">Password</label>
+                <input 
+                  type="password" 
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="8~20자"
+                  minLength={8}
+                  maxLength={20}
+                  className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-black text-black"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-gray-500 mb-1">Confirm Password</label>
+                <input 
+                  type="password" 
+                  value={passwordConfirm}
+                  onChange={(e) => setPasswordConfirm(e.target.value)}
+                  placeholder="비밀번호 재입력" 
+                  className="w-full border border-gray-200 rounded px-3 py-2 text-sm focus:outline-none focus:border-black text-black"
+                  required
+                />
+              </div>
+              <button 
+                type="submit" 
+                className="w-full bg-blue-600 text-white rounded py-2 text-sm font-medium hover:bg-blue-700 transition-colors mt-2"
+              >
+                Create Account
+              </button>
+              
+              <div className="text-center mt-2">
+                <span className="text-xs text-gray-500">이미 계정이 있으신가요? </span>
+                <span 
+                  className="text-xs font-semibold text-black cursor-pointer hover:underline"
+                  onClick={() => setIsLogin(true)}
+                >
+                  로그인하기
+                </span>
+              </div>
+            </form>
+          )}
         </div>
       </div>
     </div>
