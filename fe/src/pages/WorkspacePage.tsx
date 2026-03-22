@@ -82,6 +82,17 @@ const WorkspacePage = () => {
 
   const handleTabClose = (tabId: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    
+    // 임시 노트(Draft)인 상태에서 탭을 닫으면 메모리에서도 삭제
+    const isDraft = openNotesData[tabId] && openNotesData[tabId].noteId < 0;
+    if (isDraft) {
+      setOpenNotesData(prev => {
+        const newData = { ...prev };
+        delete newData[tabId];
+        return newData;
+      });
+    }
+
     setOpenNoteIds(prev => prev.filter(id => id !== tabId));
     if (activeTab === tabId) {
       handleTabSelect('graph');
@@ -93,6 +104,19 @@ const WorkspacePage = () => {
   };
 
   const handleCloseEditor = () => {
+    // 임시 노트(Draft)인 상태에서 '>>' 버튼 등을 눌러 에디터를 닫으면 해당 탭을 완전히 삭제
+    if (activeTab !== 'graph') {
+      const currentNote = openNotesData[activeTab];
+      if (currentNote && currentNote.noteId < 0) {
+        setOpenNoteIds(prev => prev.filter(id => id !== activeTab));
+        setOpenNotesData(prev => {
+          const newData = { ...prev };
+          delete newData[activeTab];
+          return newData;
+        });
+        setActiveTab('graph');
+      }
+    }
     setEditorMode('hidden');
   };
 
