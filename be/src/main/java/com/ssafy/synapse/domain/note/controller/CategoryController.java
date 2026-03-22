@@ -19,7 +19,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/categories")
 @RequiredArgsConstructor
-@Tag(name = "Category Controller", description = "카테고리(폴더) 관리 API")
+@Tag(name = "Category", description = "카테고리(폴더) 관리 API")
 public class CategoryController {
 
     private final CategoryService categoryService;

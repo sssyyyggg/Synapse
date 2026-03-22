@@ -15,21 +15,26 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
+@Tag(name = "Auth", description = "회원 인증 및 가입 관리 API")
 public class AuthController {
 
     private final AuthService authService;
 
     @PostMapping("/signup")
+    @Operation(summary = "일반 이메일 회원가입")
     public ResponseEntity<ApiResponse<Void>> signUp(@Valid @RequestBody SignUpRequest request) {
         authService.signUp(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("회원가입 성공"));
     }
 
     @PostMapping("/login")
+    @Operation(summary = "일반 로컬 로그인", description = "로그인 성공 시 AccessToken을 응답 바디로 반환하고 RefreshToken은 보안 쿠키(HttpOnly)에 저장합니다.")
     public ResponseEntity<ApiResponse<TokenResponse>> login(
             @Valid @RequestBody LoginRequest request,
             HttpServletResponse response) {
@@ -50,6 +55,7 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
+    @Operation(summary = "로그아웃", description = "보안 쿠키의 RefreshToken을 삭제하고 서버 데이터베이스에서도 토큰을 만료 처리합니다.")
     public ResponseEntity<ApiResponse<Void>> logout(
             @AuthenticationPrincipal CustomUserDetails customUserDetails,
             HttpServletResponse response) {
