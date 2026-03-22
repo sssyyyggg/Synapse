@@ -30,7 +30,7 @@ spark = SparkSession.builder.appName("Synapse-KMeans-Batch").getOrCreate()
 spark.sparkContext.setLogLevel("WARN")
 
 # 3. MySQL -> Spark (공개 노트 읽기)
-source_query = "(SELECT n.note_id, n.user_id, ne.embed1 FROM Note n JOIN Note_Embedding ne ON n.note_id = ne.note_id WHERE n.visibility = 'PUBLIC' AND n.deleted_at IS NULL) AS src"
+source_query = "(SELECT n.note_id, n.user_id, ne.embed1 FROM note n JOIN note_embedding ne ON n.note_id = ne.note_id WHERE n.visibility = 'PUBLIC' AND n.deleted_at IS NULL) AS src"
 df = spark.read.jdbc(url=MYSQL_URL, table=source_query, properties=JDBC_PROPS)
 
 if df.count() == 0:
