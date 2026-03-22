@@ -17,6 +17,25 @@ public class KafkaTopicConfig {
                 .build();
     }
 
+    // 새 노트의 임시 군집 추론 및 유사도 계산 완료
+    @Bean
+    public NewTopic clusterSimilarityTopic() {
+        return TopicBuilder.name("cluster-similarity-generated")
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    // 개인의 모든 노트를 이용한 재군집화
+    @Bean
+    public NewTopic personalGraphTopic() {
+        return TopicBuilder.name("personal-graph-generated")
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+
     // public clustering 시작/끝
     @Bean
     public NewTopic publicClusteringTopic() {
