@@ -96,6 +96,9 @@ public class NoteService {
                 request.getContent()
         );
 
+        // 이벤트 발행
+        sendNoteCreatedEvent(note);
+
         return NoteResponse.from(note);
     }
 
@@ -188,9 +191,6 @@ public class NoteService {
         // 5. 저장
         noteRepository.save(copied);
 
-        // 이벤트 발행
-        sendNoteCreatedEvent(copied);
-
         return NoteResponse.from(copied);
     }
 
@@ -225,9 +225,9 @@ public class NoteService {
 
             NoteEventDto dto = new NoteEventDto(
                     note.getNoteId(),
-                    String.valueOf(note.getUser().getUserId()),
+                    note.getUser().getUserId(),
                     note.getTitle(),
-                    note.getFromExpand()
+                    note.getContent()
             );
 
             String payload = objectMapper.writeValueAsString(dto);

@@ -1,0 +1,1 @@
+*/30 * * * * flock -n /tmp/clustering_batch.lock bash -lc 'cd /home/ubuntu/personal-service && /home/ubuntu/personal-service/.venv/bin/python -m app.batch.run_clustering_batch >> /home/ubuntu/personal-service/logs/clustering_batch.log 2>&1'
