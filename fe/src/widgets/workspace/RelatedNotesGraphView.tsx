@@ -1,9 +1,12 @@
 import React, { useEffect, useRef } from 'react';
 import * as d3 from 'd3';
 import { DUMMY_NOTES } from '../../shared/mocks/workspaceData';
+import StarryBackground from '../../shared/components/StarryBackground';
 
 interface RelatedNotesGraphViewProps {
   nodeId: string;
+  originX?: number;
+  originY?: number;
   onBack: () => void;
 }
 
@@ -19,7 +22,7 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
   target: string | GraphNode;
 }
 
-const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, onBack }) => {
+const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, originX, originY, onBack }) => {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -72,7 +75,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
     const defs = svg.append("defs");
     
     const createGlow = (id: string, stdDeviation: string = "8") => {
-      const filter = defs.append("filter").attr("id", id).attr("x", "-50%").attr("y", "-50%").attr("width", "200%").attr("height", "200%");
+      const filter = defs.append("filter").attr("id", id).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
       filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
       const feMerge = filter.append("feMerge");
       feMerge.append("feMergeNode").attr("in", "coloredBlur");
@@ -87,25 +90,44 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
 
     // Setup Zoom
     const zoom = d3.zoom<SVGSVGElement, unknown>()
-      .scaleExtent([0.1, 4])
+      .scaleExtent([0.1, 200])
       .on('zoom', (event) => {
         g.attr('transform', event.transform);
       });
       
     svg.call(zoom as any);
 
-    // Apply initial zoom out so the widely spread nodes are visible at start
-    const initialScale = 0.45; // 45% zoom
-    const tx = (width / 2) * (1 - initialScale);
-    const ty = (height / 2) * (1 - initialScale);
-    svg.call(zoom.transform as any, d3.zoomIdentity.translate(tx, ty).scale(initialScale));
+    const cx = originX !== undefined ? originX : (width / 2);
+    const cy = originY !== undefined ? originY : (height / 2);
+
+    const targetScale = 0.45; // final zoom level
+    const targetTx = (width / 2) - targetScale * cx;
+    const targetTy = (height / 2) - targetScale * cy;
+
+    if (originX !== undefined && originY !== undefined) {
+      // Start extremely zoomed in at the exact screen coordinates of the flash
+      const startScale = 150;
+      const startTx = originX - startScale * cx;
+      const startTy = originY - startScale * cy;
+
+      svg.call(zoom.transform as any, d3.zoomIdentity.translate(startTx, startTy).scale(startScale));
+
+      // Dramatic zoom OUT synced with the fading white flash (1200ms duration)
+      svg.transition()
+         .duration(1200)
+         .ease(d3.easeExpOut)
+         .call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale));
+    } else {
+      // Standard mount (navigated from elsewhere)
+      svg.call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale));
+    }
 
     // Setup Simulation Setup
     // Use larger link distance and stronger repulsive charge to spread nodes out
     const simulation = d3.forceSimulation<GraphNode>(nodes)
       .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(220))
       .force('charge', d3.forceManyBody().strength(-400))
-      .force('center', d3.forceCenter(width / 2, height / 2))
+      .force('center', d3.forceCenter(cx, cy))
       .force('collide', d3.forceCollide().radius(d => (d as GraphNode).isCenter ? 75 : 40));
 
     // Draw Links
@@ -212,12 +234,9 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
   }
 
   return (
-    <div 
-      className="w-full h-full relative overflow-hidden bg-cover bg-center bg-no-repeat"
-      style={{ backgroundImage: "url('/space-bg.jpg')" }}
-    >
-      {/* Background Darkener for better contrast */}
-      <div className="absolute inset-0 bg-[#030712]/40 pointer-events-none z-0"></div>
+    <div className="w-full h-full relative overflow-hidden bg-transparent">
+      {/* Dynamic Starry Canvas Background */}
+      <StarryBackground />
 
       {/* Container for SVG */}
       <div ref={containerRef} className="w-full h-full absolute inset-0 z-10"></div>

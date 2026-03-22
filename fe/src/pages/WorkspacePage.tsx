@@ -14,7 +14,7 @@ const WorkspacePage = () => {
   const [activeTab, setActiveTab] = useState('graph');
   const [editorMode, setEditorMode] = useState<'hidden' | 'side' | 'full'>('hidden');
   const [openNoteIds, setOpenNoteIds] = useState<string[]>([]);
-  const [relatedNodeId, setRelatedNodeId] = useState<string | null>(null);
+  const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number } | null>(null);
   const [flashingNodeId, setFlashingNodeId] = useState<string | null>(null);
 
   const [categories, setCategories] = useState<CategoryNoteResponse[]>([]);
@@ -209,16 +209,18 @@ const WorkspacePage = () => {
         <div className="flex-1 bg-transparent overflow-hidden relative h-full w-full">
           {editorMode !== 'full' && (
             <div className="w-full h-full absolute inset-0 z-0">
-              {relatedNodeId ? (
+              {relatedNodeState ? (
                 <RelatedNotesGraphView
-                  nodeId={relatedNodeId}
-                  onBack={() => setRelatedNodeId(null)}
+                  nodeId={relatedNodeState.id}
+                  originX={relatedNodeState.x}
+                  originY={relatedNodeState.y}
+                  onBack={() => setRelatedNodeState(null)}
                 />
               ) : (
                 <WorkspaceGraphView
                   nodesData={categories.flatMap(cat => cat.notes)}
                   onNoteSelect={handleNoteSelect}
-                  onShowRelated={setRelatedNodeId}
+                  onShowRelated={(nodeId, x, y) => setRelatedNodeState({ id: nodeId, x, y })}
                   flashingNodeId={flashingNodeId}
                 />
               )}

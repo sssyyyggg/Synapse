@@ -19,7 +19,7 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
 interface WorkspaceGraphViewProps {
   nodesData: { noteId: number; title: string }[];
   onNoteSelect: (noteId: string) => void;
-  onShowRelated: (nodeId: string) => void;
+  onShowRelated: (nodeId: string, x?: number, y?: number) => void;
   flashingNodeId?: string | null;
 }
 
@@ -28,17 +28,48 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
   const planetWrapperRef = useRef<HTMLDivElement>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   
-  // Big Bang Transition State
-  const [bigBangState, setBigBangState] = useState<{ active: boolean, x?: number, y?: number, nodeId?: string }>({ active: false });
+  const svgSelectionRef = useRef<any>(null);
+  const zoomBehaviorRef = useRef<any>(null);
+
+  const [bigBangState, setBigBangState] = useState<{ active: boolean, x?: number, y?: number, localX?: number, localY?: number, nodeId?: string }>({ active: false });
 
   const handleShowRelatedClick = (nodeId: string) => {
-    if (selectedNodeRef.current && transformRef.current && containerRef.current) {
+    if (selectedNodeRef.current && transformRef.current && containerRef.current && svgSelectionRef.current && zoomBehaviorRef.current) {
       const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
       const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
       const rect = containerRef.current.getBoundingClientRect();
-      setBigBangState({ active: true, x: rect.left + sx, y: rect.top + sy, nodeId });
-    } else {
-      setBigBangState({ active: true, nodeId });
+      
+      const scale = 150; // Extreme zoom to dive into the node
+
+      // Hide planet menu instantly so it doesn't distract
+      setSelectedNodeId(null);
+
+      // Deep focal zoom using scaleTo
+      svgSelectionRef.current
+        .transition()
+        .duration(1900)
+        .ease(d3.easeExpIn)
+        .call(zoomBehaviorRef.current.scaleTo, scale, [sx, sy]);
+
+      // Only transition the color to white so it seamlessly blends with the next core node.
+      // D3 zoom handles the visual expansion naturally without covering titles abruptly.
+      d3.select(containerRef.current)
+        .select(`.node-circle-${nodeId}`)
+        .transition()
+        .duration(1900)
+        .ease(d3.easeExpIn)
+        .attr('fill', '#ffffff')
+        .attr('filter', 'url(#glow-core)');
+
+      // Fade out the node's title text so the camera doesn't zoom into giant text
+      d3.select(containerRef.current)
+        .select(`.node-text-${nodeId}`)
+        .transition()
+        .duration(1200)
+        .style('opacity', 0);
+
+      // Trigger the BigBangTransition overlay to handle particle effects and navigation timing
+      setBigBangState({ active: true, x: rect.left + sx, y: rect.top + sy, localX: sx, localY: sy, nodeId });
     }
   };
   
@@ -80,7 +111,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
     const defs = svg.append("defs");
     
     const createGlow = (id: string, stdDeviation: string = "8") => {
-      const filter = defs.append("filter").attr("id", id).attr("x", "-50%").attr("y", "-50%").attr("width", "200%").attr("height", "200%");
+      const filter = defs.append("filter").attr("id", id).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
       filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
       const feMerge = filter.append("feMerge");
       feMerge.append("feMergeNode").attr("in", "coloredBlur");
@@ -96,7 +127,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
 
     // Setup Zoom
     const zoom = d3.zoom<SVGSVGElement, unknown>()
-      .scaleExtent([0.1, 4])
+      .scaleExtent([0.1, 200])
       .on('zoom', (event) => {
         g.attr('transform', event.transform);
         transformRef.current = event.transform;
@@ -113,6 +144,9 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
       
     // Type casting because D3 typings for events can be strict
     svg.call(zoom as any);
+
+    svgSelectionRef.current = svg;
+    zoomBehaviorRef.current = zoom;
 
     // Setup Simulation
     const simulation = d3.forceSimulation<GraphNode>(nodes)
@@ -174,6 +208,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
 
     // Node Labels
     node.append('text')
+      .attr('class', d => `node-text-${d.id}`)
       .attr('dy', d => d.isCore ? 55 : 28)
       .attr('text-anchor', 'middle')
       .text(d => d.title.length > 20 ? d.title.substring(0, 20) + '...' : d.title)
@@ -337,14 +372,16 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
           originX={bigBangState.x}
           originY={bigBangState.y}
           onAnimationTriggerNavigate={() => {
-            if (bigBangState.nodeId) onShowRelated(bigBangState.nodeId);
+            if (bigBangState.nodeId) {
+              onShowRelated(bigBangState.nodeId, bigBangState.localX, bigBangState.localY);
+              selectedNodeRef.current = null;
+            }
           }}
           onAnimationComplete={() => {
             setBigBangState({ active: false });
           }}
         />
       )}
-
     </div>
   );
 };
