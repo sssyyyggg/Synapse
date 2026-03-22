@@ -2,6 +2,7 @@ import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi import APIRouter
 
 from app.config import settings
 from app.kafka_client import build_kafka_consumer, build_kafka_producer
@@ -10,6 +11,9 @@ from app.services.model_manager import ModelManager
 from app.services.summary_service import SummaryService
 from app.services.embed_service import EmbedService
 from app.services.warmup_service import WarmupService
+
+from sqlalchemy import text
+from app.database import engine
 
 
 @asynccontextmanager
@@ -77,6 +81,10 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+@app.on_event("startup")
+def startup_check():
+    with engine.connect() as conn:
+        conn.execute(text("SELECT 1"))
 
 @app.get("/health")
 async def health():
@@ -97,3 +105,15 @@ async def ready():
         "summary_base_model": settings.SUMMARY_BASE_MODEL_NAME,
         "summary_lora_adapter": settings.SUMMARY_LORA_ADAPTER_NAME,
     }
+
+
+router = APIRouter()
+
+@router.get("/health/db")
+def health_db():
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        return {"status": "ok"}
+    except Exception as e:
+        return {"status": "fail", "detail": str(e)}
