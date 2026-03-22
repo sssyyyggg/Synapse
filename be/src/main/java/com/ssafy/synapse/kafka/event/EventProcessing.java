@@ -13,6 +13,7 @@ import java.time.LocalDateTime;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "Event_processing")
+@AllArgsConstructor
 public class EventProcessing {
     @Id
     private String eventKey;
