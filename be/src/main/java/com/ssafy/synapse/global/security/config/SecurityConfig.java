@@ -3,6 +3,9 @@ package com.ssafy.synapse.global.security.config;
 import com.ssafy.synapse.global.security.jwt.JwtAuthenticationEntryPoint;
 import com.ssafy.synapse.global.security.jwt.JwtFilter;
 import com.ssafy.synapse.global.security.jwt.JwtProvider;
+import com.ssafy.synapse.global.security.oauth2.CustomOAuth2UserService;
+import com.ssafy.synapse.global.security.oauth2.OAuth2AuthenticationFailureHandler;
+import com.ssafy.synapse.global.security.oauth2.OAuth2AuthenticationSuccessHandler;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,6 +24,9 @@ public class SecurityConfig {
 
     private final JwtProvider jwtProvider;
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
+    private final CustomOAuth2UserService customOAuth2UserService;
+    private final OAuth2AuthenticationSuccessHandler oAuth2AuthenticationSuccessHandler;
+    private final OAuth2AuthenticationFailureHandler oAuth2AuthenticationFailureHandler;
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -60,6 +66,15 @@ public class SecurityConfig {
                         ).permitAll()
                         // 그 외 모든 경로는 인증 필요
                         .anyRequest().authenticated()
+                )
+
+                // OAuth2 로그인 설정
+                .oauth2Login(oauth2 -> oauth2
+                        .userInfoEndpoint(userInfo -> userInfo
+                                .userService(customOAuth2UserService)
+                        )
+                        .successHandler(oAuth2AuthenticationSuccessHandler)
+                        .failureHandler(oAuth2AuthenticationFailureHandler)
                 )
 
                 // JwtFilter를 UsernamePasswordAuthenticationFilter 전에 추가
