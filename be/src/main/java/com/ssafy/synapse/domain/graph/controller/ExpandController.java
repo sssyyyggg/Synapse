@@ -58,6 +58,6 @@ public class ExpandController {
             @RequestBody @Valid ExpandAppendRequest request
     ) {
         expandService.append(request);
-        return ResponseEntity.ok(ApiResponse.success());
+        return ResponseEntity.ok(ApiResponse.success("Append completed"));
     }
 }

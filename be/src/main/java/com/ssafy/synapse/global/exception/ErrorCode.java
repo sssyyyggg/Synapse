@@ -11,6 +11,9 @@ public enum ErrorCode {
     INVALID_INPUT_VALUE(HttpStatus.BAD_REQUEST, "C001", "올바르지 않은 입력값입니다."),
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "C002", "서버 에러가 발생했습니다."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "C003", "접근 권한이 없습니다."),
+    AI_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "C004", "AI 서버 통신 중 오류가 발생했습니다."),
+    AI_INVALID_RESPONSE(HttpStatus.INTERNAL_SERVER_ERROR, "C005", "AI 서버 응답이 올바르지 않습니다."),
+    AI_SERVER_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "C006", "AI 서버 응답 시간이 초과되었습니다."),
 
     // Auth (A)
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "A001", "인증에 실패했습니다. 유효한 토큰이 필요합니다."),

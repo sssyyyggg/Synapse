@@ -18,7 +18,6 @@ import com.ssafy.synapse.domain.note.repository.NoteRepository;
 import com.ssafy.synapse.domain.graph.repository.EdgeSessionRepository;
 import com.ssafy.synapse.domain.graph.repository.EdgeRepository;
 import com.ssafy.synapse.domain.graph.repository.GraphRepository;
-import com.ssafy.synapse.global.enums.EdgeType;
 import com.ssafy.synapse.global.enums.ManualType;
 import com.ssafy.synapse.global.exception.BusinessException;
 import com.ssafy.synapse.global.exception.ErrorCode;
@@ -55,22 +54,17 @@ public class ExpandService {
      */
     public ExpandResponse expand(ExpandRequest request) {
 
-        // 1. threshold 처리
-        double threshold = request.threshold() != null
-                ? request.threshold()
-                : APPEAR_THRESHOLD;
-
-        // 2. base note 조회
+        // 1. base note 조회
         Note baseNote = noteRepository.findByNoteIdAndDeletedAtIsNull(request.baseNoteId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
 
-        // 3. cluster 조회
-        NoteClusterMapping mapping = mappingRepository.findByNoteId(baseNote.getNoteId())
+        // 2. cluster 조회
+        NoteClusterMapping mapping = mappingRepository.findByNote_NoteId(baseNote.getNoteId())
                 .orElseThrow(() -> new BusinessException(ErrorCode.CLUSTER_NOT_FOUND));
 
         Long clusterId = mapping.getCluster().getClusterId();
 
-        // 4. cluster 내 후보 노트 조회 (같은 클러스터에 속한 노트)
+        // 3. cluster 내 후보 노트 조회 (같은 클러스터에 속한 노트)
         List<Long> candidateNoteIds = mappingRepository.findByClusterClusterId(clusterId).stream()
                 .map(m -> m.getNote().getNoteId())
                 .filter(id -> !id.equals(baseNote.getNoteId()))
@@ -80,21 +74,21 @@ public class ExpandService {
             throw new BusinessException(ErrorCode.EXPAND_NO_CANDIDATE_NOTES);
         }
 
-        // 5. FastAPI 요청 DTO
+        // 4. FastAPI 요청 DTO
         ExpandAiRequest aiRequest = new ExpandAiRequest(
                 baseNote.getNoteId(),
                 candidateNoteIds,
-                threshold
+                APPEAR_THRESHOLD
         );
 
-        // 6. FastAPI에 요청 보내기
+        // 5. FastAPI에 요청 보내기
         ExpandAiResponse aiResponse = fastApiClient.expand(aiRequest);
 
-        // 7. EdgeSession 생성
+        // 6. EdgeSession 생성
         EdgeSession edgeSession = EdgeSession.create(baseNote.getUser());
         edgeSessionRepository.save(edgeSession);
 
-        // 8. Edge 생성 (candidate)
+        // 7. Edge 생성 (candidate)
         List<Edge> edges = aiResponse.edges().stream()
                 .map(e -> Edge.create(
                         edgeSession,
@@ -107,17 +101,17 @@ public class ExpandService {
 
         edgeRepository.saveAll(edges);
 
-        // 9. Graph 생성
+        // 8. Graph 생성
         Graph graph = Graph.create(
                 baseNote.getUser(),
                 edgeSession,
                 baseNote.getNoteId(),
-                threshold
+                CONNECT_THRESHOLD
         );
 
         graphRepository.save(graph);
 
-        // 10. Node 정보 추가 (authorId, alreadyOwned, similarity)
+        // 9. Node 정보 추가 (authorId, alreadyOwned, similarity)
 
         // 노트 ID를 리스트로 변환
         List<Long> nodeIds = aiResponse.nodes().stream()
