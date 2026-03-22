@@ -1,9 +1,13 @@
 package com.ssafy.synapse.domain.graph.service;
 
+import com.ssafy.synapse.domain.note.service.NoteService;
+import com.ssafy.synapse.domain.graph.dto.request.ManualEdgeRequest;
+
 import com.ssafy.synapse.ai.dto.ExpandAiRequest;
 import com.ssafy.synapse.ai.dto.ExpandAiResponse;
 import com.ssafy.synapse.domain.graph.dto.ExpandNodeDto;
 import com.ssafy.synapse.domain.graph.dto.GraphEdgeDto;
+import com.ssafy.synapse.domain.graph.dto.request.ExpandAppendRequest;
 import com.ssafy.synapse.domain.graph.dto.request.ExpandRequest;
 import com.ssafy.synapse.domain.graph.dto.response.ExpandResponse;
 import com.ssafy.synapse.ai.client.CalcClient;
@@ -11,11 +15,17 @@ import com.ssafy.synapse.domain.graph.repository.*;
 import com.ssafy.synapse.domain.note.entity.Note;
 import com.ssafy.synapse.domain.graph.entity.*;
 import com.ssafy.synapse.domain.note.repository.NoteRepository;
+import com.ssafy.synapse.domain.graph.repository.EdgeSessionRepository;
+import com.ssafy.synapse.domain.graph.repository.EdgeRepository;
+import com.ssafy.synapse.domain.graph.repository.GraphRepository;
+import com.ssafy.synapse.global.enums.EdgeType;
+import com.ssafy.synapse.global.enums.ManualType;
+import com.ssafy.synapse.global.exception.BusinessException;
+import com.ssafy.synapse.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -34,6 +44,8 @@ public class ExpandService {
     private final EdgeSessionRepository edgeSessionRepository;
     private final EdgeRepository edgeRepository;
     private final GraphRepository graphRepository;
+    private final NoteService noteService;
+    private final GraphService graphService;
     private final CalcClient fastApiClient;
 
     /**
@@ -50,11 +62,11 @@ public class ExpandService {
 
         // 2. base note 조회
         Note baseNote = noteRepository.findByNoteIdAndDeletedAtIsNull(request.baseNoteId())
-                .orElseThrow(() -> new RuntimeException("Base note not found"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
 
         // 3. cluster 조회
         NoteClusterMapping mapping = mappingRepository.findByNoteId(baseNote.getNoteId())
-                .orElseThrow(() -> new RuntimeException("Cluster mapping not found"));
+                .orElseThrow(() -> new BusinessException(ErrorCode.CLUSTER_NOT_FOUND));
 
         Long clusterId = mapping.getCluster().getClusterId();
 
@@ -65,7 +77,7 @@ public class ExpandService {
                 .toList();
 
         if (candidateNoteIds.isEmpty()) {
-            throw new RuntimeException("No notes found in cluster");
+            throw new BusinessException(ErrorCode.EXPAND_NO_CANDIDATE_NOTES);
         }
 
         // 5. FastAPI 요청 DTO
@@ -157,5 +169,42 @@ public class ExpandService {
                 nodes,
                 edgeDtos
         );
+    }
+
+
+    /**
+     * 확장 기능(MVP 2) 이후 반들어진 임시 그래프에서 선택한 노트들을 내 워크스페이스로 퍼오기
+     */
+    @Transactional
+    public void append(ExpandAppendRequest request) {
+
+        // 1. base note 조회
+        Note baseNote = noteRepository.findByNoteIdAndDeletedAtIsNull(request.baseNoteId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
+
+        Long userId = baseNote.getUser().getUserId();
+
+        // 2. target 노트 조회 (존재 검증용)
+        List<Note> targetNotes = noteRepository.findByNoteIdIn(request.targetNoteIds());
+        if (targetNotes.isEmpty()) {
+            throw new BusinessException(ErrorCode.NOTE_NOT_FOUND);
+        }
+
+        // 3. 각 노트를 내 워크스페이스로 복사하고, baseNote와 수동 연결 생성
+        for (Note target : targetNotes) {
+
+            // 3-1. 노트 복사 (NoteService 사용)
+            Long copiedNoteId = noteService.appendNote(
+                    target.getNoteId(),
+                    userId,
+                    true // fromExpand
+            ).getNoteId();
+
+            // 3-2. baseNote <-> copiedNote 수동 연결 (GraphService 사용)
+            graphService.connect(
+                    userId,
+                    new ManualEdgeRequest(baseNote.getNoteId(), copiedNoteId, ManualType.CONNECT)
+            );
+        }
     }
 }
