@@ -1,0 +1,136 @@
+services:
+  # --- Hadoop ---
+  synapse-namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: synapse-namenode
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - CLUSTER_NAME=${HADOOP_CLUSTER_NAME}
+      - CORE_CONF_fs_defaultFS=hdfs://synapse-namenode:9000
+    ports:
+      - "19870:9870"
+      - "19000:9000"
+    volumes:
+      - namenode-data:/hadoop/dfs/name
+    logging: &default-logging
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - synapse-net
+
+  synapse-datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: synapse-datanode
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - CLUSTER_NAME=${HADOOP_CLUSTER_NAME}
+      - CORE_CONF_fs_defaultFS=hdfs://synapse-namenode:9000
+    ports:
+      - "19864:9864"
+    volumes:
+      - datanode-data:/hadoop/dfs/data
+    depends_on:
+      - synapse-namenode
+    logging: *default-logging
+    networks:
+      - synapse-net
+
+  # --- Kafka ---
+  synapse-zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.0
+    container_name: synapse_zookeeper
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - ZOOKEEPER_CLIENT_PORT=2181
+    volumes:
+      - zookeeper-data:/var/lib/zookeeper/data
+    logging: *default-logging
+    networks:
+      - synapse-net
+
+  synapse-kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    container_name: synapse_kafka
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "19092:19092"
+    environment:
+      - KAFKA_BROKER_ID=1
+      - KAFKA_ZOOKEEPER_CONNECT=synapse-zookeeper:2181
+      - KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://synapse-kafka:29092,PLAINTEXT_HOST://${SERVER2_PRIVATE_IP}:19092
+      - KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      - KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    depends_on:
+      - synapse-zookeeper
+    logging: *default-logging
+    networks:
+      - synapse-net
+
+  synapse-kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: synapse_kafka_ui
+    env_file: .env
+    ports:
+      - "18082:8080"
+    environment:
+      - KAFKA_CLUSTERS_0_NAME=synapse-pipeline
+      - KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS=synapse-kafka:29092
+      - SERVER_SERVLET_CONTEXT_PATH=/kafka-ui
+    logging: *default-logging
+    networks:
+      - synapse-net
+
+  # --- Spark ---
+  synapse-spark-master:
+    image: bitnamilegacy/spark:3.5.0
+    container_name: synapse_spark_master
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - SPARK_MODE=master
+    ports:
+      - "18080:8080"
+      - "7077:7077"
+    volumes:
+      - ./jobs:/opt/bitnami/spark/custom-jobs
+      - ./jars:/opt/bitnami/spark/custom-jars
+    logging: *default-logging
+    networks:
+      - synapse-net
+
+  synapse-spark-worker:
+    image: bitnamilegacy/spark:3.5.0
+    container_name: synapse_spark_worker
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://synapse-spark-master:7077
+      - SPARK_WORKER_MEMORY=${SPARK_WORKER_MEMORY}
+      - SPARK_WORKER_CORES=${SPARK_WORKER_CORES}
+    depends_on:
+      - synapse-spark-master
+    volumes:
+      - ./jobs:/opt/bitnami/spark/custom-jobs
+      - ./jars:/opt/bitnami/spark/custom-jars
+    logging: *default-logging
+    networks:
+      - synapse-net
+
+volumes:
+  namenode-data:
+  datanode-data:
+  zookeeper-data:
+  kafka-data:
+
+networks:
+  synapse-net:
+    external: true
