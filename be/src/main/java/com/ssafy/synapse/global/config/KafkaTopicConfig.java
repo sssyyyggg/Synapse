@@ -16,4 +16,13 @@ public class KafkaTopicConfig {
                 .replicas(1)   // 카프카 서버가 1대뿐이므로 복제본은 1개로 설정
                 .build();
     }
+
+    // public clustering 시작/끝
+    @Bean
+    public NewTopic publicClusteringTopic() {
+        return TopicBuilder.name("synapse-public-clustering-topic")
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
 }
