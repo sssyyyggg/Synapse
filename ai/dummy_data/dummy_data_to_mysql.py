@@ -26,6 +26,8 @@ import pymysql
 from sentence_transformers import SentenceTransformer
 from vllm import LLM, SamplingParams
 
+from tqdm import tqdm
+
 try:
     from vllm.lora.request import LoRARequest
 except Exception:
@@ -42,7 +44,7 @@ CONFIG = {
 
     # CSV에서 사용할 from / category
     # 예: ["에세이", "뉴스", "매거진"]
-    "selected_froms": ["에세이", "뉴스", "매거진", "방송대본", "블로그", "에세이", "커뮤니티"],
+    "selected_froms": ["뉴스", "매거진", "방송대본", "블로그", "에세이", "커뮤니티"],
     # 예: ["과학", "사건사고", "증권", "스포츠"]
     "selected_categories": ["IT과학", "사건사고", "증권", "스포츠", "역사", "금융"],
 
@@ -68,9 +70,9 @@ CONFIG = {
     },
     # 테이블명
     "tables": {
-        "user": "User",
-        "note": "Note",
-        "note_embedding": "Note_Embedding",
+        "user": "user",
+        "note": "note",
+        "note_embedding": "note_embedding",
     },
 
     # 모델
@@ -157,23 +159,17 @@ def trim_content(content: str, max_chars: int) -> str:
 def build_summary_prompt(title: str, content: str) -> str:
     title = normalize_text(title)
     content = trim_content(content, CONFIG["max_content_chars"])
-    return f"""당신은 한국어 문서 요약 모델입니다.
-주어진 제목과 본문을 바탕으로 핵심 사실만 간결하고 자연스럽게 요약하세요.
-추측, 과장, 환각 없이 입력에 근거한 내용만 작성하세요.
+    return f"""다음 제목과 본문을 바탕으로 핵심 내용을 2~6문장으로 요약하라.
+        중요한 인물, 기관, 수치, 일정, 결과가 있으면 유지하라.
+        불필요한 수식어는 줄이고, 기사체 복사,붙여넣기처럼 쓰지 말고 자연스럽게 정리하라.
+        메타정보는 입력하지 않고 요약문만 출력한다. ex) 다음은 요약된 문장입니다~, [요약], summary: 등
 
-[제목]
-{title}
+        [제목]
+        {title}
 
-[본문]
-{content}
-
-[출력 조건]
-- 한국어로 작성
-- 2~4문장
-- 핵심 내용 위주
-- 불필요한 수식어 제거
-
-요약:"""
+        [본문]
+        {content}
+        """
 
 
 # =========================================================
@@ -471,7 +467,7 @@ def build_note_and_embedding_rows(
     note_rows = []
     embedding_rows = []
 
-    for idx, row in sampled_df.iterrows():
+    for idx, row in tqdm(sampled_df.iterrows()):
         note_id = int(row["note_id"])
 
         note_rows.append({
