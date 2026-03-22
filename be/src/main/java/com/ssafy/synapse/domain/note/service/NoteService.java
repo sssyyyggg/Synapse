@@ -191,9 +191,6 @@ public class NoteService {
         // 5. 저장
         noteRepository.save(copied);
 
-        // 이벤트 발행
-        sendNoteCreatedEvent(copied);
-
         return NoteResponse.from(copied);
     }
 
