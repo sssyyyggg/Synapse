@@ -61,8 +61,8 @@ CONFIG = {
 
     # MySQL 접속 정보
     "mysql": {
-        "host": "j14a203.p.ssafy.io",
-        "port": 13306,
+        "host": "127.0.0.1",
+        "port": 23306,
         "user": "user",
         "password": "sns1234",
         "database": "synapse_db",
