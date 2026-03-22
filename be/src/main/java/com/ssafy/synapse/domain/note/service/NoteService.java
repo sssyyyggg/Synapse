@@ -96,6 +96,9 @@ public class NoteService {
                 request.getContent()
         );
 
+        // 이벤트 발행
+        sendNoteCreatedEvent(note);
+
         return NoteResponse.from(note);
     }
 
