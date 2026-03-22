@@ -66,4 +66,13 @@ public record GraphEdgeDto(
                 EdgeType.MANUAL
         );
     }
+    public static GraphEdgeDto candidate(Long sourceNoteId, Long targetNoteId, Double similarity) {
+        return new GraphEdgeDto(
+                null,
+                sourceNoteId,
+                targetNoteId,
+                similarity,
+                EdgeType.CANDIDATE
+        );
+    }
 }

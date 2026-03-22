@@ -17,4 +17,10 @@ public interface NoteRepository extends JpaRepository<Note, Long>, NoteRepositor
     @Modifying(clearAutomatically = true)
     @Query("update Note n set n.category = null where n.category.categoryId = :categoryId and n.user.userId = :userId")
     void setCategoryToNullByCategoryId(@Param("categoryId") Long categoryId, @Param("userId") Long userId);
+
+    // ID 목록에 포함된 노트들 찾기
+    List<Note> findByNoteIdIn(List<Long> noteIds);
+
+    // ID 목록에 포함된 삭제되지 않은 노드들 찾기
+    List<Note> findByNoteIdInAndDeletedAtIsNull(List<Long> ids);
 }

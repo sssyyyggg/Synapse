@@ -11,6 +11,9 @@ public enum ErrorCode {
     INVALID_INPUT_VALUE(HttpStatus.BAD_REQUEST, "C001", "올바르지 않은 입력값입니다."),
     INTERNAL_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "C002", "서버 에러가 발생했습니다."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "C003", "접근 권한이 없습니다."),
+    AI_SERVER_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "C004", "AI 서버 통신 중 오류가 발생했습니다."),
+    AI_INVALID_RESPONSE(HttpStatus.INTERNAL_SERVER_ERROR, "C005", "AI 서버 응답이 올바르지 않습니다."),
+    AI_SERVER_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "C006", "AI 서버 응답 시간이 초과되었습니다."),
 
     // Auth (A)
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "A001", "인증에 실패했습니다. 유효한 토큰이 필요합니다."),
@@ -34,6 +37,7 @@ public enum ErrorCode {
     INVALID_EDGE_REQUEST(HttpStatus.BAD_REQUEST, "G002", "잘못된 노트 연결 요청입니다."),
     DUPLICATE_EDGE_REQUEST(HttpStatus.BAD_REQUEST, "G003", "이미 존재하는 연결입니다."),
     SELF_CONNECTION_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "G004", "자기 자신과 연결할 수 없습니다."),
+    EXPAND_NO_CANDIDATE_NOTES(HttpStatus.NOT_FOUND, "G005", "확장할 후보 노트가 존재하지 않습니다."),
 
     // Cluster (CL)
     CLUSTER_SESSION_NOT_FOUND(HttpStatus.NOT_FOUND, "CL001", "클러스터 세션을 찾을 수 없습니다."),

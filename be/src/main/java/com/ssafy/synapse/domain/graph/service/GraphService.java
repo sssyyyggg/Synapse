@@ -75,13 +75,52 @@ public class GraphService {
         // 4. 연결 끊기 조회
         List<ManualDisconnect> disconnectEdges = manualDisconnectRepository.findByUserUserId(userId);
 
-        // 5. 간선 중복 제거를 위한 Map 생성
+        // 5. 자동/수동/해제 간선에 포함된 노드 ID 수집
+        Set<Long> noteIds = new HashSet<>();
+
+        // 자동 간선
+        for (Edge edge : autoEdges) {
+            noteIds.add(edge.getNote1Id());
+            noteIds.add(edge.getNote2Id());
+        }
+
+        // 수동 연결
+        for (ManualConnect edge : manualEdges) {
+            noteIds.add(edge.getNote1Id());
+            noteIds.add(edge.getNote2Id());
+        }
+
+        // 수동 끊기
+        for (ManualDisconnect edge : disconnectEdges) {
+            noteIds.add(edge.getNote1Id());
+            noteIds.add(edge.getNote2Id());
+        }
+
+        // 6. 노트 조회
+        List<Note> notes = noteRepository.findAllById(noteIds);
+
+        // 7. soft delete 필터링 (deletedAt == null만 유지)
+        List<Note> validNotes = notes.stream()
+                .filter(note -> note.getDeletedAt() == null)
+                .toList();
+
+        // 8. 유효 noteId Set
+        Set<Long> validNoteIds = new HashSet<>();
+        for (Note note : validNotes) {
+            validNoteIds.add(note.getNoteId());
+        }
+
+        // 9. 간선 중복 제거를 위한 Map 생성
         Map<EdgeKey, GraphEdgeDto> edgeMap = new HashMap<>();
 
-        // 6. 자동 간선 추가 (threshold 이상만)
+        // 10. 자동 간선 추가 (threshold 이상만)
         for (Edge edge : autoEdges) {
 
             if (edge.getSimilarityScore() < EDGE_THRESHOLD) {
+                continue;
+            }
+
+            if (!validNoteIds.contains(edge.getNote1Id()) || !validNoteIds.contains(edge.getNote2Id())) {
                 continue;
             }
 
@@ -96,8 +135,12 @@ public class GraphService {
             ));
         }
 
-        // 7. 수동 연결 추가 (항상 포함, AUTO 덮어쓰기)
+        // 11. 수동 연결 추가 (항상 포함, AUTO 덮어쓰기)
         for (ManualConnect edge : manualEdges) {
+
+            if (!validNoteIds.contains(edge.getNote1Id()) || !validNoteIds.contains(edge.getNote2Id())) {
+                continue;
+            }
 
             EdgeKey key = EdgeKey.of(edge.getNote1Id(), edge.getNote2Id());
 
@@ -110,7 +153,7 @@ public class GraphService {
             ));
         }
 
-        // 8. 연결 끊기 적용 (간선 제거)
+        // 12. 연결 끊기 적용 (간선 제거)
         for (ManualDisconnect edge : disconnectEdges) {
 
             EdgeKey key = EdgeKey.of(edge.getNote1Id(), edge.getNote2Id());
@@ -118,49 +161,19 @@ public class GraphService {
             edgeMap.remove(key);
         }
 
-        // 9. 최종 간선 리스트 생성
+        // 13. 최종 간선 리스트 생성
         List<GraphEdgeDto> edges = new ArrayList<>(edgeMap.values());
 
-        // 10. 노드 ID 수집
-        Set<Long> noteIds = new HashSet<>();
-
-        for (GraphEdgeDto edge : edges) {
-            noteIds.add(edge.sourceNoteId());
-            noteIds.add(edge.targetNoteId());
-        }
-
-        // 11. 노트 조회
-        List<Note> notes = noteRepository.findAllById(noteIds);
-
-        // 12. soft delete 필터링 (deletedAt != null 제거)
-        List<Note> validNotes = notes.stream()
-                .filter(note -> note.getDeletedAt() == null)
-                .toList();
-
-        // 13. 유효 noteId Set
-        Set<Long> validNoteIds = new HashSet<>();
-        for (Note note : validNotes) {
-            validNoteIds.add(note.getNoteId());
-        }
-
-        // 14. edge 필터링 (삭제된 노트 포함된 간선 제거)
-        List<GraphEdgeDto> filteredEdges = edges.stream()
-                .filter(edge ->
-                        validNoteIds.contains(edge.sourceNoteId()) &&
-                                validNoteIds.contains(edge.targetNoteId())
-                )
-                .toList();
-
-        // 15. 활성 클러스터 세션 조회
+        // 14. 활성 클러스터 세션 조회
         ClusteringSession clusterSession = clusteringSessionRepository
                 .findByUserUserIdAndIsActiveTrue(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.CLUSTER_SESSION_NOT_FOUND));
 
-        // 16. 클러스터 조회
+        // 15. 클러스터 조회
         List<Cluster> clusters = clusterRepository
                 .findBySessionSessionId(clusterSession.getSessionId());
 
-        // 17. noteId -> clusterId 매핑 (N+1 개선)
+        // 16. noteId -> clusterId 매핑 (N+1 개선)
         Map<Long, Long> noteToClusterMap = new HashMap<>();
 
         List<Long> clusterIds = clusters.stream()
@@ -178,7 +191,7 @@ public class GraphService {
             noteToClusterMap.put(noteId, mapping.getCluster().getClusterId());
         }
 
-        // 18. Node DTO 생성
+        // 17. Node DTO 생성
         List<GraphNodeDto> nodes = new ArrayList<>();
 
         for (Note note : validNotes) {
@@ -193,9 +206,9 @@ public class GraphService {
             ));
         }
 
-        PersonalGraphResponse response = new PersonalGraphResponse(nodes, filteredEdges);
+        PersonalGraphResponse response = new PersonalGraphResponse(nodes, edges);
 
-        // 19. 캐시 저장 및 반환
+        // 18. 캐시 저장 및 반환
         redisTemplate.opsForValue().set(rdsKey, response);
 
         return response;
@@ -307,20 +320,10 @@ public class GraphService {
             throw new BusinessException(ErrorCode.SELF_CONNECTION_NOT_ALLOWED);
         }
 
-        Note note1 = noteRepository.findById(n1)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
+        List<Note> notes = noteRepository.findByNoteIdInAndDeletedAtIsNull(List.of(n1, n2));
 
-        if (note1.getDeletedAt() != null) {
+        if (notes.size() != 2) {
             throw new BusinessException(ErrorCode.NOTE_NOT_FOUND);
         }
-
-        Note note2 = noteRepository.findById(n2)
-                .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
-
-        if (note2.getDeletedAt() != null) {
-            throw new BusinessException(ErrorCode.NOTE_NOT_FOUND);
-        }
-
-        Pair.of(note1, note2);
     }
 }
