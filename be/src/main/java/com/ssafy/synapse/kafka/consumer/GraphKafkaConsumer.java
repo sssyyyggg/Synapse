@@ -7,12 +7,18 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+
 @Component
 @RequiredArgsConstructor
 public class GraphKafkaConsumer {
 
     private final RedisTemplate<String, Object> redisTemplate;
     private final ObjectMapper objectMapper;
+
+    private static final Logger log = LoggerFactory.getLogger(GraphKafkaConsumer.class);
 
     @KafkaListener(topics = {
                 "cluster-similarity-generated",
@@ -32,7 +38,7 @@ public class GraphKafkaConsumer {
             redisTemplate.delete(key);
 
         } catch (Exception e) {
-            // 로그만 남기기
+            log.error("Kafka message processing failed. message={}", message, e);
         }
     }
 }
