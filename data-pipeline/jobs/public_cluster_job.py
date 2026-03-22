@@ -20,7 +20,7 @@ if not all([MYSQL_HOST, MYSQL_USER, MYSQL_PW, MYSQL_DB]):
     print("❌ 에러: 필수 환경 변수(DB 접속 정보)가 설정되지 않았습니다.")
     exit(1)
 
-MYSQL_URL = f"jdbc:mysql://{MYSQL_HOST}:{MYSQL_PORT}/{MYSQL_DB}?useSSL=false&serverTimezone=Asia/Seoul"
+MYSQL_URL = f"jdbc:mysql://{MYSQL_HOST}:{MYSQL_PORT}/{MYSQL_DB}?useSSL=false&serverTimezone=Asia/Seoul&allowPublicKeyRetrieval=true"
 HDFS_SNAPSHOT_PATH = f"hdfs://synapse-namenode:9000/synapse/raw/note/dt={datetime.now().strftime('%Y-%m-%d')}"
 
 JDBC_PROPS = {"user": MYSQL_USER, "password": MYSQL_PW, "driver": "com.mysql.cj.jdbc.Driver"}
