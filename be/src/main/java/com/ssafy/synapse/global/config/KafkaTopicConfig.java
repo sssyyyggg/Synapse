@@ -13,7 +13,7 @@ public class KafkaTopicConfig {
     public NewTopic synapseNoteTopic() {
         return TopicBuilder.name("synapse-note-topic")
                 .partitions(3) // 우리가 결정한 비율
-                .replicas(1)   // 카프카 서버가 1대뿐이므로 복제본은 1개로 설정
+                .replicas(1) // 카프카 서버가 1대뿐이므로 복제본은 1개로 설정
                 .build();
     }
 
@@ -21,6 +21,22 @@ public class KafkaTopicConfig {
     @Bean
     public NewTopic publicClusteringTopic() {
         return TopicBuilder.name("synapse-public-clustering-topic")
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public NewTopic clusterSimilarityGeneratedTopic() {
+        return TopicBuilder.name("cluster-similarity-generated")
+                .partitions(3)
+                .replicas(1)
+                .build();
+    }
+
+    @Bean
+    public NewTopic personalGraphGeneratedTopic() {
+        return TopicBuilder.name("personal-graph-generated")
                 .partitions(3)
                 .replicas(1)
                 .build();
