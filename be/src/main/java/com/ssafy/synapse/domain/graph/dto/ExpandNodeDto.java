@@ -36,11 +36,5 @@ public record ExpandNodeDto(
                 description = "노트 원본 작성자 ID",
                 example = "7"
         )
-        Long authorId,
-
-        @Schema(
-                description = "이미 내 그래프에 존재하는 노트인지 여부",
-                example = "false"
-        )
-        Boolean alreadyOwned
+        Long authorId
 ) { }

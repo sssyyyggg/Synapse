@@ -26,4 +26,11 @@ public class EdgeSession {
     private LocalDateTime createdAt;
 
     private Boolean isActive; // 최신 그래프 세션인지 여부
+
+    public static EdgeSession create(User user) {
+        EdgeSession edgeSession = new EdgeSession();
+        edgeSession.user = user;
+        edgeSession.isActive = true;
+        return edgeSession;
+    }
 }

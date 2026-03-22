@@ -18,6 +18,7 @@ public class ExpandMapper {
     }
 
     public static ExpandResponse toResponse(Long edgeSessionId, ExpandAiResponse aiResponse) {
+        // 노드 정보 변환
         List<ExpandNodeDto> nodes = aiResponse.nodes().stream()
                 .map(node -> new ExpandNodeDto(
                         node.noteId(),
@@ -28,6 +29,7 @@ public class ExpandMapper {
                 ))
                 .toList();
 
+        // 간선 정보 변환
         List<GraphEdgeDto> edges = aiResponse.edges().stream()
                 .map(edge -> GraphEdgeDto.candidate(
                         edge.fromNoteId(),

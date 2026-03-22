@@ -35,7 +35,15 @@ public record ExpandAiResponse(
                     requiredMode = Schema.RequiredMode.REQUIRED
             )
             @NotNull
-            String title
+            String title,
+
+            @Schema(
+                    description = "베이스 노트와의 유사도",
+                    example = "0.65",
+                    requiredMode = Schema.RequiredMode.REQUIRED
+            )
+            @NotNull
+            Double similarity
 
     ) {}
 

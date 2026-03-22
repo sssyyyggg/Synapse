@@ -23,4 +23,14 @@ public class Edge {
 
     private Double similarityScore; // 계산된 코사인 유사도 값
     private Boolean isAutoConnected; // 시스템에 의한 자동 생성 여부
+
+    public static Edge create(EdgeSession edgeSession, Long note1Id, Long note2Id, Double similarityScore, Boolean isAutoConnected) {
+        Edge edge = new Edge();
+        edge.edgeSession = edgeSession;
+        edge.note1Id = note1Id;
+        edge.note2Id = note2Id;
+        edge.similarityScore = similarityScore;
+        edge.isAutoConnected = isAutoConnected;
+        return edge;
+    }
 }

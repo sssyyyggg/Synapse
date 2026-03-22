@@ -36,4 +36,18 @@ public class Graph {
     private Long noteId; // 특정 노트를 중심으로 한 그래프일 때 사용
 
     private Double threshold; // 연결선을 표시할 최소 유사도 기준 (예: 0.75)
+
+    public static Graph create(User user, EdgeSession edgeSession, Long noteId, Double threshold) {
+        Graph graph = new Graph();
+
+        graph.user = user;
+        graph.edgeSession = edgeSession;
+
+        graph.noteId = noteId;
+        graph.threshold = threshold;
+
+        graph.graphType = GraphType.EXPAND; // MVP2 확장 그래프
+
+        return graph;
+    }
 }
