@@ -13,14 +13,15 @@ import java.io.IOException;
 @Slf4j
 @Component
 public class OAuth2AuthenticationFailureHandler extends SimpleUrlAuthenticationFailureHandler {
-    
+
     // 실패 시 리다이렉트될 프론트엔드 URL
-    private static final String FAILURE_REDIRECT_URI = "http://localhost:3000/login?error=true";
+    private static final String FAILURE_REDIRECT_URI = "http://localhost:5173";
 
     @Override
-    public void onAuthenticationFailure(HttpServletRequest request, HttpServletResponse response, AuthenticationException exception) throws IOException, ServletException {
+    public void onAuthenticationFailure(HttpServletRequest request, HttpServletResponse response,
+            AuthenticationException exception) throws IOException, ServletException {
         log.error("소셜 로그인 실패: {}", exception.getMessage());
-        
+
         getRedirectStrategy().sendRedirect(request, response, FAILURE_REDIRECT_URI);
     }
 }
