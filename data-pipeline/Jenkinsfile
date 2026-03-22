@@ -35,20 +35,22 @@ pipeline {
 
         stage('2. Deploy & Config') {
             steps {
-                // 4. 보안: Jenkins Secret File을 사용하여 서버에 .env 생성
                 withCredentials([file(credentialsId: "${ENV_CREDENTIAL_ID}", variable: 'SECRET_ENV')]) {
                     script {
-                        echo "🚚 파일을 서버 경로로 동기화하고 설정을 반영합니다."
+                        echo "🚚 rsync 대신 기본 cp 명령어로 배포를 진행합니다."
                         
-                        // 변경된 코드 파일만 전송
-                        sh "rsync -av --delete data-pipeline/jobs/ ${BASE_DIR}/jobs/"
-                        sh "rsync -av --delete data-pipeline/jars/ ${BASE_DIR}/jars/"
+                        // 호스트 서버에 폴더가 없을 경우를 대비해 생성
+                        sh "mkdir -p ${BASE_DIR}/jobs ${BASE_DIR}/jars"
+                        
+                        // 기존 파일들을 덮어쓰며 복사 (cp -rf)
+                        sh "cp -rf data-pipeline/jobs/* ${BASE_DIR}/jobs/"
+                        sh "cp -rf data-pipeline/jars/* ${BASE_DIR}/jars/"
                         sh "cp data-pipeline/docker-compose.yml ${BASE_DIR}/"
                         
-                        // Secret .env 파일을 실제 실행 경로로 복사
+                        // 보안: Secret .env 파일 복사
                         sh "cp ${SECRET_ENV} ${BASE_DIR}/.env"
                         
-                        // 컨테이너 실행 (설정 변경 시 무중단 업데이트)
+                        // 컨테이너 실행 (하이픈 포함된 docker-compose 사용 권장)
                         sh "cd ${BASE_DIR} && docker-compose up -d"
                     }
                 }
