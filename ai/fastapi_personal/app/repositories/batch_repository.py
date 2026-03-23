@@ -43,7 +43,7 @@ class BatchRepository:
                 ClusteringSession.user_id == user_id,
                 ClusteringSession.is_active.is_(True),
             )
-            .order_by(ClusteringSession.created_at.desc())
+            .order_by(ClusteringSession.created_at.desc(), ClusteringSession.session_id.desc())
             .limit(1)
         )
         return db.execute(stmt).scalar_one_or_none()
@@ -119,9 +119,8 @@ class BatchRepository:
         stats: UserClusteringStats,
         now: datetime,
     ) -> tuple[bool, str]:
-        # 최초 클러스터링
         if stats.last_session_created_at is None:
-            return (stats.total_notes >= 2, "first_clustering")
+            return (stats.total_notes >= 1, 'first_clustering')
 
         elapsed = now - stats.last_session_created_at
         note_growth_ratio = (
@@ -129,20 +128,19 @@ class BatchRepository:
             if stats.total_notes > 0 else 0.0
         )
 
-        # 초기 구간
         if stats.total_notes <= 10 and stats.notes_after_last_session >= 2:
-            return True, "initial_small_user_2_new_notes"
+            return True, 'initial_small_user_2_new_notes'
 
         if stats.notes_after_last_session >= 5:
-            return True, "new_notes_gte_5"
+            return True, 'new_notes_gte_5'
 
         if elapsed >= timedelta(hours=6):
-            return True, "elapsed_6_hours"
+            return True, 'elapsed_6_hours'
 
         if note_growth_ratio >= 0.10:
-            return True, "note_growth_ratio_gte_10_percent"
+            return True, 'note_growth_ratio_gte_10_percent'
 
-        return False, "skip"
+        return False, 'skip'
 
     def get_user_note_embeddings(
         self,

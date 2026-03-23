@@ -32,24 +32,24 @@ class ClusteringBatchService:
             stats = self.batch_repo.get_user_clustering_stats(db, user_id)
             should_run, reason = self.batch_repo.should_recluster(stats, now)
 
-            if stats.total_notes < 2:
+            if stats.total_notes < 1:
                 skipped_users += 1
                 details.append({
-                    "user_id": user_id,
-                    "status": "skip",
-                    "reason": "not_enough_notes",
-                    "total_notes": stats.total_notes,
+                    'user_id': user_id,
+                    'status': 'skip',
+                    'reason': 'not_enough_notes',
+                    'total_notes': stats.total_notes,
                 })
                 continue
 
             if not should_run:
                 skipped_users += 1
                 details.append({
-                    "user_id": user_id,
-                    "status": "skip",
-                    "reason": reason,
-                    "total_notes": stats.total_notes,
-                    "notes_after_last_session": stats.notes_after_last_session,
+                    'user_id': user_id,
+                    'status': 'skip',
+                    'reason': reason,
+                    'total_notes': stats.total_notes,
+                    'notes_after_last_session': stats.notes_after_last_session,
                 })
                 continue
 
@@ -58,27 +58,27 @@ class ClusteringBatchService:
                 db.commit()
                 reclustered_users += 1
                 details.append({
-                    "user_id": user_id,
-                    "status": "reclustered",
-                    "reason": reason,
+                    'user_id': user_id,
+                    'status': 'reclustered',
+                    'reason': reason,
                     **result,
                 })
             except Exception as e:
                 db.rollback()
                 skipped_users += 1
-                logger.exception("Failed to recluster user_id=%s: %s", user_id, e)
+                logger.exception('Failed to recluster user_id=%s: %s', user_id, e)
                 details.append({
-                    "user_id": user_id,
-                    "status": "failed",
-                    "reason": str(e),
-                    "total_notes": stats.total_notes,
+                    'user_id': user_id,
+                    'status': 'failed',
+                    'reason': str(e),
+                    'total_notes': stats.total_notes,
                 })
 
         return {
-            "scanned_users": scanned_users,
-            "reclustered_users": reclustered_users,
-            "skipped_users": skipped_users,
-            "details": details,
+            'scanned_users': scanned_users,
+            'reclustered_users': reclustered_users,
+            'skipped_users': skipped_users,
+            'details': details,
         }
 
     def _recluster_user(
@@ -88,8 +88,8 @@ class ClusteringBatchService:
         prev_k: int | None,
     ) -> dict:
         note_embeddings = self.batch_repo.get_user_note_embeddings(db, user_id)
-        if len(note_embeddings) < 2:
-            raise ValueError("Not enough embeddings to recluster")
+        if len(note_embeddings) < 1:
+            raise ValueError('No embeddings to recluster')
 
         note_ids = [note_id for note_id, _ in note_embeddings]
         embeddings = [embedding for _, embedding in note_embeddings]
@@ -105,27 +105,21 @@ class ClusteringBatchService:
             random_state=42,
         )
 
-        # 기존 active session 비활성화
         self.batch_repo.deactivate_existing_sessions(db, user_id)
+        self.clustering_repo.delete_user_note_cluster_mappings(db, user_id)
 
-        # 새 session 생성
         new_session = self.batch_repo.create_clustering_session(db, user_id)
-
-        # centroid 저장
         created_clusters = self.batch_repo.create_clusters(
             db=db,
             session_id=new_session.session_id,
             centroids=centroids.tolist(),
         )
 
-        # cluster_idx -> cluster_id 매핑
         cluster_idx_to_id = {
             cluster.cluster_idx: cluster.cluster_id
             for cluster in created_clusters
         }
 
-        # 새 session 기준 mapping 생성
-        # 주의: 기존 mapping은 note_id unique 이므로 새로 전부 upsert 하면 됨
         assigned_count = 0
         for note_id, label in zip(note_ids, labels):
             cluster_id = cluster_idx_to_id[int(label)]
@@ -137,7 +131,7 @@ class ClusteringBatchService:
             assigned_count += 1
 
         logger.info(
-            "Reclustered user_id=%s, notes=%s, k=%s, session_id=%s, assigned_count=%s",
+            'Reclustered user_id=%s, notes=%s, k=%s, session_id=%s, assigned_count=%s',
             user_id,
             len(embeddings),
             k,
@@ -146,8 +140,8 @@ class ClusteringBatchService:
         )
 
         return {
-            "total_notes": len(embeddings),
-            "k": k,
-            "session_id": new_session.session_id,
-            "assigned_count": assigned_count,
+            'total_notes': len(embeddings),
+            'k': k,
+            'session_id': new_session.session_id,
+            'assigned_count': assigned_count,
         }
