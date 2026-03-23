@@ -81,7 +81,7 @@ CONFIG = {
         "lora_adapter": "aetin/qwen25-05b-kd-summarization-adapter",
         "max_model_len": 3072,
         "max_tokens": 160,
-        "batch_size": 2,
+        "batch_size": 4,
     },
     "embedding_model": {
         "model_name": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
@@ -138,7 +138,7 @@ def safe_json_dump(obj, path: Path):
 
 def hash_password(user_id: int) -> str:
     raw = f"dummy_password_for_user_{user_id}_{CONFIG['random_seed']}"
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    return "$2a$10$rvqFJQlKrDqnAcPyfubrt.Q4LeKwmW.vJKkNA9MyTYfJRojP9fFEW" #hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def generate_email(user_id: int) -> str:
@@ -361,11 +361,11 @@ def init_vllm_llm() -> tuple[LLM, SamplingParams]:
         enable_lora=True,
         max_model_len=model_cfg["max_model_len"],
         trust_remote_code=True,
-        gpu_memory_utilization=0.8,
+        gpu_memory_utilization=0.84,
         tensor_parallel_size=1,
         enforce_eager=True,
         max_loras=1,
-        dtype="half",
+        dtype="bfloat16",
         quantization="bitsandbytes",
     )
     sampling_params = SamplingParams(
@@ -429,6 +429,7 @@ def encode_texts(texts: List[str]) -> List[List[float]]:
 # =========================================================
 # Note / note_embedding 생성
 # =========================================================
+
 def build_note_and_embedding_rows(
     sampled_df: pd.DataFrame,
     user_rows: List[Dict],
@@ -459,7 +460,6 @@ def build_note_and_embedding_rows(
     text_rows = list(zip(sampled_df["title"].tolist(), sampled_df["content"].tolist()))
     summaries = summarize_texts_vllm(text_rows)
 
-    # summary를 embedding 대상으로 사용
     embed_inputs = summaries
     embed1_list = encode_texts(embed_inputs)
 
@@ -467,7 +467,7 @@ def build_note_and_embedding_rows(
     note_rows = []
     embedding_rows = []
 
-    for idx, row in tqdm(sampled_df.iterrows()):
+    for idx, row in tqdm(sampled_df.iterrows(), total=len(sampled_df), desc="build note rows"):
         note_id = int(row["note_id"])
 
         note_rows.append({
@@ -477,8 +477,70 @@ def build_note_and_embedding_rows(
             "title": row["title"],
             "content": row["content"],
             "visibility": row["visibility"],
-            "created_by": None,
-            "updated_at": None,
+            "created_by": int(row["user_id"]),
+            "updated_at": created_at,
+            "created_at": created_at,
+            "deleted_at": None,
+            "is_core": None,
+            "from_expand": None,
+        })
+
+        embedding_rows.append({
+            "note_id": note_id,
+            "summary": summaries[idx],
+            "embed1": json.dumps(embed1_list[idx], ensure_ascii=False),
+            "embed2": None,
+            "embed3": None,
+        })
+
+    return note_rows, embedding_rows
+
+def build_single_user_note_and_embedding_rows(
+    user_row: Dict,
+    user_sampled_df: pd.DataFrame,
+    start_note_id: int,
+    public_ratio: float,
+) -> tuple[List[Dict], List[Dict]]:
+    """
+    유저 1명에 대한 note / note_embedding row 생성
+    """
+    user_sampled_df = user_sampled_df.copy().reset_index(drop=True)
+    note_count = len(user_sampled_df)
+
+    user_sampled_df["note_id"] = list(range(start_note_id, start_note_id + note_count))
+    user_sampled_df["user_id"] = user_row["user_id"]
+
+    n_public = round(note_count * (public_ratio / 100.0))
+    visibilities = ["PUBLIC"] * n_public + ["PRIVATE"] * (note_count - n_public)
+    random.shuffle(visibilities)
+    user_sampled_df["visibility"] = visibilities
+
+    text_rows = list(zip(user_sampled_df["title"].tolist(), user_sampled_df["content"].tolist()))
+    summaries = summarize_texts_vllm(text_rows)
+
+    embed_inputs = summaries
+    embed1_list = encode_texts(embed_inputs)
+
+    created_at = now_str()
+    note_rows = []
+    embedding_rows = []
+
+    for idx, row in tqdm(
+        user_sampled_df.iterrows(),
+        total=len(user_sampled_df),
+        desc=f"user_id={user_row['user_id']} build"
+    ):
+        note_id = int(row["note_id"])
+
+        note_rows.append({
+            "note_id": note_id,
+            "user_id": int(row["user_id"]),
+            "category_id": None,
+            "title": row["title"],
+            "content": row["content"],
+            "visibility": row["visibility"],
+            "created_by": int(row["user_id"]),
+            "updated_at": created_at,
             "created_at": created_at,
             "deleted_at": None,
             "is_core": None,
@@ -545,7 +607,7 @@ def insert_note_embeddings(conn, rows: List[Dict]):
 def main():
     base_dir = Path.cwd().parent
     csv_path = base_dir / "data" / "csv" / CONFIG["csv_filename"]
-    stats_path = base_dir / "data" / "csv" /  CONFIG["stats_json_filename"]
+    stats_path = base_dir / "data" / "csv" / CONFIG["stats_json_filename"]
 
     print("[STEP 1] CSV 로드")
     df = load_csv(csv_path)
@@ -588,7 +650,7 @@ def main():
         valid_pairs=valid_pairs,
         counts=counts,
         with_replacement=CONFIG["sample_with_replacement"],
-    )
+    ).reset_index(drop=True)
 
     mysql_cfg = MySQLConfig(**CONFIG["mysql"])
     conn = get_connection(mysql_cfg)
@@ -617,14 +679,26 @@ def main():
             return
 
         insert_users(conn, user_rows)
+        conn.commit()
+        print("[INFO] user insert 완료")
+
         insert_notes(conn, note_rows)
+        conn.commit()
+        print("[INFO] note insert 완료")
+
         insert_note_embeddings(conn, embedding_rows)
         conn.commit()
+        print("[INFO] note_embedding insert 완료")
 
-        print("[DONE] MySQL insert 완료")
+        print("[DONE] 전체 MySQL insert 완료")
 
-    except Exception:
-        conn.rollback()
+    except Exception as e:
+        print(f"[ERROR] 작업 실패: {e}")
+        try:
+            conn.ping(reconnect=False)
+            conn.rollback()
+        except Exception:
+            print("[WARN] rollback 불가: 연결이 이미 종료됨")
         raise
     finally:
         conn.close()

@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi import APIRouter
 
 from app.config import settings
-from app.kafka_client import build_kafka_consumer, build_kafka_producer
+from app.kafka_client import build_kafka_consumer, build_kafka_producer, check_kafka_connection
 from app.consumer import AIKafkaConsumerWorker
 from app.services.model_manager import ModelManager
 from app.services.summary_service import SummaryService
@@ -13,11 +13,24 @@ from app.services.embed_service import EmbedService
 from app.services.warmup_service import WarmupService
 
 from sqlalchemy import text
-from app.database import engine
+from app.database import engine, check_mysql_connection
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # 1) 외부 인프라 연결 확인
+    try:
+        check_mysql_connection()
+    except Exception as e:
+        print(f"[STARTUP][MYSQL] connection failed: {e}")
+        raise
+
+    try:
+        await check_kafka_connection()
+    except Exception as e:
+        print(f"[STARTUP][KAFKA] connection failed: {e}")
+        raise
+
     model_manager = ModelManager()
 
     embedding_model = model_manager.load_embedding_model(

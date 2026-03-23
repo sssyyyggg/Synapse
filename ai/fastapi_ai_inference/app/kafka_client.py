@@ -20,3 +20,15 @@ def build_kafka_producer() -> AIOKafkaProducer:
         bootstrap_servers=settings.KAFKA_BOOTSTRAP_SERVERS,
         value_serializer=lambda v: json.dumps(v, ensure_ascii=False).encode("utf-8"),
     )
+
+
+async def check_kafka_connection() -> None:
+    producer = build_kafka_producer()
+    try:
+        await producer.start()
+        print(
+            "[STARTUP][KAFKA] connection success "
+            f"bootstrap={settings.KAFKA_BOOTSTRAP_SERVERS}"
+        )
+    finally:
+        await producer.stop()
