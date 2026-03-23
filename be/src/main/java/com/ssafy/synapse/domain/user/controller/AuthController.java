@@ -7,6 +7,8 @@ import com.ssafy.synapse.domain.user.dto.TokenResponse;
 import com.ssafy.synapse.domain.user.service.AuthService;
 import com.ssafy.synapse.global.security.userdetails.CustomUserDetails;
 import com.ssafy.synapse.global.util.ApiResponse;
+import com.ssafy.synapse.global.exception.BusinessException;
+import com.ssafy.synapse.global.exception.ErrorCode;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletResponse;
@@ -31,6 +33,17 @@ public class AuthController {
     public ResponseEntity<ApiResponse<Void>> signUp(@Valid @RequestBody SignUpRequest request) {
         authService.signUp(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("회원가입 성공"));
+    }
+
+    @GetMapping("/check-email")
+    public ResponseEntity<ApiResponse<Boolean>> checkEmail(@RequestParam String email) {
+        // 형식 검증 실패 시 400 Bad Request 에러 반환
+        if (email == null || email.trim().isEmpty() || !email.matches("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,64}$")) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT_VALUE);
+        }
+        
+        boolean isAvailable = authService.checkEmailAvailability(email);
+        return ResponseEntity.ok(ApiResponse.success(isAvailable));
     }
 
     @PostMapping("/login")

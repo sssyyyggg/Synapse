@@ -47,6 +47,11 @@ public class AuthService {
         userRepository.save(user);
     }
 
+    @Transactional(readOnly = true)
+    public boolean checkEmailAvailability(String email) {
+        return !userRepository.existsByEmail(email);
+    }
+
     @Transactional
     public AuthTokens login(LoginRequest request) {
         User user = userRepository.findByEmail(request.email())
