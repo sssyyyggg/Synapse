@@ -1,63 +1,49 @@
 version: "3.8"
 
+# 💡 공통 설정 정의 (중복 제거)
+x-app-common: &app-common
+  build:
+    context: .
+    dockerfile: deployment/Dockerfile
+  restart: always
+  env_file:
+    - .env # EC2 운영 서버의 DB/Kafka 연결 정보가 들어있어야 합니다.
+  networks:
+    - synapse-net # 백엔드(Spring) 및 DB와 통신하기 위한 공통 네트워크
+
 services:
-  personal-service:
-    build:
-      context: .
-      dockerfile: deployment/Dockerfile
-    container_name: personal_service
-    restart: always
+  # ⚖️ 계산 서버 1호기
+  personal-service-1:
+    <<: *app-common
+    container_name: synapse_personal_1
     command: ["/app/deployment/entrypoint.personal.sh"]
     ports:
-      - "8002:8002"
-    env_file:
-      - .env
-    depends_on:
-      - mysql
-      - kafka
+      - "18001:8002"
 
+  # ⚖️ 계산 서버 2호기
+  personal-service-2:
+    <<: *app-common
+    container_name: synapse_personal_2
+    command: ["/app/deployment/entrypoint.personal.sh"]
+    ports:
+      - "18002:8002"
+
+  # ⚖️ 계산 서버 3호기
+  personal-service-3:
+    <<: *app-common
+    container_name: synapse_personal_3
+    command: ["/app/deployment/entrypoint.personal.sh"]
+    ports:
+      - "18003:8002"
+
+  # 🕒 스케줄러 (배치)
+  # 배치는 중복 실행되면 안 되므로 무조건 1개만 띄웁니다!
   clustering-batch:
-    build:
-      context: .
-      dockerfile: deployment/Dockerfile
-    container_name: clustering_batch
-    restart: always
+    <<: *app-common
+    container_name: synapse_personal_batch
     command: ["/usr/local/bin/supercronic", "/app/deployment/crontab"]
-    env_file:
-      - .env
-    depends_on:
-      - mysql
+    # 배치는 외부에서 찌를 필요가 없으므로 ports 설정을 생략합니다.
 
-  mysql:
-    image: mysql:8.0
-    container_name: personal_mysql
-    restart: always
-    environment:
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: synapse_db
-      MYSQL_USER: user
-      MYSQL_PASSWORD: password
-      TZ: Asia/Seoul
-    ports:
-      - "13306:3306"
-    volumes:
-      - mysql-data:/var/lib/mysql
-
-  kafka:
-    image: bitnami/kafka:3.7
-    container_name: personal_kafka
-    restart: always
-    environment:
-      - KAFKA_CFG_NODE_ID=0
-      - KAFKA_CFG_PROCESS_ROLES=controller,broker
-      - KAFKA_CFG_CONTROLLER_QUORUM_VOTERS=0@kafka:9093
-      - KAFKA_CFG_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093
-      - KAFKA_CFG_ADVERTISED_LISTENERS=PLAINTEXT://kafka:9092
-      - KAFKA_CFG_LISTENER_SECURITY_PROTOCOL_MAP=PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
-      - KAFKA_CFG_CONTROLLER_LISTENER_NAMES=CONTROLLER
-      - ALLOW_PLAINTEXT_LISTENER=yes
-    ports:
-      - "9092:9092"
-
-volumes:
-  mysql-data:
+networks:
+  synapse-net:
+    external: true # 스프링 부트에서 만든 네트워크를 그대로 같이 씁니다.
