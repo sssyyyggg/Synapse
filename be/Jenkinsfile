@@ -65,7 +65,8 @@ pipeline {
                     def message = """
                         # :jenkins1: 
                         아가씨/도련님, 배포가 완료되었습니다. 
-                        배포 결과는 ${statusText} 입니다. ${statusEmoji}
+                        배포 결과는 ${statusText} 입니다. 
+                        # ${statusEmoji}
                         ${statusIcon} **[Synapse 백엔드] 배포 ${statusText}**
                         - 빌드 번호: #${env.BUILD_NUMBER}
                         - 실행 결과: **${currentBuild.currentResult}**
