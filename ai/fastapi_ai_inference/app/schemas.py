@@ -3,12 +3,10 @@ from pydantic import BaseModel
 
 
 class NoteCreatedEvent(BaseModel):
-    eventId: str
-    eventType: Literal["note-created"]
     noteId: int
     userId: int
-    visibility: Optional[str] = None
-    createdAt: str
+    title: str
+    content: str
 
 
 class EmbeddingGeneratedEvent(BaseModel):

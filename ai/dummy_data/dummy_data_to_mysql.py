@@ -53,8 +53,8 @@ CONFIG = {
     "first_pair_ratio": 40.0,
 
     # 더미 유저/노트 생성량
-    "num_users": 30,
-    "notes_per_user": 10,
+    "num_users": 20,
+    "notes_per_user": 30,
 
     # 전체 노트 중 PUBLIC 비율 (%)
     "public_ratio": 60.0,

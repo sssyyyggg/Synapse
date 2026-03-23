@@ -4,7 +4,7 @@ from app.core.database import Base
 
 
 class ClusteringSession(Base):
-    __tablename__ = "Clustering_Session"
+    __tablename__ = "clustering_session"
 
     session_id = Column(BigInteger, primary_key=True, index=True)
     user_id = Column(BigInteger, nullable=False, index=True)

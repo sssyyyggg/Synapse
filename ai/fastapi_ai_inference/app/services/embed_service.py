@@ -8,8 +8,8 @@ class EmbedService:
     def build_embedding_text(self, title: str | None, content: str) -> str:
         title = (title or "").strip()
         content = content.strip()
-        if title:
-            return f"{title}\n\n{content}"
+        # if title:
+        #     return f"{title}\n\n{content}"
         return content
 
     def embed(self, *, title: str | None, content: str) -> list[float]:

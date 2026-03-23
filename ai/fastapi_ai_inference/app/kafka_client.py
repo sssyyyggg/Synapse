@@ -11,7 +11,7 @@ def build_kafka_consumer() -> AIOKafkaConsumer:
         group_id=settings.KAFKA_CONSUMER_GROUP,
         enable_auto_commit=False,
         value_deserializer=lambda m: json.loads(m.decode("utf-8")),
-        auto_offset_reset="latest",
+        auto_offset_reset="latest", #latest earliest
     )
 
 

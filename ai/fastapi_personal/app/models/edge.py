@@ -3,13 +3,13 @@ from app.core.database import Base
 
 
 class Edge(Base):
-    __tablename__ = "Edge"
+    __tablename__ = "edge"
     __table_args__ = (
         UniqueConstraint("edge_session_id", "note1_id", "note2_id", name="uq_edge_session_note_pair"),
     )
 
     edge_id = Column(BigInteger, primary_key=True, index=True)
-    edge_session_id = Column(BigInteger, ForeignKey("Edge_Session.edge_session_id"), nullable=False, index=True)
+    edge_session_id = Column(BigInteger, ForeignKey("edge_session.edge_session_id"), nullable=False, index=True)
     note1_id = Column(BigInteger, nullable=False, index=True)
     note2_id = Column(BigInteger, nullable=False, index=True)
     similarity_score = Column(Float, nullable=False)

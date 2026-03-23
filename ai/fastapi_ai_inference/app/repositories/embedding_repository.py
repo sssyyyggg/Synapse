@@ -36,7 +36,7 @@ def upsert_note_embedding(
     validate_embedding(embedding)
 
     query = text("""
-        INSERT INTO Note_Embedding (
+        INSERT INTO note_embedding (
             note_id,
             summary,
             embed1
