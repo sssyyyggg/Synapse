@@ -58,7 +58,7 @@ public class OAuth2AuthenticationSuccessHandler extends SimpleUrlAuthenticationS
         // 3. Refresh Token 쿠키 설정
         Cookie cookie = new Cookie("refreshToken", refreshTokenString);
         cookie.setHttpOnly(true);
-        cookie.setSecure(false); // 로컬 개발 환경용, 실제 배포시 true
+        cookie.setSecure(true); // 로컬 개발 환경용, 실제 배포시 true
         cookie.setPath("/");
         cookie.setMaxAge((int) refreshTokenValidityInSeconds);
         response.addCookie(cookie);
