@@ -16,10 +16,10 @@ const OAuth2RedirectHandler = () => {
     if (accessToken) {
       // 1. 토큰 저장
       setToken(accessToken);
-      
+
       // 2. 로그인 성공 메시지 띄우기
       showAlert('로그인에 성공했습니다.', 'success', 2000);
-      
+
       // 3. 메인 화면으로 이동
       navigate('/app', { replace: true });
     } else if (error) {
