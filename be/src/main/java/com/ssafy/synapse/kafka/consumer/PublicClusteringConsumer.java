@@ -27,6 +27,7 @@ public class PublicClusteringConsumer {
     private final EventLogRepository eventLogRepository;
     private final DeadLetterEventRepository deadLetterEventRepository;
     private final PublicClusteringService publicClusteringService;
+    private final ClusterResultStagingRepository stagingRepository;
 
     @KafkaListener(topics = "synapse-public-clustering-topic", groupId = "clustering-consumer-group")
     @Transactional // DB 작업이 많으므로 트랜잭션 걸어줍니다.
@@ -47,6 +48,10 @@ public class PublicClusteringConsumer {
             // 3. 비즈니스 로직 처리
             if (dto.getEventType() == com.ssafy.synapse.global.enums.EventType.PUBLIC_CLUSTERING_START) {
                 log.info("▶️ 비즈니스 로직: 클러스터링 시작 처리...");
+
+                // 💡 핵심 추가 로직: 새로운 배치가 시작되었으므로, 기존의 더미 데이터 싹 밀기!
+                stagingRepository.deleteAllInBatch();
+
             } else if (dto.getEventType() == com.ssafy.synapse.global.enums.EventType.PUBLIC_CLUSTERING_DONE) {
                 log.info("⏹️ 비즈니스 로직: 클러스터링 완료 처리. 임시 데이터 이관 시작...");
                 
