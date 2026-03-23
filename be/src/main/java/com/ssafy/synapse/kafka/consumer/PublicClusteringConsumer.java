@@ -1,6 +1,8 @@
 package com.ssafy.synapse.kafka.consumer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ssafy.synapse.domain.cluster.repository.ClusterResultStagingRepository; // 💡 추가된 import 문
+import com.ssafy.synapse.domain.cluster.service.PublicClusteringService;
 import com.ssafy.synapse.kafka.dto.ClusteringEventDto;
 import com.ssafy.synapse.kafka.event.DeadLetterEvent;
 import com.ssafy.synapse.kafka.event.EventLog;
@@ -8,7 +10,6 @@ import com.ssafy.synapse.kafka.event.EventProcessing;
 import com.ssafy.synapse.kafka.repository.DeadLetterEventRepository;
 import com.ssafy.synapse.kafka.repository.EventLogRepository;
 import com.ssafy.synapse.kafka.repository.EventProcessingRepository;
-import com.ssafy.synapse.domain.cluster.service.PublicClusteringService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
