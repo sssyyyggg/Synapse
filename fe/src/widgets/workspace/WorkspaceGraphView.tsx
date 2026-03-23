@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { Planet } from 'react-planet';
 import BigBangTransition from '@/shared/components/BigBangTransition';
+import LLMBottomPanel from './LLMBottomPanel';
 
 // Types for D3 simulation
 interface GraphNode extends d3.SimulationNodeDatum {
@@ -28,48 +29,91 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
   const planetWrapperRef = useRef<HTMLDivElement>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   
+  // Multi-select state
+  const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
+  const [multiSelectedNodeIds, setMultiSelectedNodeIds] = useState<string[]>([]);
+  
+  // Refs for tracking state inside D3 events without triggering re-renders
+  const isMultiSelectModeRef = useRef(isMultiSelectMode);
+  const multiSelectedNodeIdsRef = useRef(multiSelectedNodeIds);
+
+  useEffect(() => {
+    isMultiSelectModeRef.current = isMultiSelectMode;
+  }, [isMultiSelectMode]);
+
+  useEffect(() => {
+    multiSelectedNodeIdsRef.current = multiSelectedNodeIds;
+  }, [multiSelectedNodeIds]);
+
   const svgSelectionRef = useRef<any>(null);
   const zoomBehaviorRef = useRef<any>(null);
+  const simulationRef = useRef<d3.Simulation<GraphNode, undefined> | null>(null);
 
   const [bigBangState, setBigBangState] = useState<{ active: boolean, x?: number, y?: number, localX?: number, localY?: number, nodeId?: string }>({ active: false });
 
   const handleShowRelatedClick = (nodeId: string) => {
     if (selectedNodeRef.current && transformRef.current && containerRef.current && svgSelectionRef.current && zoomBehaviorRef.current) {
-      const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
-      const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
+      const width = containerRef.current.clientWidth;
+      const height = containerRef.current.clientHeight;
       const rect = containerRef.current.getBoundingClientRect();
       
-      const scale = 150; // Extreme zoom to dive into the node
+      const nodeX = selectedNodeRef.current.x!;
+      const nodeY = selectedNodeRef.current.y!;
+      const currentK = transformRef.current.k;
+
+      // Calculate Target Translate to bring the node to the exact center of viewport
+      const centerTx = (width / 2) - nodeX * currentK;
+      const centerTy = (height / 2) - nodeY * currentK;
 
       // Hide planet menu instantly so it doesn't distract
       setSelectedNodeId(null);
 
-      // Deep focal zoom using scaleTo
+      // 1. Move the node to the absolute center of the screen smoothly
+      // Pause pointer events to heavily optimize rendering load during complex animation
       svgSelectionRef.current
+        .style('pointer-events', 'none')
         .transition()
-        .duration(1900)
-        .ease(d3.easeExpIn)
-        .call(zoomBehaviorRef.current.scaleTo, scale, [sx, sy]);
+        .duration(600)
+        .ease(d3.easeCubicOut)
+        .call(zoomBehaviorRef.current.transform, d3.zoomIdentity.translate(centerTx, centerTy).scale(currentK))
+        .on('end', () => {
+          // 2. Play the original extreme zoom & bigbang transition from the centered position
+          const scale = 150;
+          const centerX = width / 2;
+          const centerY = height / 2;
 
-      // Only transition the color to white so it seamlessly blends with the next core node.
-      // D3 zoom handles the visual expansion naturally without covering titles abruptly.
-      d3.select(containerRef.current)
-        .select(`.node-circle-${nodeId}`)
-        .transition()
-        .duration(1900)
-        .ease(d3.easeExpIn)
-        .attr('fill', '#ffffff')
-        .attr('filter', 'url(#glow-core)');
+          svgSelectionRef.current
+            .transition()
+            .duration(1900)
+            .ease(d3.easeExpIn)
+            .call(zoomBehaviorRef.current.scaleTo, scale, [centerX, centerY]);
 
-      // Fade out the node's title text so the camera doesn't zoom into giant text
-      d3.select(containerRef.current)
-        .select(`.node-text-${nodeId}`)
-        .transition()
-        .duration(1200)
-        .style('opacity', 0);
+          // Only transition the color to white so it seamlessly blends with the next core node.
+          d3.select(containerRef.current)
+            .select(`.node-circle-${nodeId}`)
+            .transition()
+            .duration(1900)
+            .ease(d3.easeExpIn)
+            .attr('fill', '#ffffff')
+            .attr('filter', 'url(#glow-core)');
 
-      // Trigger the BigBangTransition overlay to handle particle effects and navigation timing
-      setBigBangState({ active: true, x: rect.left + sx, y: rect.top + sy, localX: sx, localY: sy, nodeId });
+          // Fade out the node's title text so the camera doesn't zoom into giant text
+          d3.select(containerRef.current)
+            .select(`.node-text-${nodeId}`)
+            .transition()
+            .duration(1200)
+            .style('opacity', 0);
+
+          // Trigger the BigBangTransition overlay exactly at the screen center
+          setBigBangState({ 
+             active: true, 
+             x: rect.left + centerX, 
+             y: rect.top + centerY, 
+             localX: centerX, 
+             localY: centerY, 
+             nodeId 
+          });
+        });
     }
   };
   
@@ -88,15 +132,42 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
     const width = containerRef.current.clientWidth;
     const height = containerRef.current.clientHeight;
 
-    // Clear previous SVG if any (for hot reloading)
+    // Preserve old node positions and velocities
+    const oldNodesMap = new Map<string, GraphNode>();
+    if (simulationRef.current) {
+      simulationRef.current.nodes().forEach(oldNode => {
+        oldNodesMap.set(oldNode.id, oldNode);
+      });
+    }
+
+    // Clear previous SVG if any (for hot reloading or data sync)
     d3.select(containerRef.current).select("svg").remove();
 
+    // Calculate cluster center for new nodes to prevent sudden shifting
+    let sumX = 0, sumY = 0, count = 0;
+    oldNodesMap.forEach(n => {
+       if (n.x !== undefined && n.y !== undefined) {
+           sumX += n.x; sumY += n.y; count++;
+       }
+    });
+    const cx = count > 0 ? sumX / count : width / 2;
+    const cy = count > 0 ? sumY / count : height / 2;
+
     // Prepare data (no central core node for now)
-    const nodes: GraphNode[] = nodesData.map((note, idx) => ({
-      id: note.noteId.toString(),
-      title: note.title,
-      colorType: idx % 2 === 0 ? 'cyan' : 'orange',
-    }));
+    const nodes: GraphNode[] = nodesData.map((note, idx) => {
+      const oldNode = oldNodesMap.get(note.noteId.toString());
+      return {
+        id: note.noteId.toString(),
+        title: note.title,
+        colorType: idx % 2 === 0 ? 'cyan' : 'orange',
+        // Restore previous positions so graph doesn't reshuffle
+        // New nodes spawn near the existing cluster center with slight random offset
+        x: oldNode ? oldNode.x : (cx + (Math.random() - 0.5) * 30),
+        y: oldNode ? oldNode.y : (cy + (Math.random() - 0.5) * 30),
+        vx: oldNode ? oldNode.vx : 0,
+        vy: oldNode ? oldNode.vy : 0,
+      };
+    });
     
     // No links until backend API provides relations
     const links: GraphLink[] = [];
@@ -121,6 +192,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
     createGlow("glow-core", "12");
     createGlow("glow-cyan", "6");
     createGlow("glow-orange", "6");
+    createGlow("glow-selected", "12"); // Stronger glow for selection bubble
 
     // Zoom container
     const g = svg.append('g');
@@ -145,11 +217,17 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
     // Type casting because D3 typings for events can be strict
     svg.call(zoom as any);
 
+    // Restore previous zoom/pan state seamlessly
+    if (transformRef.current && transformRef.current !== d3.zoomIdentity) {
+      svg.call(zoom.transform as any, transformRef.current);
+    }
+
     svgSelectionRef.current = svg;
     zoomBehaviorRef.current = zoom;
 
     // Setup Simulation
     const simulation = d3.forceSimulation<GraphNode>(nodes)
+      .alpha(0.3) // Start gently to prevent violent explosion of existing nodes
       .force('charge', d3.forceManyBody().strength(-500))
       .force('center', d3.forceCenter(width / 2, height / 2))
       .force('x', d3.forceX(width / 2).strength(0.03))
@@ -163,7 +241,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
       .selectAll('line')
       .data(links)
       .join('line')
-      .attr('stroke-width', 1.5);
+      .attr('stroke-width', 1.5)
+      .attr('x1', d => (d.source as GraphNode).x!)
+      .attr('y1', d => (d.source as GraphNode).y!)
+      .attr('x2', d => (d.target as GraphNode).x!)
+      .attr('y2', d => (d.target as GraphNode).y!);
 
     // Draw Nodes
     const node = g.append('g')
@@ -171,11 +253,24 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
       .data(nodes)
       .join('g')
         .attr('class', 'cursor-pointer')
+        .attr('transform', d => `translate(${d.x},${d.y})`)
         .call(drag(simulation) as any);
+
+    // Selection Bubble (Behind the main circle, creates the cyan glowing aura)
+    node.append('circle')
+      .attr('class', d => `selection-bubble selection-bubble-${d.id}`)
+      .attr('r', 0) // start small
+      .attr('fill', 'rgba(56, 189, 248, 0.15)') // Light sky blue fill
+      .attr('stroke', '#38bdf8') // Bright sky blue outline
+      .attr('stroke-width', 4)
+      .attr('filter', 'url(#glow-selected)')
+      .style('opacity', 0)
+      .style('pointer-events', 'none');
+      
 
     // Node Circles
     node.append('circle')
-      .attr('class', d => `node-circle-${d.id}`)
+      .attr('class', d => `node-circle node-circle-${d.id}`)
       .attr('r', d => d.isCore ? 35 : 12)
       .attr('fill', d => {
          if (d.isCore) return '#ffffff';
@@ -191,8 +286,24 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
         event.stopPropagation();
         if (d.isCore) return; // Ignore click on core
         
+        if (isMultiSelectModeRef.current) {
+          // Multi-select mode handling
+          setMultiSelectedNodeIds(prev => {
+            if (prev.includes(d.id)) {
+              return prev.filter(id => id !== d.id);
+            } else {
+              return [...prev, d.id];
+            }
+          });
+          return;
+        }
+
         selectedNodeRef.current = d;
         setSelectedNodeId(d.id);
+        
+        // Also update multi-select array purely for tracking single selection
+        // so if they click toggle, it starts with this node
+        setMultiSelectedNodeIds([d.id]);
         
         // Set initial position
         setTimeout(() => {
@@ -222,6 +333,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
     svg.on('click', () => {
       selectedNodeRef.current = null;
       setSelectedNodeId(null);
+      setIsMultiSelectMode(false);
+      setMultiSelectedNodeIds([]);
     });
 
     // Tick update
@@ -245,11 +358,72 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
       }
     });
 
+    // Handle container resize (e.g. sidebar toggle)
+    const resizeObserver = new ResizeObserver((entries) => {
+      if (!entries.length || !containerRef.current) return;
+      const { width: newWidth, height: newHeight } = entries[0].contentRect;
+      
+      // Update SVG viewBox to prevent scaling distortion
+      svg.attr('viewBox', [0, 0, newWidth, newHeight]);
+
+      // Update force centers so graph glides to new center
+      simulation.force('center', d3.forceCenter(newWidth / 2, newHeight / 2));
+      simulation.force('x', d3.forceX(newWidth / 2).strength(0.03));
+      simulation.force('y', d3.forceY(newHeight / 2).strength(0.03));
+      
+      // Gently restart simulation if it was stopped
+      if (simulation.alpha() < 0.1) {
+        simulation.alpha(0.3).restart();
+      }
+      
+      // Immediately sync orbit position during resize frame
+      if (selectedNodeRef.current && planetWrapperRef.current) {
+        const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
+        const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
+        planetWrapperRef.current.style.left = `${sx - 25}px`;
+        planetWrapperRef.current.style.top = `${sy - 25}px`;
+        planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+      }
+    });
+
+    resizeObserver.observe(containerRef.current);
+
+    // Save simulation instance to extract positions on next update
+    simulationRef.current = simulation;
+
     // Cleanup
     return () => {
+      resizeObserver.disconnect();
       simulation.stop();
     };
-  }, [nodesHash]);
+  }, [nodesHash]); // Removed isMultiSelectMode to prevent graph resets
+
+  // Sync D3 visual selection state smoothly without re-rendering SVG
+  useEffect(() => {
+    if (!containerRef.current) return;
+    
+    // Update the glowing blue aura behind nodes
+    d3.select(containerRef.current)
+      .selectAll('.selection-bubble')
+      .transition()
+      .duration(300)
+      .ease(d3.easeBackOut.overshoot(1.5)) // Bouncy pop-out effect
+      .style('opacity', (d: any) => {
+        if (d.isCore) return 0;
+        const isSelected = isMultiSelectMode 
+          ? multiSelectedNodeIds.includes(d.id)
+          : selectedNodeId === d.id;
+        return isSelected ? 1 : 0;
+      })
+      .attr('r', (d: any) => {
+        if (d.isCore) return 0;
+        const isSelected = isMultiSelectMode 
+          ? multiSelectedNodeIds.includes(d.id)
+          : selectedNodeId === d.id;
+        return isSelected ? 22 : 0; // Expand from center natively
+      });
+
+  }, [isMultiSelectMode, multiSelectedNodeIds, selectedNodeId, nodesHash]);
 
   // Handle node flashing
   useEffect(() => {
@@ -281,7 +455,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
         event.subject.fx = event.x;
         event.subject.fy = event.y;
         
-        if (selectedNodeId === event.subject.id && planetWrapperRef.current) {
+        // Use selectedNodeRef instead of selectedNodeId to avoid React stale closure bug inside D3 boundary
+        if (selectedNodeRef.current && selectedNodeRef.current.id === event.subject.id && planetWrapperRef.current) {
            const sx = transformRef.current.applyX(event.x);
            const sy = transformRef.current.applyY(event.y);
            planetWrapperRef.current.style.left = `${sx - 25}px`;
@@ -316,6 +491,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
       {/* Planet Menu for the currently selected node */}
       {selectedNodeId && (
          <div 
+           key={selectedNodeId}
            ref={planetWrapperRef}
            className="absolute pointer-events-auto origin-center"
            style={{
@@ -328,7 +504,6 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
               centerContent={<div className="w-[50px] h-[50px] rounded-full opacity-0" />}
               open={true}
               hideOrbit={false}
-              autoClose
               orbitRadius={80}
               bounceOnClose
               rotation={105}
@@ -361,6 +536,17 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
               >
                 <span className="text-[16px]">🗑️</span>
               </button>
+              {/* Multi Select */}
+              <button 
+                className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
+                title="다중 선택"
+                onClick={() => {
+                  setIsMultiSelectMode(true);
+                  setSelectedNodeId(null);
+                }}
+              >
+                <span className="text-[16px]">☑️</span>
+              </button>
            </Planet>
          </div>
       )}
@@ -382,6 +568,34 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
           }}
         />
       )}
+
+      {/* LLM Bottom Panel */}
+      <LLMBottomPanel
+        isVisible={!!selectedNodeId || isMultiSelectMode}
+        isMultiSelectMode={isMultiSelectMode}
+        selectedNodeIds={multiSelectedNodeIds}
+        onDeleteAll={() => {
+          console.log("모두 삭제", multiSelectedNodeIds);
+          setMultiSelectedNodeIds([]);
+          setIsMultiSelectMode(false);
+        }}
+        onManualConnect={() => {
+          console.log("수동 연결", multiSelectedNodeIds);
+        }}
+        onClearAll={() => setMultiSelectedNodeIds([])}
+        onCancelMode={() => {
+          setIsMultiSelectMode(false);
+          setMultiSelectedNodeIds([]);
+          setSelectedNodeId(null);
+          selectedNodeRef.current = null;
+        }}
+        onSendComplete={() => {
+          setMultiSelectedNodeIds([]);
+          setIsMultiSelectMode(false);
+          setSelectedNodeId(null);
+          selectedNodeRef.current = null;
+        }}
+      />
     </div>
   );
 };
