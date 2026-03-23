@@ -31,12 +31,21 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
     const width = containerRef.current.clientWidth;
     const height = containerRef.current.clientHeight;
 
+    const cx = originX !== undefined ? originX : (width / 2);
+    const cy = originY !== undefined ? originY : (height / 2);
+
     d3.select(containerRef.current).select("svg").remove();
 
     // Generate dummy data
     const centerNote = DUMMY_NOTES.find(n => n.id === nodeId);
     const centerTitle = centerNote ? centerNote.title : 'SELECTED CORE';
-    const nodes: GraphNode[] = [{ id: nodeId, isCenter: true, title: centerTitle }];
+    const nodes: GraphNode[] = [{ 
+      id: nodeId, 
+      isCenter: true, 
+      title: centerTitle,
+      fx: cx,
+      fy: cy
+    }];
     for (let i = 1; i <= 25; i++) {
        nodes.push({ id: `rel-${i}`, isCenter: false, title: `Public Note ${i}`, colorType: i % 2 === 0 ? 'cyan' : 'orange' });
     }
@@ -97,9 +106,6 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
       
     svg.call(zoom as any);
 
-    const cx = originX !== undefined ? originX : (width / 2);
-    const cy = originY !== undefined ? originY : (height / 2);
-
     const targetScale = 0.45; // final zoom level
     const targetTx = (width / 2) - targetScale * cx;
     const targetTy = (height / 2) - targetScale * cy;
@@ -127,7 +133,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
     const simulation = d3.forceSimulation<GraphNode>(nodes)
       .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(220))
       .force('charge', d3.forceManyBody().strength(-400))
-      .force('center', d3.forceCenter(cx, cy))
+      // Removed forceCenter to prevent tug-of-war with fixed core node
       .force('collide', d3.forceCollide().radius(d => (d as GraphNode).isCenter ? 75 : 40));
 
     // Draw Links
