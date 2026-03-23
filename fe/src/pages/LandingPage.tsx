@@ -4,20 +4,15 @@ import { signUp, logIn, type ApiResponse } from '../shared/api/auth';
 import { useAuthStore } from '../shared/store/authStore';
 import { useAlertStore } from '../shared/store/alertStore';
 import './LandingPage.css';
-import Telescope3DModel from './Telescope3DModel';
 
 const LandingPage = () => {
   const navigate = useNavigate();
   const setToken = useAuthStore((state) => state.setToken);
   const [isLogin, setIsLogin] = useState(true);
-  const [isZoomed, setIsZoomed] = useState(false);
   const [showModalForm, setShowModalForm] = useState(false);
 
   const handleConnectClick = () => {
-    setIsZoomed(true);
-    setTimeout(() => {
-      setShowModalForm(true);
-    }, 1500); // Wait 1.5s for the telescope to swing around before showing the modal
+    setShowModalForm(true);
   };
 
   // Login form state
@@ -96,7 +91,7 @@ const LandingPage = () => {
         <div className="falling-star star-6"></div>
       </div>
 
-      <div className={`absolute top-1/4 text-center z-10 w-full pointer-events-none transition-opacity duration-[1.5s] ${isZoomed ? 'opacity-0' : 'opacity-100'}`}>
+      <div className="absolute top-1/4 text-center z-10 w-full pointer-events-none transition-opacity duration-700">
         <h2 className="text-xl font-medium tracking-[0.2em] mb-2 text-blue-300">Project</h2>
         <h1 className="text-6xl font-black tracking-[0.4em] text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-600 drop-shadow-[0_0_15px_rgba(56,189,248,0.5)]">
           SYNAPSE
@@ -104,28 +99,22 @@ const LandingPage = () => {
       </div>
 
       <div className="flex w-full max-w-5xl mt-32 relative z-10 items-center justify-between pointer-events-none">
-
-        {/* 3D WebGL Telescope Model is now full-screen fixed below */}
+        
         <div className="flex-1"></div>
 
         {/* Initial Connect Button (Right Side) */}
-        {!isZoomed && (
+        {!showModalForm && (
           <div className="w-[360px] flex flex-col items-center justify-center mr-10 animate-fade-in pointer-events-auto">
             <p className="text-slate-400 text-sm mb-4 tracking-widest uppercase">System Online</p>
             <button 
               onClick={handleConnectClick}
               className="px-8 py-4 bg-blue-900/30 border border-blue-500/50 rounded-full text-blue-300 font-bold tracking-[0.2em] hover:bg-blue-600/50 hover:text-white hover:scale-105 transition-all shadow-[0_0_30px_rgba(56,189,248,0.2)] hover:shadow-[0_0_50px_rgba(56,189,248,0.6)] backdrop-blur-sm"
             >
-              CONNECT TELESCOPE
+              INITIALIZE CONNECTION
             </button>
           </div>
         )}
 
-      </div>
-
-      {/* Full-Screen 3D Telescope Canvas Environment layer */}
-      <div className="fixed inset-0 z-[5] pointer-events-none">
-        <Telescope3DModel isZoomed={isZoomed} />
       </div>
 
       {/* Login Modal Overlay */}
@@ -139,7 +128,6 @@ const LandingPage = () => {
               type="button"
               onClick={() => {
                 setShowModalForm(false);
-                setIsZoomed(false);
               }}
               className="absolute top-4 right-4 text-slate-500 hover:text-white transition-colors"
             >

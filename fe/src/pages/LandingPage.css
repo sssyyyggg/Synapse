@@ -64,8 +64,8 @@
   left: 50%;
   width: 100px; /* Tail length */
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.8));
-  transform: translateY(-50%) rotate(45deg);
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.8), transparent);
+  transform: translateY(-50%) rotate(-45deg);
   transform-origin: left center;
 }
 
