@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.models.cluster import Cluster
 from app.models.clustering_session import ClusteringSession
+from app.models.note import Note
 from app.models.note_cluster_mapping import NoteClusterMapping
 
 
@@ -16,7 +17,7 @@ class ClusteringRepository:
                 ClusteringSession.user_id == user_id,
                 ClusteringSession.is_active.is_(True),
             )
-            .order_by(ClusteringSession.created_at.desc())
+            .order_by(ClusteringSession.created_at.desc(), ClusteringSession.session_id.desc())
             .limit(1)
         )
         return db.execute(stmt).scalar_one_or_none()
@@ -44,20 +45,9 @@ class ClusteringRepository:
         db.add(mapping)
         return mapping
 
-    def delete_user_note_cluster_mappings_by_session(
-        self,
-        db: Session,
-        session_id: int,
-    ) -> None:
-        """
-        특정 session의 cluster들에 연결된 mapping 삭제
-        """
-        cluster_ids_stmt = select(Cluster.cluster_id).where(Cluster.session_id == session_id)
-        cluster_ids = [row[0] for row in db.execute(cluster_ids_stmt).all()]
-        if not cluster_ids:
-            return
-
-        stmt = delete(NoteClusterMapping).where(NoteClusterMapping.cluster_id.in_(cluster_ids))
+    def delete_user_note_cluster_mappings(self, db: Session, user_id: int) -> None:
+        note_ids_subquery = select(Note.note_id).where(Note.user_id == user_id)
+        stmt = delete(NoteClusterMapping).where(NoteClusterMapping.note_id.in_(note_ids_subquery))
         db.execute(stmt)
 
     def get_clusters_as_dict_by_session_id(
