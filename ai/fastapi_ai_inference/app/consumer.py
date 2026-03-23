@@ -25,20 +25,32 @@ class AIKafkaConsumerWorker:
         await self.producer.start()
         print("[KAFKA] consumer started")
         print("[KAFKA] producer started")
+        print(f"[KAFKA] subscribed topics={self.consumer.subscription()}")
 
+        # group join / partition assignment가 끝날 시간을 잠깐 준 뒤
+        import asyncio
+        await asyncio.sleep(2)
+        print(f"[KAFKA] assignment={self.consumer.assignment()}")
         try:
             while self._running:
+                print("[KAFKA] waiting for message...")
                 msg = await self.consumer.getone()
+                print(
+                    f"[KAFKA] raw message received: "
+                    f"topic={msg.topic}, partition={msg.partition}, offset={msg.offset}, key={msg.key}, value={msg.value}"
+                )
+
                 payload = msg.value
+                print(f"[KAFKA] value...{payload}")
                 try:
                     event = NoteCreatedEvent(**payload)
+                    print(f"[KAFKA] parsed NoteCreatedEvent: {event}")
                     await self.process_note_created(event)
                     await self.consumer.commit()
                     print(f"[KAFKA] committed offset for note_id={event.noteId}")
                 except Exception as e:
                     print(f"[ERROR] failed to process message: {e}")
                     traceback.print_exc()
-                    # 실패 시 commit 안 함 -> 재처리 가능
         finally:
             await self.consumer.stop()
             await self.producer.stop()

@@ -3,8 +3,8 @@ from app.core.database import Base
 
 
 class NoteEmbedding(Base):
-    __tablename__ = "Note_Embedding"
+    __tablename__ = "note_embedding"
 
-    note_id = Column(BigInteger, ForeignKey("Note.note_id"), primary_key=True, index=True)
+    note_id = Column(BigInteger, ForeignKey("note.note_id"), primary_key=True, index=True)
     summary = Column(Text, nullable=True)
     embed1 = Column(JSON, nullable=False)

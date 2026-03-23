@@ -12,7 +12,7 @@ def get_note_by_id(db: Session, note_id: int) -> NoteRow | None:
             title,
             content,
             visibility
-        FROM Note
+        FROM note
         WHERE note_id = :note_id
           AND deleted_at IS NULL
         LIMIT 1
