@@ -1,49 +1,64 @@
-version: "3.8"
-
-# 💡 공통 설정 정의 (중복 제거)
-x-app-common: &app-common
-  build:
-    context: .
-    dockerfile: deployment/Dockerfile
-  restart: always
-  env_file:
-    - .env # EC2 운영 서버의 DB/Kafka 연결 정보가 들어있어야 합니다.
-  networks:
-    - synapse-net # 백엔드(Spring) 및 DB와 통신하기 위한 공통 네트워크
+version: '3.8'
 
 services:
-  # ⚖️ 계산 서버 1호기
+  # --- AI Personal Services ---
   personal-service-1:
-    <<: *app-common
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile
     container_name: synapse_personal_1
+    restart: always
     command: ["/app/deployment/entrypoint.personal.sh"]
     ports:
       - "18001:8002"
+    env_file:
+      - .env
+    # 💡 [핵심] 앵커를 빼고 각 컨테이너마다 명시적으로 네트워크를 지정합니다!
+    networks:
+      - synapse-net
 
-  # ⚖️ 계산 서버 2호기
   personal-service-2:
-    <<: *app-common
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile
     container_name: synapse_personal_2
+    restart: always
     command: ["/app/deployment/entrypoint.personal.sh"]
     ports:
       - "18002:8002"
+    env_file:
+      - .env
+    networks:
+      - synapse-net
 
-  # ⚖️ 계산 서버 3호기
   personal-service-3:
-    <<: *app-common
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile
     container_name: synapse_personal_3
+    restart: always
     command: ["/app/deployment/entrypoint.personal.sh"]
     ports:
       - "18003:8002"
+    env_file:
+      - .env
+    networks:
+      - synapse-net
 
-  # 🕒 스케줄러 (배치)
-  # 배치는 중복 실행되면 안 되므로 무조건 1개만 띄웁니다!
+  # --- Batch Scheduler ---
   clustering-batch:
-    <<: *app-common
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile
     container_name: synapse_personal_batch
+    restart: always
     command: ["/usr/local/bin/supercronic", "/app/deployment/crontab"]
-    # 배치는 외부에서 찌를 필요가 없으므로 ports 설정을 생략합니다.
+    env_file:
+      - .env
+    networks:
+      - synapse-net
 
+# 💡 메인 compose 파일과 완벽하게 동일한 네트워크 참조
 networks:
   synapse-net:
-    external: true # 스프링 부트에서 만든 네트워크를 그대로 같이 씁니다.
+    external: true
