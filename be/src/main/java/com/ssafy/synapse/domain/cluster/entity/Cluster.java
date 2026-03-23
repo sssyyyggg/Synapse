@@ -2,11 +2,15 @@ package com.ssafy.synapse.domain.cluster.entity;
 
 import jakarta.persistence.*;
 import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
 @Getter
+@Builder // 추가
+@AllArgsConstructor(access = AccessLevel.PRIVATE) // 추가
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "Cluster")
 public class Cluster {
