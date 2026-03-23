@@ -5,7 +5,7 @@ from app.core.database import Base
 class Edge(Base):
     __tablename__ = "edge"
     __table_args__ = (
-        UniqueConstraint("edge_session_id", "note1_id", "note2_id", name="uq_edge_session_note_pair"),
+        UniqueConstraint("edge_session_id", "note1id", "note2id", name="uq_edge_session_note_pair"),
     )
 
     edge_id = Column(BigInteger, primary_key=True, index=True)
