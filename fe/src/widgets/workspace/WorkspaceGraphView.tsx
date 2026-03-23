@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { Planet } from 'react-planet';
 import BigBangTransition from '@/shared/components/BigBangTransition';
+import LLMBottomPanel from './LLMBottomPanel';
 
 // Types for D3 simulation
 interface GraphNode extends d3.SimulationNodeDatum {
@@ -28,6 +29,22 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
   const planetWrapperRef = useRef<HTMLDivElement>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   
+  // Multi-select state
+  const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
+  const [multiSelectedNodeIds, setMultiSelectedNodeIds] = useState<string[]>([]);
+  
+  // Refs for tracking state inside D3 events without triggering re-renders
+  const isMultiSelectModeRef = useRef(isMultiSelectMode);
+  const multiSelectedNodeIdsRef = useRef(multiSelectedNodeIds);
+
+  useEffect(() => {
+    isMultiSelectModeRef.current = isMultiSelectMode;
+  }, [isMultiSelectMode]);
+
+  useEffect(() => {
+    multiSelectedNodeIdsRef.current = multiSelectedNodeIds;
+  }, [multiSelectedNodeIds]);
+
   const svgSelectionRef = useRef<any>(null);
   const zoomBehaviorRef = useRef<any>(null);
 
@@ -121,6 +138,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
     createGlow("glow-core", "12");
     createGlow("glow-cyan", "6");
     createGlow("glow-orange", "6");
+    createGlow("glow-selected", "12"); // Stronger glow for selection bubble
 
     // Zoom container
     const g = svg.append('g');
@@ -173,9 +191,21 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
         .attr('class', 'cursor-pointer')
         .call(drag(simulation) as any);
 
+    // Selection Bubble (Behind the main circle, creates the cyan glowing aura)
+    node.append('circle')
+      .attr('class', d => `selection-bubble selection-bubble-${d.id}`)
+      .attr('r', 0) // start small
+      .attr('fill', 'rgba(56, 189, 248, 0.15)') // Light sky blue fill
+      .attr('stroke', '#38bdf8') // Bright sky blue outline
+      .attr('stroke-width', 4)
+      .attr('filter', 'url(#glow-selected)')
+      .style('opacity', 0)
+      .style('pointer-events', 'none');
+      
+
     // Node Circles
     node.append('circle')
-      .attr('class', d => `node-circle-${d.id}`)
+      .attr('class', d => `node-circle node-circle-${d.id}`)
       .attr('r', d => d.isCore ? 35 : 12)
       .attr('fill', d => {
          if (d.isCore) return '#ffffff';
@@ -191,8 +221,24 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
         event.stopPropagation();
         if (d.isCore) return; // Ignore click on core
         
+        if (isMultiSelectModeRef.current) {
+          // Multi-select mode handling
+          setMultiSelectedNodeIds(prev => {
+            if (prev.includes(d.id)) {
+              return prev.filter(id => id !== d.id);
+            } else {
+              return [...prev, d.id];
+            }
+          });
+          return;
+        }
+
         selectedNodeRef.current = d;
         setSelectedNodeId(d.id);
+        
+        // Also update multi-select array purely for tracking single selection
+        // so if they click toggle, it starts with this node
+        setMultiSelectedNodeIds([d.id]);
         
         // Set initial position
         setTimeout(() => {
@@ -222,6 +268,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
     svg.on('click', () => {
       selectedNodeRef.current = null;
       setSelectedNodeId(null);
+      setIsMultiSelectMode(false);
+      setMultiSelectedNodeIds([]);
     });
 
     // Tick update
@@ -249,7 +297,34 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
     return () => {
       simulation.stop();
     };
-  }, [nodesHash]);
+  }, [nodesHash]); // Removed isMultiSelectMode to prevent graph resets
+
+  // Sync D3 visual selection state smoothly without re-rendering SVG
+  useEffect(() => {
+    if (!containerRef.current) return;
+    
+    // Update the glowing blue aura behind nodes
+    d3.select(containerRef.current)
+      .selectAll('.selection-bubble')
+      .transition()
+      .duration(300)
+      .ease(d3.easeBackOut.overshoot(1.5)) // Bouncy pop-out effect
+      .style('opacity', (d: any) => {
+        if (d.isCore) return 0;
+        const isSelected = isMultiSelectMode 
+          ? multiSelectedNodeIds.includes(d.id)
+          : selectedNodeId === d.id;
+        return isSelected ? 1 : 0;
+      })
+      .attr('r', (d: any) => {
+        if (d.isCore) return 0;
+        const isSelected = isMultiSelectMode 
+          ? multiSelectedNodeIds.includes(d.id)
+          : selectedNodeId === d.id;
+        return isSelected ? 22 : 0; // Expand from center natively
+      });
+
+  }, [isMultiSelectMode, multiSelectedNodeIds, selectedNodeId]);
 
   // Handle node flashing
   useEffect(() => {
@@ -316,6 +391,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
       {/* Planet Menu for the currently selected node */}
       {selectedNodeId && (
          <div 
+           key={selectedNodeId}
            ref={planetWrapperRef}
            className="absolute pointer-events-auto origin-center"
            style={{
@@ -328,7 +404,6 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
               centerContent={<div className="w-[50px] h-[50px] rounded-full opacity-0" />}
               open={true}
               hideOrbit={false}
-              autoClose
               orbitRadius={80}
               bounceOnClose
               rotation={105}
@@ -382,6 +457,37 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
           }}
         />
       )}
+
+      {/* LLM Bottom Panel */}
+      <LLMBottomPanel
+        isVisible={!!selectedNodeId || isMultiSelectMode}
+        isMultiSelectMode={isMultiSelectMode}
+        selectedNodeIds={multiSelectedNodeIds}
+        onToggleMultiSelect={() => {
+          setIsMultiSelectMode(!isMultiSelectMode);
+          if (!isMultiSelectMode && selectedNodeId) {
+            // Turning ON multi-select: keep the currently selected node
+            // and hide the orbit menu
+            setSelectedNodeId(null);
+          } else if (isMultiSelectMode) {
+            // Turning OFF multi-select
+            setMultiSelectedNodeIds([]);
+          }
+        }}
+        onClearAll={() => setMultiSelectedNodeIds([])}
+        onCancelMode={() => {
+          setIsMultiSelectMode(false);
+          setMultiSelectedNodeIds([]);
+          setSelectedNodeId(null);
+          selectedNodeRef.current = null;
+        }}
+        onSendComplete={() => {
+          setMultiSelectedNodeIds([]);
+          setIsMultiSelectMode(false);
+          setSelectedNodeId(null);
+          selectedNodeRef.current = null;
+        }}
+      />
     </div>
   );
 };
