@@ -1,27 +1,30 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { sendToLLM } from '../../shared/api/llm';
 
 interface LLMBottomPanelProps {
   isVisible: boolean;
   isMultiSelectMode: boolean;
   selectedNodeIds: string[];
-  onToggleMultiSelect: () => void;
   onClearAll?: () => void;
   onCancelMode?: () => void;
   onSendComplete?: () => void;
+  onDeleteAll?: () => void;
+  onManualConnect?: () => void;
 }
 
 const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
   isVisible,
   isMultiSelectMode,
   selectedNodeIds,
-  onToggleMultiSelect,
   onClearAll,
   onCancelMode,
-  onSendComplete
+  onSendComplete,
+  onDeleteAll,
+  onManualConnect
 }) => {
   const [prompt, setPrompt] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const handleSend = async () => {
     if (!prompt.trim() || selectedNodeIds.length === 0) return;
@@ -43,8 +46,23 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setPrompt(e.target.value);
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = Math.min(Math.max(textareaRef.current.scrollHeight, 48), 200) + 'px';
+    }
+  };
+
+  useEffect(() => {
+    if (prompt === '' && textareaRef.current) {
+      textareaRef.current.style.height = '48px';
+    }
+  }, [prompt]);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
+      if (e.nativeEvent.isComposing) return;
       e.preventDefault();
       handleSend();
     }
@@ -64,15 +82,29 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
         
         {isMultiSelectMode && (
           <div className="flex gap-2">
+            {selectedNodeIds.length === 2 && (
+              <button
+                onClick={onManualConnect}
+                className="text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-pink-500 backdrop-blur-md px-3 py-1.5 rounded-full border border-purple-500 hover:scale-105 transition-all shadow-[0_0_15px_rgba(168,85,247,0.4)] shrink-0"
+              >
+                수동 연결
+              </button>
+            )}
+            <button 
+              onClick={onDeleteAll}
+              className="text-xs font-bold text-red-300 bg-red-900/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-red-800 hover:bg-red-800 hover:text-white transition-all shadow-lg shrink-0"
+            >
+              모두 삭제
+            </button>
             <button 
               onClick={onClearAll}
-              className="text-xs font-medium text-slate-300 bg-slate-800/80 backdrop-blur-md px-3 py-1.5 rounded-full border border-slate-700 hover:bg-slate-700 hover:text-white transition-all shadow-lg"
+              className="text-xs font-medium text-slate-300 bg-slate-800/80 backdrop-blur-md px-3 py-1.5 rounded-full border border-slate-700 hover:bg-slate-700 hover:text-white transition-all shadow-lg shrink-0"
             >
               모두 해제
             </button>
             <button 
               onClick={onCancelMode}
-              className="text-xs font-medium text-red-300 bg-red-900/40 backdrop-blur-md px-3 py-1.5 rounded-full border border-red-800/50 hover:bg-red-800/60 hover:text-red-100 transition-all shadow-lg"
+              className="text-xs font-medium text-red-300 bg-red-900/40 backdrop-blur-md px-3 py-1.5 rounded-full border border-red-800/50 hover:bg-red-800/60 hover:text-red-100 transition-all shadow-lg shrink-0"
             >
               취소
             </button>
@@ -81,37 +113,20 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
       </div>
 
       {/* Main Panel */}
-      <div className="w-full bg-slate-900/90 backdrop-blur-xl border border-slate-600/60 shadow-[0_8px_32px_rgba(0,0,0,0.6)] rounded-2xl p-2.5 flex items-center gap-2 transition-all">
-        
-        {/* Multi-select Toggle Button */}
-        <button
-          onClick={onToggleMultiSelect}
-          className={`flex h-12 px-5 items-center justify-center gap-2 rounded-xl transition-all font-bold text-sm whitespace-nowrap overflow-hidden relative group
-            ${isMultiSelectMode 
-              ? 'bg-gradient-to-r from-blue-600 to-cyan-500 text-white shadow-[0_0_20px_rgba(56,189,248,0.5)] border-none' 
-              : 'bg-slate-800/80 border border-slate-500 text-slate-300 hover:bg-slate-700'
-            }`}
-          title="다중 선택 모드"
-        >
-          {isMultiSelectMode && (
-            <div className="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
-          )}
-          <svg className="w-5 h-5 relative z-10" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M4 6h16M4 12h16M4 18h7" />
-          </svg>
-          <span className="relative z-10">다중 선택</span>
-        </button>
+      <div className="w-full bg-slate-900/90 backdrop-blur-xl border border-slate-600/60 shadow-[0_8px_32px_rgba(0,0,0,0.6)] rounded-2xl p-2.5 flex items-end gap-2 transition-all">
 
         {/* Text Input */}
-        <div className="flex-1 relative">
-          <input
-            type="text"
-            className="w-full h-12 bg-slate-950/50 border border-slate-700 text-slate-100 placeholder-slate-400 rounded-xl px-4 pr-12 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all shadow-inner"
+        <div className="flex-1 relative flex items-center">
+          <textarea
+            ref={textareaRef}
+            className="w-full bg-slate-950/50 border border-slate-700 text-slate-100 placeholder-slate-400 rounded-xl px-4 py-[14px] focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all shadow-inner resize-none leading-relaxed"
+            style={{ height: '48px', minHeight: '48px', maxHeight: '200px', overflowY: 'auto' }}
             placeholder="선택한 노트들에 대해 질문하거나 지시하세요..."
             value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
+            onChange={handleInput}
             onKeyDown={handleKeyDown}
             disabled={isSending}
+            rows={1}
           />
         </div>
 

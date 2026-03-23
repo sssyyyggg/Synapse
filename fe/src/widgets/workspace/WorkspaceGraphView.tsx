@@ -436,6 +436,17 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
               >
                 <span className="text-[16px]">🗑️</span>
               </button>
+              {/* Multi Select */}
+              <button 
+                className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
+                title="다중 선택"
+                onClick={() => {
+                  setIsMultiSelectMode(true);
+                  setSelectedNodeId(null);
+                }}
+              >
+                <span className="text-[16px]">☑️</span>
+              </button>
            </Planet>
          </div>
       )}
@@ -463,16 +474,13 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
         isVisible={!!selectedNodeId || isMultiSelectMode}
         isMultiSelectMode={isMultiSelectMode}
         selectedNodeIds={multiSelectedNodeIds}
-        onToggleMultiSelect={() => {
-          setIsMultiSelectMode(!isMultiSelectMode);
-          if (!isMultiSelectMode && selectedNodeId) {
-            // Turning ON multi-select: keep the currently selected node
-            // and hide the orbit menu
-            setSelectedNodeId(null);
-          } else if (isMultiSelectMode) {
-            // Turning OFF multi-select
-            setMultiSelectedNodeIds([]);
-          }
+        onDeleteAll={() => {
+          console.log("모두 삭제", multiSelectedNodeIds);
+          setMultiSelectedNodeIds([]);
+          setIsMultiSelectMode(false);
+        }}
+        onManualConnect={() => {
+          console.log("수동 연결", multiSelectedNodeIds);
         }}
         onClearAll={() => setMultiSelectedNodeIds([])}
         onCancelMode={() => {
