@@ -5,6 +5,7 @@ import { logOut } from '../../shared/api/auth';
 import { createCategory, updateCategory, deleteCategory, type CategoryNoteResponse } from '../../shared/api/category';
 import { useAlertStore } from '../../shared/store/alertStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
+import UserProfileModal from './UserProfileModal';
 
 interface WorkspaceSidebarProps {
   isOpen: boolean;
@@ -33,6 +34,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
   const [newCategoryName, setNewCategoryName] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState('');
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
 
   const folders = [...categories].filter(c => c.categoryId !== null).sort((a, b) => (a.categoryName || '').localeCompare(b.categoryName || ''));
   const uncategorizedCategory = categories.find(c => c.categoryId === null);
@@ -113,7 +115,11 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
         <div className="p-4 pt-6 shrink-0">
           <div className="flex items-center justify-between mb-4">
             {/* Profile Circle (with subtle inner shadow) */}
-            <div className="w-10 h-10 rounded-full bg-slate-700 shadow-[inset_0_2px_4px_rgba(0,0,0,0.6)] flex items-center justify-center">
+            <div 
+              className="w-10 h-10 rounded-full bg-slate-700 shadow-[inset_0_2px_4px_rgba(0,0,0,0.6)] flex items-center justify-center cursor-pointer hover:bg-slate-600 transition-colors ring-1 ring-white/10"
+              onClick={() => setIsProfileModalOpen(true)}
+              title="User Profile Settings"
+            >
               <svg className="w-6 h-6 text-slate-400" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" /></svg>
             </div>
             
@@ -289,6 +295,12 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
         )}
       </div>
       </div>
+
+      {/* User Profile Modal */}
+      <UserProfileModal 
+        isOpen={isProfileModalOpen} 
+        onClose={() => setIsProfileModalOpen(false)} 
+      />
     </div>
   );
 };

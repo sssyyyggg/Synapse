@@ -4,11 +4,15 @@ import com.ssafy.synapse.domain.cluster.entity.Cluster;
 import com.ssafy.synapse.domain.note.entity.Note;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
 @Getter
+@Builder // 추가
+@AllArgsConstructor(access = AccessLevel.PRIVATE) // 추가
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Table(name = "Note_Cluster_Mapping")
 public class NoteClusterMapping {

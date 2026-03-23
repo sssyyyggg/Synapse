@@ -57,7 +57,7 @@ public class AuthController {
         // Refresh Token Cookie (HttpOnly)
         Cookie cookie = new Cookie("refreshToken", tokens.refreshToken());
         cookie.setHttpOnly(true);
-        cookie.setSecure(false); // 로컬 환경이므로 임시로 false (https 적용시 true로 변경)
+        cookie.setSecure(true); // 로컬 환경이므로 임시로 false (https 적용시 true로 변경)
         cookie.setPath("/");
         cookie.setMaxAge((int) tokens.refreshTokenValidityInSeconds());
         response.addCookie(cookie);
