@@ -25,5 +25,5 @@ public interface NoteClusterMappingRepository extends JpaRepository<NoteClusterM
     findByNote_NoteIdAndCluster_Session_UserIdIsNullAndCluster_Session_IsActiveTrue(Long noteId);
 
     // 현재 활성 public 클러스터 매핑 정보 삭제
-    void deleteByNoteIdAndCluster_Session_UserIdIsNullAndCluster_Session_IsActiveTrue(Long noteId);
+    void deleteByNote_NoteIdAndCluster_Session_UserIdIsNullAndCluster_Session_IsActiveTrue(Long noteId);
 }
