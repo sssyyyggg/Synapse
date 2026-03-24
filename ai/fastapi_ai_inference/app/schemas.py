@@ -5,8 +5,8 @@ from pydantic import BaseModel
 class NoteCreatedEvent(BaseModel):
     noteId: int
     userId: int
-    title: str
-    content: str
+    title: Optional[str] = None
+    content: Optional[str] = None
 
 
 class EmbeddingGeneratedEvent(BaseModel):
