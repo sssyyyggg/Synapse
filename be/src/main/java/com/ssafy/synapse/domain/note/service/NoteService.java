@@ -272,7 +272,7 @@ public class NoteService {
         try {
             // 1. 이미 active public cluster에 매핑되어 있는지 확인
             if (mappingRepository
-                    .findByNote_NoteIdAndCluster_Session_UserIdIsNullAndCluster_Session_IsActiveTrue(note.getNoteId())
+                    .findActivePublicClusterMapping(note.getNoteId())
                     .isPresent()) {
                 log.info("Already mapped to active public cluster. skip. noteId={}", note.getNoteId());
                 return;
@@ -308,7 +308,7 @@ public class NoteService {
 
         try {
             mappingRepository
-                    .deleteByNote_NoteIdAndCluster_Session_UserIdIsNullAndCluster_Session_IsActiveTrue(
+                    .deleteActivePublicClusterMapping(
                             note.getNoteId()
                     );
 
