@@ -44,7 +44,9 @@ services:
       - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE}
       - SPRING_DATASOURCE_URL=jdbc:mysql://${MYSQL_CONTAINER_NAME}:${MYSQL_PORT_INTERNAL}/${MYSQL_DATABASE}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=${TZ}
       - SPRING_REDIS_HOST=${REDIS_CONTAINER_NAME}
-    volumes:
+      - MAIL_USERNAME=${MAIL_USERNAME}
+      - MAIL_PASSWORD=${MAIL_PASSWORD}
+    \volumes:
       # 호스트의 보안 설정 파일을 컨테이너 내부로 마운트
       - /home/ubuntu/synapse/config/application-prod.yml:/app/config/application.yml
     ports:
