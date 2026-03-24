@@ -26,7 +26,7 @@ class EdgeRepository:
             .order_by(EdgeSession.edge_session_id.desc())
             .limit(1)
         )
-        return db.execute(stmt).scalar_one_or_none()
+        return db.execute(stmt).scalars().first()
 
     def deactivate_active_edge_sessions(self, db: Session, user_id: int) -> None:
         stmt = select(EdgeSession).where(
@@ -43,6 +43,7 @@ class EdgeRepository:
         session = EdgeSession(
             user_id=user_id,
             is_active=True,
+            created_at=datetime.now()
         )
         db.add(session)
         db.flush()
@@ -127,7 +128,7 @@ class EdgeRepository:
             Edge.note1_id == left,
             Edge.note2_id == right,
         )
-        edge = db.execute(stmt).scalar_one_or_none()
+        edge = db.execute(stmt).scalars().first()
 
         if edge is not None:
             edge.similarity_score = similarity_score
