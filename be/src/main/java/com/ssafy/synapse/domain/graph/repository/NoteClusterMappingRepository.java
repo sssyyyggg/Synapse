@@ -20,4 +20,10 @@ public interface NoteClusterMappingRepository extends JpaRepository<NoteClusterM
     // 노트 아이디로 매핑 정보 조회
     Optional<NoteClusterMapping> findByNote_NoteId(Long noteId);
 
+    // 노트 아이디로 현재 active public cluster에 매핑되어 있는 정보 조회
+    Optional<NoteClusterMapping>
+    findByNote_NoteIdAndCluster_Session_UserIdIsNullAndCluster_Session_IsActiveTrue(Long noteId);
+
+    // 현재 활성 public 클러스터 매핑 정보 삭제
+    void deleteByNoteIdAndCluster_Session_UserIdIsNullAndCluster_Session_IsActiveTrue(Long noteId);
 }
