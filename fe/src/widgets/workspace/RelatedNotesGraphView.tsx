@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
+import { Planet } from 'react-planet';
 import StarryBackground from '../../shared/components/StarryBackground';
 import { expandGraph, appendExpandedNotes } from '../../shared/api/graph';
 
@@ -8,6 +9,8 @@ interface RelatedNotesGraphViewProps {
   originX?: number;
   originY?: number;
   onBack: () => void;
+  onDataLoaded?: (core: any, publicNotes: any[]) => void;
+  onNoteSelect?: (noteId: string) => void;
 }
 
 interface GraphNode extends d3.SimulationNodeDatum {
@@ -22,11 +25,26 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
   target: string | GraphNode;
 }
 
-const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, originX, originY, onBack }) => {
+const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, originX, originY, onBack, onDataLoaded, onNoteSelect }) => {
   const containerRef = useRef<HTMLDivElement>(null);
+  const planetWrapperRef = useRef<HTMLDivElement>(null);
+
   const [loading, setLoading] = useState<boolean>(true);
   const [selectedNodeIds, setSelectedNodeIds] = useState<number[]>([]);
   const [isAppending, setIsAppending] = useState<boolean>(false);
+
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [isMultiSelectMode, setIsMultiSelectMode] = useState<boolean>(false);
+
+  // Refs for D3 tracking without stale closures
+  const isMultiSelectModeRef = useRef<boolean>(isMultiSelectMode);
+  const selectedNodeRef = useRef<GraphNode | null>(null);
+  const transformRef = useRef<d3.ZoomTransform>(d3.zoomIdentity);
+  const svgSelectionRef = useRef<any>(null);
+
+  useEffect(() => {
+    isMultiSelectModeRef.current = isMultiSelectMode;
+  }, [isMultiSelectMode]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -34,15 +52,19 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
     let simulation: d3.Simulation<GraphNode, undefined> | null = null;
     
     setLoading(true);
-    // Fetch data from backend API
     expandGraph({ baseNoteId: Number(nodeId) })
       .then(res => {
         const responseData = res.data;
-        // Data format check
         if (!responseData || !responseData.nodes || responseData.nodes.length === 0) {
            console.error("No node data returned");
            setLoading(false);
            return;
+        }
+
+        if (onDataLoaded) {
+          const coreNode = responseData.nodes.find((n: any) => n.noteId.toString() === nodeId);
+          const pubNodes = responseData.nodes.filter((n: any) => n.noteId.toString() !== nodeId);
+          onDataLoaded(coreNode, pubNodes);
         }
 
         const width = containerRef.current!.clientWidth;
@@ -53,7 +75,6 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
 
         d3.select(containerRef.current!).select("svg").remove();
 
-        // Convert API Response to D3 Format
         const nodes: GraphNode[] = responseData.nodes.map((n, i) => ({
           id: n.noteId.toString(),
           isCenter: n.noteId.toString() === nodeId,
@@ -73,7 +94,8 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .attr('height', '100%')
           .attr('viewBox', [0, 0, width, height]);
 
-        // Filters
+        svgSelectionRef.current = svg;
+
         const defs = svg.append("defs");
         const createGlow = (id: string, stdDeviation: string = "8") => {
           const filter = defs.append("filter").attr("id", id).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
@@ -94,6 +116,14 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .scaleExtent([0.1, 200])
           .on('zoom', (event) => {
             g.attr('transform', event.transform);
+            transformRef.current = event.transform;
+            if (planetWrapperRef.current && selectedNodeRef.current) {
+              const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
+              const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
+              planetWrapperRef.current.style.left = `${sx - 25}px`;
+              planetWrapperRef.current.style.top = `${sy - 25}px`;
+              planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+            }
           });
           
         svg.call(zoom as any);
@@ -144,22 +174,39 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
             .on('click', function(event, d) {
               if (d.isCenter) return;
               event.stopPropagation();
-              const numId = Number(d.id);
               
-              setSelectedNodeIds(prev => {
-                const isSelected = prev.includes(numId);
-                const next = isSelected ? prev.filter(id => id !== numId) : [...prev, numId];
+              const numId = Number(d.id);
+              if (isMultiSelectModeRef.current) {
+                setSelectedNodeIds(prev => {
+                  const isSelected = prev.includes(numId);
+                  const next = isSelected ? prev.filter(id => id !== numId) : [...prev, numId];
+                  return next;
+                });
+              } else {
+                selectedNodeRef.current = d;
+                setSelectedNodeId(d.id);
+                // Also set this node as multiSelect if they toggle mode
+                setSelectedNodeIds([numId]);
                 
-                // Update styling immediately
-                d3.select(this)
-                  .select('.selection-ring')
-                  .transition()
-                  .duration(200)
-                  .style('opacity', isSelected ? 0 : 1);
-                  
-                return next;
-              });
+                setTimeout(() => {
+                  if (planetWrapperRef.current) {
+                    const sx = transformRef.current.applyX(d.x!);
+                    const sy = transformRef.current.applyY(d.y!);
+                    planetWrapperRef.current.style.left = `${sx - 25}px`;
+                    planetWrapperRef.current.style.top = `${sy - 25}px`;
+                    planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+                  }
+                }, 0);
+              }
             });
+
+        // Click outside to clear menu
+        svg.on('click', () => {
+          selectedNodeRef.current = null;
+          setSelectedNodeId(null);
+          setIsMultiSelectMode(false);
+          setSelectedNodeIds([]);
+        });
 
         const centerGroup = node.filter(d => d.isCenter);
         centerGroup.append('circle')
@@ -180,9 +227,8 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
 
         const publicGroup = node.filter(d => !d.isCenter);
         
-        // Selection Ring (invisible initially)
         publicGroup.append('circle')
-          .attr('class', 'selection-ring')
+          .attr('class', d => `selection-ring selection-ring-${d.id}`)
           .attr('r', 24)
           .attr('fill', 'rgba(56, 189, 248, 0.15)')
           .attr('stroke', '#38bdf8')
@@ -218,6 +264,14 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
             .attr('y2', d => ((d.target as unknown) as GraphNode).y!);
 
           node.attr('transform', d => `translate(${d.x},${d.y})`);
+          
+          if (selectedNodeRef.current && planetWrapperRef.current) {
+             const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
+             const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
+             planetWrapperRef.current.style.left = `${sx - 25}px`;
+             planetWrapperRef.current.style.top = `${sy - 25}px`;
+             planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+          }
         });
 
         setLoading(false);
@@ -232,6 +286,23 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
     };
   }, [nodeId, originX, originY]);
 
+  // Sync D3 visual selection smoothly
+  useEffect(() => {
+    if (!containerRef.current) return;
+    d3.select(containerRef.current)
+      .selectAll('.selection-ring')
+      .transition()
+      .duration(200)
+      .style('opacity', (d: any) => {
+        if (!d || d.isCenter) return 0;
+        const numId = Number(d.id);
+        const isSelected = isMultiSelectMode 
+          ? selectedNodeIds.includes(numId)
+          : selectedNodeId === d.id;
+        return isSelected ? 1 : 0;
+      });
+  }, [isMultiSelectMode, selectedNodeIds, selectedNodeId]);
+
   function drag(simulation: d3.Simulation<GraphNode, undefined>) {
     return d3.drag<SVGGElement, GraphNode>()
       .on('start', (event) => {
@@ -242,6 +313,13 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
       .on('drag', (event) => {
         event.subject.fx = event.x;
         event.subject.fy = event.y;
+        if (selectedNodeRef.current && selectedNodeRef.current.id === event.subject.id && planetWrapperRef.current) {
+           const sx = transformRef.current.applyX(event.x);
+           const sy = transformRef.current.applyY(event.y);
+           planetWrapperRef.current.style.left = `${sx - 25}px`;
+           planetWrapperRef.current.style.top = `${sy - 25}px`;
+           planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+        }
       })
       .on('end', (event) => {
         if (!event.active) simulation.alphaTarget(0);
@@ -255,7 +333,6 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
     setIsAppending(true);
     try {
       await appendExpandedNotes({ baseNoteId: Number(nodeId), targetNoteIds: selectedNodeIds });
-      // Go back to the workspace explicitly
       onBack();
     } catch (e) {
       console.error(e);
@@ -271,6 +348,47 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
 
       <div ref={containerRef} className="w-full h-full absolute inset-0 z-10"></div>
       
+      {/* Planet Menu for the active selected node */}
+      {selectedNodeId && !isMultiSelectMode && (
+         <div 
+           key={selectedNodeId}
+           ref={planetWrapperRef}
+           className="absolute pointer-events-auto origin-center z-20"
+           style={{
+             width: '50px',
+             height: '50px',
+             transform: `scale(${transformRef.current.k})`,
+           }}
+         >
+           <Planet
+              centerContent={<div className="w-[50px] h-[50px] rounded-full opacity-0" />}
+              open={true}
+              hideOrbit={false}
+              orbitRadius={60}
+              bounceOnClose
+              rotation={105}
+              bounceDirection="BOTTOM"
+           >
+              <button 
+                className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
+                title="노트 상세보기"
+                onClick={() => {
+                  if (onNoteSelect) onNoteSelect(selectedNodeId);
+                }}
+              >
+                <span className="text-[16px]">📝</span>
+              </button>
+              <button 
+                className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
+                title="다중 선택"
+                onClick={() => setIsMultiSelectMode(true)}
+              >
+                <span className="text-[16px]">☑️</span>
+              </button>
+           </Planet>
+         </div>
+      )}
+
       {loading && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0f172a]/80 backdrop-blur-sm">
           <div className="text-cyan-400 text-xl font-bold animate-pulse tracking-widest">
@@ -279,20 +397,34 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         </div>
       )}
 
-      {/* Sci-Fi Back Button */}
-      <div className="absolute top-6 left-6 z-20 pointer-events-auto">
+      <div className="absolute top-6 left-6 z-20 pointer-events-auto flex items-center gap-3">
         <button 
           onClick={onBack}
           className="w-12 h-12 rounded-full border border-cyan-400/50 bg-[#0f172a]/80 shadow-[0_0_15px_rgba(34,211,238,0.3)] flex items-center justify-center hover:bg-[#1e293b] hover:shadow-[0_0_25px_rgba(34,211,238,0.5)] transition-all hover:scale-105 group"
+          title="돌아가기"
         >
           <svg className="w-6 h-6 text-cyan-400 group-hover:text-cyan-200 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
           </svg>
         </button>
+
+        {isMultiSelectMode && (
+          <button 
+            onClick={() => {
+               setIsMultiSelectMode(false);
+               setSelectedNodeIds([]);
+               setSelectedNodeId(null);
+               selectedNodeRef.current = null;
+            }}
+            className="w-auto h-12 px-4 rounded-full border border-slate-400/50 bg-[#0f172a]/80 flex items-center justify-center hover:bg-[#1e293b] transition-all group"
+            title="선택 해제"
+          >
+            <span className="text-slate-300 font-bold text-sm">CANCEL MULTIPLE SELECT</span>
+          </button>
+        )}
       </div>
 
-      {/* Append Action Button */}
-      {selectedNodeIds.length > 0 && !loading && (
+      {isMultiSelectMode && selectedNodeIds.length > 0 && !loading && (
         <div className="absolute bottom-10 z-20 pointer-events-auto animate-bounce-in">
           <button 
             onClick={handleAppend}

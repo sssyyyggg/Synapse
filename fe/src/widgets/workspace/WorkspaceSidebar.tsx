@@ -15,9 +15,10 @@ interface WorkspaceSidebarProps {
   onRefresh: () => void;
   onCreateNoteInCategory: (categoryId: number | null) => void;
   onDeleteNote: (noteId: number, noteTitle: string) => void;
+  isExpandedView?: boolean;
 }
 
-const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote }) => {
+const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote, isExpandedView }) => {
   const navigate = useNavigate();
   const logoutStore = useAuthStore(state => state.logout);
 
@@ -139,14 +140,16 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
 
       {/* Notes Header */}
       <div className="px-5 py-2 text-[11px] uppercase tracking-wider font-semibold text-slate-400 bg-[#141b2b] border-y border-white/5 flex justify-between items-center shadow-sm">
-        <span>Notes</span>
-        <button 
-          onClick={() => setIsAdding(true)}
-          className="hover:text-white hover:bg-white/10 rounded px-1 transition-colors text-slate-500"
-          title="새 폴더 추가"
-        >
-          ➕
-        </button>
+        <span>{isExpandedView ? 'Expanded Notes' : 'Notes'}</span>
+        {!isExpandedView && (
+          <button 
+            onClick={() => setIsAdding(true)}
+            className="hover:text-white hover:bg-white/10 rounded px-1 transition-colors text-slate-500"
+            title="새 폴더 추가"
+          >
+            ➕
+          </button>
+        )}
       </div>
 
       {/* Notes List */}
@@ -194,33 +197,35 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
               </div>
               
               {/* Hover Actions */}
-              <div className="hidden group-hover/item:flex items-center shrink-0 text-slate-400">
-                <button 
-                  onClick={(e) => { e.stopPropagation(); onCreateNoteInCategory(category.categoryId); }}
-                  className="hover:text-white hover:bg-white/10 p-1 rounded transition-colors"
-                  title="이 폴더에 새 노트 만들기"
-                >
-                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
-                </button>
-                {editingId !== category.categoryId && (
-                  <>
-                    <button 
-                      onClick={(e) => { e.stopPropagation(); setEditName(category.categoryName || ''); setEditingId(category.categoryId!); }}
-                      className="hover:text-amber-300 hover:bg-white/10 p-1 rounded transition-colors"
-                      title="이름 변경"
-                    >
-                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
-                    </button>
-                    <button 
-                      onClick={(e) => { e.stopPropagation(); handleDeleteCategory(category.categoryId!, category.categoryName!); }}
-                      className="hover:text-red-400 hover:bg-white/10 p-1 rounded transition-colors ml-0.5"
-                      title="삭제"
-                    >
-                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                    </button>
-                  </>
-                )}
-              </div>
+              {!isExpandedView && (
+                <div className="hidden group-hover/item:flex items-center shrink-0 text-slate-400">
+                  <button 
+                    onClick={(e) => { e.stopPropagation(); onCreateNoteInCategory(category.categoryId); }}
+                    className="hover:text-white hover:bg-white/10 p-1 rounded transition-colors"
+                    title="이 폴더에 새 노트 만들기"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+                  </button>
+                  {editingId !== category.categoryId && (
+                    <>
+                      <button 
+                        onClick={(e) => { e.stopPropagation(); setEditName(category.categoryName || ''); setEditingId(category.categoryId!); }}
+                        className="hover:text-amber-300 hover:bg-white/10 p-1 rounded transition-colors"
+                        title="이름 변경"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                      </button>
+                      <button 
+                        onClick={(e) => { e.stopPropagation(); handleDeleteCategory(category.categoryId!, category.categoryName!); }}
+                        className="hover:text-red-400 hover:bg-white/10 p-1 rounded transition-colors ml-0.5"
+                        title="삭제"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
             
             <div className="ml-5 flex flex-col pl-2 border-l border-white/10 space-y-0.5 text-slate-400">
@@ -236,13 +241,15 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                       {note.title.length > 15 ? note.title.substring(0, 15) + '...' : note.title}
                     </span>
                   </div>
-                  <button 
-                    onClick={(e) => { e.stopPropagation(); onDeleteNote(note.noteId, note.title); }}
-                    className="hidden group-hover/note:flex items-center text-slate-500 hover:text-red-400 hover:bg-white/10 rounded p-1 transition-colors"
-                    title="노트 삭제"
-                  >
-                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-                  </button>
+                  {!isExpandedView && (
+                    <button 
+                      onClick={(e) => { e.stopPropagation(); onDeleteNote(note.noteId, note.title); }}
+                      className="hidden group-hover/note:flex items-center text-slate-500 hover:text-red-400 hover:bg-white/10 rounded p-1 transition-colors"
+                      title="노트 삭제"
+                    >
+                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
@@ -265,13 +272,15 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                     {note.title.length > 15 ? note.title.substring(0, 15) + '...' : note.title}
                   </span>
                 </div>
-                <button 
-                  onClick={(e) => { e.stopPropagation(); onDeleteNote(note.noteId, note.title); }}
-                  className="hidden group-hover/note:flex items-center text-slate-500 hover:text-red-400 hover:bg-white/10 p-1 rounded transition-colors"
-                  title="노트 삭제"
-                >
-                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-                </button>
+                {!isExpandedView && (
+                  <button 
+                    onClick={(e) => { e.stopPropagation(); onDeleteNote(note.noteId, note.title); }}
+                    className="hidden group-hover/note:flex items-center text-slate-500 hover:text-red-400 hover:bg-white/10 p-1 rounded transition-colors"
+                    title="노트 삭제"
+                  >
+                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                  </button>
+                )}
               </div>
             ))}
           </div>
