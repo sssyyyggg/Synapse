@@ -30,16 +30,13 @@ public class CalcClient {
                 .header("X-API-KEY", apiKey)
                 .bodyValue(request)
                 .retrieve()
-                .onStatus(HttpStatusCode::isError, res ->
-                        res.bodyToMono(String.class)
-                                .map(body -> new BusinessException(ErrorCode.AI_SERVER_ERROR, body))
-                )
+                .onStatus(HttpStatusCode::isError, res -> res.bodyToMono(String.class)
+                        .map(body -> new BusinessException(ErrorCode.AI_SERVER_ERROR, body)))
                 .bodyToMono(ExpandAiResponse.class)
-                .timeout(Duration.ofSeconds(5))
+                .timeout(Duration.ofSeconds(60))
                 .onErrorMap(
                         java.util.concurrent.TimeoutException.class,
-                        ex -> new BusinessException(ErrorCode.AI_SERVER_TIMEOUT)
-                )
+                        ex -> new BusinessException(ErrorCode.AI_SERVER_TIMEOUT))
                 .block();
 
         if (response == null || response.nodes() == null) {
