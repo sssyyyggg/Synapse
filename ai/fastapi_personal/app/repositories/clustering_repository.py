@@ -94,7 +94,7 @@ class ClusteringRepository:
         stmt = select(NoteClusterMapping).where(
             NoteClusterMapping.note_id == note_id
         )
-        row = db.execute(stmt).scalar_one_or_none()
+        row = db.execute(stmt).scalars().first()
 
         if row is not None:
             row.cluster_id = cluster_id
