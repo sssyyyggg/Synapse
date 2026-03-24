@@ -5,6 +5,7 @@ from fastapi import FastAPI
 
 from app.config import settings
 from app.database import check_mysql_connection, ensure_ai_job_table
+from app.backfill_jobs import backfill_missing_only, backfill_stale_only, backfill_all
 from app.kafka_client import build_kafka_consumer, build_kafka_producer, check_kafka_connection
 from app.kafka_ingest_worker import KafkaIngestWorker
 from app.gpu_job_worker import GPUJobWorker
@@ -28,6 +29,23 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"[STARTUP][KAFKA] failed: {e}")
         raise
+
+    if settings.RUN_BACKFILL_ON_STARTUP:
+        print(
+            "[STARTUP][BACKFILL] start "
+            f"mode={settings.BACKFILL_MODE}, limit={settings.BACKFILL_LIMIT}"
+        )
+
+        if settings.BACKFILL_MODE == "missing":
+            backfill_missing_only(limit=settings.BACKFILL_LIMIT)
+        elif settings.BACKFILL_MODE == "stale":
+            backfill_stale_only(limit=settings.BACKFILL_LIMIT)
+        elif settings.BACKFILL_MODE == "all":
+            backfill_all(limit=settings.BACKFILL_LIMIT)
+        else:
+            raise ValueError(f"Invalid BACKFILL_MODE: {settings.BACKFILL_MODE}")
+
+        print("[STARTUP][BACKFILL] done")
 
     model_manager = ModelManager()
 
