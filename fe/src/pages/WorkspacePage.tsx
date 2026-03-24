@@ -1,15 +1,25 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import WorkspaceSidebar from '../widgets/workspace/WorkspaceSidebar';
 import WorkspaceTabBar from '../widgets/workspace/WorkspaceTabBar';
 import WorkspaceGraphView from '../widgets/workspace/WorkspaceGraphView';
 import WorkspaceEditorView from '../widgets/workspace/WorkspaceEditorView';
 import RelatedNotesGraphView from '../widgets/workspace/RelatedNotesGraphView';
 
-import { getCategoryNotes, type CategoryNoteResponse } from '../shared/api/category';
+import { getCategoryNotes } from '../shared/api/category';
 import { createNote, getNote, updateNote, deleteNote, type NoteResponse } from '../shared/api/note';
+import { getPersonalGraph, connectNotes } from '../shared/api/graph';
 import { useConfirmStore } from '../shared/store/confirmStore';
+import { useAuthStore } from '../shared/store/authStore';
+import { getUserIdFromToken } from '../shared/utils/jwt';
+import { useAlertStore } from '../shared/store/alertStore';
 
 const WorkspacePage = () => {
+  const queryClient = useQueryClient();
+  const token = useAuthStore(state => state.accessToken);
+  const userId = getUserIdFromToken(token);
+  const showAlert = useAlertStore(state => state.showAlert);
+
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [activeTab, setActiveTab] = useState('graph');
   const [editorMode, setEditorMode] = useState<'hidden' | 'side' | 'full'>('hidden');
@@ -17,29 +27,57 @@ const WorkspacePage = () => {
   const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number } | null>(null);
   const [flashingNodeId, setFlashingNodeId] = useState<string | null>(null);
 
-  const [categories, setCategories] = useState<CategoryNoteResponse[]>([]);
   const [openNotesData, setOpenNotesData] = useState<Record<string, NoteResponse>>({});
 
-  useEffect(() => {
-    fetchCategories();
-  }, []);
+  // 1. Fetch Categories via React Query
+  const { data: categoryData } = useQuery({
+    queryKey: ['categories'],
+    queryFn: getCategoryNotes,
+  });
+  const categories = categoryData?.success ? categoryData.data : [];
 
-  const fetchCategories = async () => {
-    try {
-      const res = await getCategoryNotes();
-      if (res.success) {
-        setCategories(res.data);
-      }
-    } catch (error) {
-      console.error('Failed to fetch categories:', error);
+  // 2. Fetch Personal Graph via React Query
+  const { data: graphData } = useQuery({
+    queryKey: ['personalGraph', userId],
+    queryFn: () => getPersonalGraph(userId!),
+    enabled: !!userId,
+  });
+  
+  const graphNodes = graphData?.success ? graphData.data.nodes : [];
+  const graphEdges = graphData?.success ? graphData.data.edges : [];
+
+  // Prepare nodes for GraphView
+  const nodesForGraph: { id: string, noteId: string | null, title: string, isCore?: boolean }[] = [];
+  
+  // First map all nodes from personalGraph API (which have nodeId and maybe noteId)
+  graphNodes.forEach((gn: any) => {
+    nodesForGraph.push({
+      id: gn.nodeId.toString(),
+      noteId: gn.noteId ? gn.noteId.toString() : null,
+      title: gn.title || 'Core Node',
+      isCore: gn.isCore || false
+    });
+  });
+
+  // Then, for safety, add any category notes that haven't been synced to graph DB yet
+  categories.flatMap(cat => cat.notes).forEach(note => {
+    const exists = nodesForGraph.some(n => n.noteId === note.noteId.toString());
+    if (!exists) {
+      nodesForGraph.push({
+        id: `temp-${note.noteId}`, // Fake ID for D3 unlinked node
+        noteId: note.noteId.toString(),
+        title: note.title,
+        isCore: false
+      });
     }
-  };
+  });
+
 
   // Helper to find note title from fetched categories or cached data
   const getNoteTitle = (noteId: string) => {
     if (openNotesData[noteId]) return openNotesData[noteId].title || '새 노트';
     for (const cat of categories) {
-      const found = cat.notes.find(n => n.noteId.toString() === noteId);
+      const found = cat.notes.find((n: any) => n.noteId.toString() === noteId);
       if (found) return found.title || '새 노트';
     }
     return 'Loading...';
@@ -62,17 +100,17 @@ const WorkspacePage = () => {
     }
   };
 
-  const handleNoteSelect = async (noteId: string) => {
-    if (!openNoteIds.includes(noteId)) {
-      setOpenNoteIds(prev => [...prev, noteId]);
+  const handleNoteSelect = async (noteIdStr: string) => {
+    if (!openNoteIds.includes(noteIdStr)) {
+      setOpenNoteIds(prev => [...prev, noteIdStr]);
     }
-    handleTabSelect(noteId);
+    handleTabSelect(noteIdStr);
 
-    if (!openNotesData[noteId]) {
+    if (!openNotesData[noteIdStr]) {
       try {
-        const res = await getNote(Number(noteId));
+        const res = await getNote(Number(noteIdStr));
         if (res.success) {
-          setOpenNotesData(prev => ({ ...prev, [noteId]: res.data }));
+          setOpenNotesData(prev => ({ ...prev, [noteIdStr]: res.data }));
         }
       } catch (e) {
         console.error('Failed to fetch note detail', e);
@@ -104,7 +142,6 @@ const WorkspacePage = () => {
   };
 
   const handleCloseEditor = () => {
-    // 임시 노트(Draft)인 상태에서 '>>' 버튼 등을 눌러 에디터를 닫으면 해당 탭을 완전히 삭제
     if (activeTab !== 'graph') {
       const currentNote = openNotesData[activeTab];
       if (currentNote && currentNote.noteId < 0) {
@@ -122,12 +159,37 @@ const WorkspacePage = () => {
 
   const currentNote = activeTab !== 'graph' ? openNotesData[activeTab] || null : null;
 
+  // Mutations for Notes -> Smartly invalidates cache
+  const createNoteMutation = useMutation({
+    mutationFn: createNote,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
+    }
+  });
+
+  const updateNoteMutation = useMutation({
+    mutationFn: (variables: { noteId: number, title: string, content: string }) => 
+      updateNote(variables.noteId, { title: variables.title, content: variables.content }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
+    }
+  });
+
+  const deleteNoteMutation = useMutation({
+    mutationFn: deleteNote,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
+    }
+  });
+
   const handleSaveNote = async (noteId: number, title: string, content: string) => {
     try {
       if (noteId < 0) {
-        // 임시 노트(Draft)인 경우 -> 새 노트 생성 API 호출
         const draftNote = openNotesData[noteId.toString()];
-        const res = await createNote({
+        const res = await createNoteMutation.mutateAsync({
           title,
           content,
           categoryId: draftNote.categoryId
@@ -148,19 +210,13 @@ const WorkspacePage = () => {
             setActiveTab(newIdStr);
           }
           
-          fetchCategories();
-          
           setFlashingNodeId(newIdStr);
           setTimeout(() => setFlashingNodeId(null), 1000);
         }
       } else {
-        // 기존 노트인 경우 -> 수정 API 호출
-        const res = await updateNote(noteId, { title, content });
+        const res = await updateNoteMutation.mutateAsync({ noteId, title, content });
         if (res.success) {
           setOpenNotesData(prev => ({ ...prev, [noteId]: res.data }));
-          fetchCategories(); // Refresh sidebar titles
-          
-          // Trigger flash effect
           setFlashingNodeId(noteId.toString());
           setTimeout(() => setFlashingNodeId(null), 1000);
         }
@@ -172,18 +228,16 @@ const WorkspacePage = () => {
 
   const handleDeleteNote = async (noteId: number) => {
     try {
-      await deleteNote(noteId);
+      await deleteNoteMutation.mutateAsync(noteId);
       const strId = noteId.toString();
       setOpenNoteIds(prev => prev.filter(id => id !== strId));
       if (activeTab === strId) handleTabSelect('graph');
-      fetchCategories();
     } catch (e) {
       console.error('Failed to delete note', e);
     }
   };
 
   const handleCreateNoteInCategory = async (categoryId: number | null) => {
-    // 백엔드 요청 없이 프론트엔드 단에만 임시 노트를 생성
     const tempId = -Date.now();
     const tempNote: NoteResponse = {
       noteId: tempId,
@@ -201,15 +255,42 @@ const WorkspacePage = () => {
     handleTabSelect(tempId.toString());
   };
 
+  // Manual Connection handling
+  const manualConnectMutation = useMutation({
+    mutationFn: (variables: { source: number, target: number }) => 
+      connectNotes(userId!, { sourceNodeId: variables.source, targetNodeId: variables.target }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
+      showAlert('노트가 수동으로 연결되었습니다.', 'success');
+    },
+    onError: () => {
+      showAlert('노트 연결에 실패했습니다.', 'error');
+    }
+  });
+
+  const handleManualConnect = (selectedNodeIds: string[]) => {
+    if (!userId || selectedNodeIds.length < 2) {
+      showAlert('연결할 2개 이상의 노트를 선택해주세요.', 'error');
+      return;
+    }
+    // Connect the first node to the rest sequentially or pairwise
+    const source = Number(selectedNodeIds[0]);
+    for (let i = 1; i < selectedNodeIds.length; i++) {
+        const target = Number(selectedNodeIds[i]);
+        if (!isNaN(source) && !isNaN(target)) {
+           manualConnectMutation.mutate({ source, target });
+        }
+    }
+  };
+
   return (
     <div className="w-full h-screen flex bg-gradient-to-br from-[#030712] via-[#0f172a] to-[#1e1b4b] text-slate-200 overflow-hidden relative">
-      {/* Sidebar */}
       <WorkspaceSidebar
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
         categories={categories}
         onNoteSelect={handleNoteSelect}
-        onRefresh={fetchCategories}
+        onRefresh={() => queryClient.invalidateQueries({ queryKey: ['categories'] })}
         onCreateNoteInCategory={handleCreateNoteInCategory}
         onDeleteNote={async (noteId, title) => {
           const confirmed = await useConfirmStore.getState().showConfirm(`'${title}' 노트를 정말 삭제하시겠습니까?`);
@@ -219,9 +300,7 @@ const WorkspacePage = () => {
         }}
       />
 
-      {/* Main Area */}
       <div className="flex-1 flex flex-col bg-transparent overflow-hidden relative h-full">
-        {/* Tab Bar */}
         <WorkspaceTabBar
           tabs={tabs}
           activeTab={activeTab}
@@ -229,7 +308,6 @@ const WorkspacePage = () => {
           onTabClose={handleTabClose}
         />
 
-        {/* Content Area */}
         <div className="flex-1 bg-transparent overflow-hidden relative h-full w-full">
           {editorMode !== 'full' && (
             <div className="w-full h-full absolute inset-0 z-0">
@@ -242,17 +320,17 @@ const WorkspacePage = () => {
                 />
               ) : (
                 <WorkspaceGraphView
-                  nodesData={categories.flatMap(cat => cat.notes)}
+                  nodesData={nodesForGraph}
+                  edgesData={graphEdges}
                   onNoteSelect={handleNoteSelect}
                   onShowRelated={(nodeId, x, y) => setRelatedNodeState({ id: nodeId, x, y })}
                   flashingNodeId={flashingNodeId}
+                  onManualConnect={handleManualConnect}
                 />
               )}
-
             </div>
           )}
 
-          {/* Editor View */}
           <WorkspaceEditorView
             mode={editorMode}
             onToggleFullWidth={handleToggleEditorFullWidth}
@@ -263,7 +341,6 @@ const WorkspacePage = () => {
           />
         </div>
 
-        {/* Floating Action Button (bottom right corner for creating uncategorized notes) */}
         {editorMode !== 'full' && (
           <div className="absolute bottom-8 right-8 z-20 pointer-events-auto">
             <button
