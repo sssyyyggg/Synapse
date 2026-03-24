@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.util.Optional;
@@ -26,6 +27,7 @@ public class PasswordResetService {
     private static final long EXPIRE_MINUTES = 10;
 
     // 1. 비밀번호 재설정 요청
+    @Transactional
     public void requestReset(String email) {
 
         Optional<User> userOpt = userRepository.findByEmail(email);
@@ -51,6 +53,7 @@ public class PasswordResetService {
     }
 
     // 2. 비밀번호 재설정
+    @Transactional
     public void resetPassword(String token, String newPassword) {
 
         String key = PREFIX + token;
