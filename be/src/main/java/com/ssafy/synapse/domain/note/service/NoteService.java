@@ -308,7 +308,7 @@ public class NoteService {
 
         try {
             mappingRepository
-                    .deleteByNoteIdAndCluster_Session_UserIdIsNullAndCluster_Session_IsActiveTrue(
+                    .deleteByNote_NoteIdAndCluster_Session_UserIdIsNullAndCluster_Session_IsActiveTrue(
                             note.getNoteId()
                     );
 
