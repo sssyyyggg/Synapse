@@ -172,22 +172,26 @@ const LandingPage = () => {
       </div>
 
       {/* Container for portal hole and ring */}
-      <div className="fixed inset-0 z-[60] pointer-events-none overflow-hidden">
-        {/* Blackout overlay with circular hole reveal */}
-        <div
-          className={`portal-overlay absolute inset-0 
-            ${animationStage !== 'idle' && animationStage !== 'zooming' ? 'portal-overlay-active' : ''} 
-            ${animationStage === 'workspace-reveal' ? 'portal-overlay-expanding' : ''}`}
-        />
+      {/* Interior Observatory Slit View (The walls of the dome) */}
+      <div className={`fixed inset-0 z-[55] pointer-events-none overflow-hidden transition-opacity duration-1000 ${animationStage === 'idle' || animationStage === 'zooming' ? 'opacity-0' : 'opacity-100'} ${animationStage === 'workspace-reveal' ? 'opacity-0' : ''}`}>
+        
+        {/* Left Interior Wall */}
+        <div className={`absolute top-0 bottom-0 left-0 w-1/2 bg-gradient-to-r from-[#020617] to-[#0f172a] border-r-8 border-slate-800 shadow-[20px_0_50px_rgba(0,0,0,0.9)] transition-transform duration-[1.5s] ease-out ${animationStage !== 'idle' && animationStage !== 'zooming' ? '-translate-x-[180px] md:-translate-x-[220px]' : 'translate-x-0'}`}>
+          <div className="absolute inset-0 opacity-10 bg-[repeating-linear-gradient(90deg,transparent_0,transparent_98px,#000_98px,#000_100px)]"></div>
+          <div className="absolute inset-0 opacity-10 bg-[repeating-linear-gradient(45deg,transparent_0,transparent_98px,#000_98px,#000_100px)]"></div>
+        </div>
 
-        {/* Synchronized Portal Border (Blue ring) */}
-        <div className="absolute inset-0 z-[65] flex items-center justify-center pointer-events-none overflow-hidden">
-          <div className={`portal-border 
-            ${animationStage !== 'idle' && animationStage !== 'zooming' ? 'portal-border-revealed' : ''}
-            ${animationStage === 'workspace-reveal' ? 'portal-border-shrinking' : ''}`}>
+        {/* Right Interior Wall */}
+        <div className={`absolute top-0 bottom-0 right-0 w-1/2 bg-gradient-to-l from-[#020617] to-[#0f172a] border-l-8 border-slate-800 shadow-[-20px_0_50px_rgba(0,0,0,0.9)] transition-transform duration-[1.5s] ease-out ${animationStage !== 'idle' && animationStage !== 'zooming' ? 'translate-x-[180px] md:translate-x-[220px]' : 'translate-x-0'}`}>
+          <div className="absolute inset-0 opacity-10 bg-[repeating-linear-gradient(90deg,transparent_0,transparent_98px,#000_98px,#000_100px)]"></div>
+          <div className="absolute inset-0 opacity-10 bg-[repeating-linear-gradient(-45deg,transparent_0,transparent_98px,#000_98px,#000_100px)]"></div>
+        </div>
+      </div>
 
-            {/* Stars and Content (Visible only after expand or during modal) */}
-            <div className={`transition-opacity duration-700 w-full h-full relative ${animationStage === 'blackout' ? 'opacity-0' : 'opacity-100'}`}>
+      {/* Frame for the view outside the slit, and the expanding workspace reveal */}
+      <div className={`fixed inset-0 z-[50] pointer-events-none overflow-hidden transition-opacity duration-1000 ${animationStage === 'idle' || animationStage === 'zooming' ? 'opacity-0' : 'opacity-100'}`}>
+        <div className="workspace-reveal-mask absolute inset-0">
+          <div className={`transition-opacity duration-700 w-full h-full relative ${animationStage === 'blackout' ? 'opacity-0' : 'opacity-100'}`}>
               
               {/* Static Stars inside the telescope view (Faded out when star trails start) */}
               <div className={`transition-opacity duration-300 ${animationStage === 'star-trails-fast' || animationStage === 'star-trails-blur' || animationStage === 'workspace-reveal' ? 'opacity-0' : 'opacity-100'}`}>
@@ -236,16 +240,7 @@ const LandingPage = () => {
                 </div>
               </div>
 
-              {/* Inner lens glare/reflection */}
-              <div className="portal-lens-glare"></div>
-              <div className="portal-lens-rim"></div>
-
-              {/* Telescope Reticle (Crosshair) */}
-              <div className="portal-reticle portal-reticle-h"></div>
-              <div className="portal-reticle portal-reticle-v"></div>
-              <div className="portal-reticle-center"></div>
             </div>
-          </div>
         </div>
       </div>
 
