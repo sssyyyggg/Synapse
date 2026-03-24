@@ -1,10 +1,8 @@
 package com.ssafy.synapse.domain.user.controller;
 
-import com.ssafy.synapse.domain.user.dto.AuthTokens;
-import com.ssafy.synapse.domain.user.dto.LoginRequest;
-import com.ssafy.synapse.domain.user.dto.SignUpRequest;
-import com.ssafy.synapse.domain.user.dto.TokenResponse;
+import com.ssafy.synapse.domain.user.dto.*;
 import com.ssafy.synapse.domain.user.service.AuthService;
+import com.ssafy.synapse.domain.user.service.PasswordResetService;
 import com.ssafy.synapse.global.security.userdetails.CustomUserDetails;
 import com.ssafy.synapse.global.util.ApiResponse;
 import com.ssafy.synapse.global.exception.BusinessException;
@@ -27,6 +25,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public class AuthController {
 
     private final AuthService authService;
+    private final PasswordResetService passwordResetService;
 
     @PostMapping("/signup")
     @Operation(summary = "일반 이메일 회원가입")
@@ -86,5 +85,25 @@ public class AuthController {
         response.addCookie(cookie);
 
         return ResponseEntity.ok(ApiResponse.success("로그아웃 성공"));
+    }
+
+    // 비밀번호 재설정 요청
+    @PostMapping("/password/reset-request")
+    @Operation(summary = "비밀번호 재설정 요청", description = "이메일을 입력하여 비밀번호 재설정 요청을 보냅니다.")
+    public ResponseEntity<?> requestReset(
+            @RequestBody PasswordResetRequestDto dto
+    ) {
+        passwordResetService.requestReset(dto.email());
+        return ResponseEntity.ok("이메일을 확인해주세요.");
+    }
+
+    // 비밀번호 변경
+    @PostMapping("/password/reset")
+    @Operation(summary = "비밀번호 재설정", description = "새 비밀번호를 전달하여 비밀번호를 재설정합니다.")
+    public ResponseEntity<?> resetPassword(
+            @RequestBody PasswordResetDto dto
+    ) {
+        passwordResetService.resetPassword(dto.token(), dto.newPassword());
+        return ResponseEntity.ok("비밀번호가 변경되었습니다.");
     }
 }
