@@ -32,9 +32,10 @@ interface WorkspaceGraphViewProps {
   onShowRelated: (nodeId: string, x?: number, y?: number) => void;
   flashingNodeId?: string | null;
   onManualConnect?: (nodeIds: string[]) => void;
+  onLLMComplete?: (title: string, content: string, sourceNodeIds: string[]) => void;
 }
 
-const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, flashingNodeId, onManualConnect }) => {
+const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, flashingNodeId, onManualConnect, onLLMComplete }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -46,6 +47,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   // Refs for tracking state inside D3 events without triggering re-renders
   const isMultiSelectModeRef = useRef(isMultiSelectMode);
   const multiSelectedNodeIdsRef = useRef(multiSelectedNodeIds);
+
+
 
   useEffect(() => {
     isMultiSelectModeRef.current = isMultiSelectMode;
@@ -610,7 +613,10 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
           setSelectedNodeId(null);
           selectedNodeRef.current = null;
         }}
-        onSendComplete={() => {
+        onSendComplete={(prompt, answer) => {
+          if (onLLMComplete) {
+            onLLMComplete(prompt, answer, multiSelectedNodeIds.length > 0 ? multiSelectedNodeIds : (selectedNodeId ? [selectedNodeId] : []));
+          }
           setMultiSelectedNodeIds([]);
           setIsMultiSelectMode(false);
           setSelectedNodeId(null);
