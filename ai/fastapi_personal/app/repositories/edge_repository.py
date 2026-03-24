@@ -11,7 +11,10 @@ from app.models.manual_disconnect import ManualDisconnect
 
 class EdgeRepository:
     def _normalize_pair(self, note1_id: int, note2_id: int) -> tuple[int, int]:
-        return tuple(sorted([note1_id, note2_id]))
+        return (note1_id, note2_id) if note1_id < note2_id else (note2_id, note1_id)
+
+    def normalize_pair(self, note1_id: int, note2_id: int) -> tuple[int, int]:
+        return self._normalize_pair(note1_id, note2_id)
 
     def get_active_edge_session_by_user_id(self, db: Session, user_id: int) -> EdgeSession | None:
         stmt = (
@@ -20,7 +23,7 @@ class EdgeRepository:
                 EdgeSession.user_id == user_id,
                 EdgeSession.is_active.is_(True),
             )
-            .order_by(EdgeSession.created_at.desc(), EdgeSession.edge_session_id.desc())
+            .order_by(EdgeSession.edge_session_id.desc())
             .limit(1)
         )
         return db.execute(stmt).scalar_one_or_none()
@@ -31,6 +34,7 @@ class EdgeRepository:
             EdgeSession.is_active.is_(True),
         )
         sessions = db.execute(stmt).scalars().all()
+
         for session in sessions:
             session.is_active = False
             db.add(session)
@@ -103,35 +107,9 @@ class EdgeRepository:
         note1_id: int,
         note2_id: int,
     ) -> bool:
-        if self.exists_manual_connect_pair(db, user_id, note1_id, note2_id):
-            return False
-
-        if self.exists_manual_disconnect_pair(db, user_id, note1_id, note2_id):
-            return False
-
-        return True
-
-    def pair_has_manual_override(self, db: Session, user_id: int, note1_id: int, note2_id: int) -> bool:
-        left, right = self.normalize_pair(note1_id, note2_id)
-
-        connect_stmt = select(ManualConnect.manual_connect_id).where(
-            ManualConnect.user_id == user_id,
-            (
-                ((ManualConnect.note1_id == left) & (ManualConnect.note2_id == right))
-                | ((ManualConnect.note1_id == right) & (ManualConnect.note2_id == left))
-            ),
-        ).limit(1)
-        if db.execute(connect_stmt).scalar_one_or_none() is not None:
-            return True
-
-        disconnect_stmt = select(ManualDisconnect.manual_disconnect_id).where(
-            ManualDisconnect.user_id == user_id,
-            (
-                ((ManualDisconnect.note1_id == left) & (ManualDisconnect.note2_id == right))
-                | ((ManualDisconnect.note1_id == right) & (ManualDisconnect.note2_id == left))
-            ),
-        ).limit(1)
-        return db.execute(disconnect_stmt).scalar_one_or_none() is not None
+        has_manual_connect = self.exists_manual_connect_pair(db, user_id, note1_id, note2_id)
+        has_manual_disconnect = self.exists_manual_disconnect_pair(db, user_id, note1_id, note2_id)
+        return not (has_manual_connect or has_manual_disconnect)
 
     def upsert_edge(
         self,
@@ -151,7 +129,7 @@ class EdgeRepository:
         )
         edge = db.execute(stmt).scalar_one_or_none()
 
-        if edge:
+        if edge is not None:
             edge.similarity_score = similarity_score
             edge.is_auto_connected = is_auto_connected
             db.add(edge)
@@ -165,6 +143,7 @@ class EdgeRepository:
             is_auto_connected=is_auto_connected,
         )
         db.add(edge)
+        db.flush()
         return edge
 
     def copy_edges_to_new_session(

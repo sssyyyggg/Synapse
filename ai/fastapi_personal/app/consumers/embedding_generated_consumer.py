@@ -20,19 +20,16 @@ class EmbeddingGeneratedConsumer:
             settings.KAFKA_EMBEDDING_TOPIC,
             bootstrap_servers=settings.KAFKA_BOOTSTRAP_SERVERS,
             group_id=settings.KAFKA_GROUP_ID,
-            value_deserializer=lambda m: json.loads(m.decode('utf-8')),
+            value_deserializer=lambda m: json.loads(m.decode("utf-8")),
             enable_auto_commit=True,
-            auto_offset_reset='latest',
-        )
-        self.service = PersonalAnalysisService(
-            similarity_threshold=settings.SIMILARITY_THRESHOLD
+            auto_offset_reset="latest",
         )
         self.service = PersonalAnalysisService()
         self.producer = KafkaEventProducer()
 
     async def start(self) -> None:
         await self.consumer.start()
-        logger.info('embedding-generated consumer started')
+        logger.info("embedding-generated consumer started")
 
         try:
             async for msg in self.consumer:
@@ -41,12 +38,16 @@ class EmbeddingGeneratedConsumer:
             await self.consumer.stop()
 
     async def handle(self, payload: dict) -> None:
-        logger.info('Received payload: %s', payload)
+        logger.info("Received payload: %s", payload)
+
+        if payload.get("user_id") is None or payload.get("note_id") is None:
+            logger.warning("Invalid payload. user_id or note_id missing: %s", payload)
+            return
 
         try:
             event = EmbeddingGeneratedEvent.model_validate(payload)
         except Exception:
-            logger.exception('Invalid event payload')
+            logger.exception("Invalid event payload")
             return
 
         db = SessionLocal()
@@ -69,6 +70,6 @@ class EmbeddingGeneratedConsumer:
             )
         except Exception:
             db.rollback()
-            logger.exception('Failed to process embedding-generated')
+            logger.exception("Failed to process embedding-generated")
         finally:
             db.close()
