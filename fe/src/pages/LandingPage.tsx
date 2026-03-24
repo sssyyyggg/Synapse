@@ -11,7 +11,7 @@ const LandingPage = () => {
   const setToken = useAuthStore((state) => state.setToken);
   const [isLogin, setIsLogin] = useState(true);
   const [showModalForm, setShowModalForm] = useState(false);
-  const [animationStage, setAnimationStage] = useState<'idle' | 'zooming' | 'blackout' | 'modal' | 'star-trails-fast' | 'star-trails-blur' | 'workspace-reveal'>('idle');
+  const [animationStage, setAnimationStage] = useState<'idle' | 'zooming' | 'blackout' | 'modal' | 'panning' | 'workspace-reveal'>('idle');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   const [isForgotPassword, setIsForgotPassword] = useState(false);
@@ -52,30 +52,25 @@ const LandingPage = () => {
       const response = await logIn({ email: loginEmail, password: loginPassword });
       const token = response.data.accessToken;
 
-      // Stage 1: Fast Star Trails
-      setAnimationStage('star-trails-fast');
+      // Stage 1: Fast Warp inside slit
+      setAnimationStage('panning');
 
       setTimeout(() => {
-        // Stage 2: Star Trails Decelerate & Blur
-        setAnimationStage('star-trails-blur');
+        // Stage 2: Reveal Workspace full screen from deep space circle
+        setAnimationStage('workspace-reveal');
 
         setTimeout(() => {
-          // Stage 3: Reveal Workspace from Deep Space
-          setAnimationStage('workspace-reveal');
-
-          setTimeout(() => {
-            // Stage 4: Final Navigation
-            setToken(token);
-            if ('startViewTransition' in document) {
-              (document as any).startViewTransition(() => {
-                navigate('/app');
-              });
-            } else {
+          // Final Navigation
+          setToken(token);
+          if ('startViewTransition' in document) {
+            (document as any).startViewTransition(() => {
               navigate('/app');
-            }
-          }, 1500); // Wait for zoom in animation
-        }, 800); // Blur duration
-      }, 1500); // Fast trails duration
+            });
+          } else {
+            navigate('/app');
+          }
+        }, 1500); // Wait for zoom in animation
+      }, 3000); // 3 seconds of panning/searching
 
     } catch (err: any) {
       setIsLoggingIn(false);
@@ -172,19 +167,57 @@ const LandingPage = () => {
       </div>
 
       {/* Container for portal hole and ring */}
-      {/* Interior Observatory Slit View (The walls of the dome) */}
-      <div className={`fixed inset-0 z-[55] pointer-events-none overflow-hidden transition-opacity duration-1000 ${animationStage === 'idle' || animationStage === 'zooming' ? 'opacity-0' : 'opacity-100'} ${animationStage === 'workspace-reveal' ? 'opacity-0' : ''}`}>
+      {/* 
+        ==============================
+        INTERIOR DOME ARCHITECTURE 
+        ============================== 
+        Visible during 'modal' stage. Mimics a real observatory interior with beige curved panels and a telescope.
+      */}
+      <div className={`fixed inset-0 z-[55] flex flex-col pointer-events-none transition-opacity duration-1000 ${animationStage === 'blackout' || animationStage === 'modal' ? 'opacity-100' : 'opacity-0'}`}>
         
-        {/* Left Interior Wall */}
-        <div className={`absolute top-0 bottom-0 left-0 w-1/2 bg-gradient-to-r from-[#020617] to-[#0f172a] border-r-8 border-slate-800 shadow-[20px_0_50px_rgba(0,0,0,0.9)] transition-transform duration-[1.5s] ease-out ${animationStage !== 'idle' && animationStage !== 'zooming' ? '-translate-x-[180px] md:-translate-x-[220px]' : 'translate-x-0'}`}>
-          <div className="absolute inset-0 opacity-10 bg-[repeating-linear-gradient(90deg,transparent_0,transparent_98px,#000_98px,#000_100px)]"></div>
-          <div className="absolute inset-0 opacity-10 bg-[repeating-linear-gradient(45deg,transparent_0,transparent_98px,#000_98px,#000_100px)]"></div>
+        {/* Top Section: Walls and Slit */}
+        <div className="flex-1 flex justify-between">
+          {/* Left Curved Wall */}
+          <div className="flex-1 bg-[#dfdbd8] border-r-[12px] border-[#c0bbb5] relative overflow-hidden shadow-[20px_0_50px_rgba(0,0,0,0.8)] pointer-events-auto">
+             <div className="absolute right-10 top-0 bottom-0 w-2 bg-[#d5d1cc]"></div>
+             <div className="absolute right-32 top-0 bottom-0 w-2 bg-[#d5d1cc]"></div>
+             <div className="absolute right-60 top-0 bottom-0 w-2 bg-[#d5d1cc]"></div>
+             
+             {/* Control Box */}
+             <div className="absolute top-1/2 right-10 w-32 h-24 bg-[#cfcac5] shadow-md rounded-sm border border-[#b5afa9] flex flex-col justify-center gap-2 p-4">
+                <div className="w-1/2 h-2 bg-[#b5afa9] rounded-sm mb-2"></div>
+                <div className="flex gap-2">
+                  <div className="w-3 h-3 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]"></div>
+                  <div className="w-3 h-3 rounded-full bg-green-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]"></div>
+                </div>
+             </div>
+          </div>
+          
+          {/* The Slit (Transparent gap where we see the sky) */}
+          <div className="w-[380px] md:w-[420px] bg-transparent pointer-events-none"></div>
+          
+          {/* Right Curved Wall */}
+          <div className="flex-1 bg-[#dfdbd8] border-l-[12px] border-[#c0bbb5] relative overflow-hidden shadow-[-20px_0_50px_rgba(0,0,0,0.8)] pointer-events-auto">
+             <div className="absolute left-10 top-0 bottom-0 w-2 bg-[#d5d1cc]"></div>
+             <div className="absolute left-32 top-0 bottom-0 w-2 bg-[#d5d1cc]"></div>
+             <div className="absolute left-60 top-0 bottom-0 w-2 bg-[#d5d1cc]"></div>
+          </div>
         </div>
 
-        {/* Right Interior Wall */}
-        <div className={`absolute top-0 bottom-0 right-0 w-1/2 bg-gradient-to-l from-[#020617] to-[#0f172a] border-l-8 border-slate-800 shadow-[-20px_0_50px_rgba(0,0,0,0.9)] transition-transform duration-[1.5s] ease-out ${animationStage !== 'idle' && animationStage !== 'zooming' ? 'translate-x-[180px] md:translate-x-[220px]' : 'translate-x-0'}`}>
-          <div className="absolute inset-0 opacity-10 bg-[repeating-linear-gradient(90deg,transparent_0,transparent_98px,#000_98px,#000_100px)]"></div>
-          <div className="absolute inset-0 opacity-10 bg-[repeating-linear-gradient(-45deg,transparent_0,transparent_98px,#000_98px,#000_100px)]"></div>
+        {/* Bottom Section: Base wall and Telescope */}
+        <div className="h-[30vh] w-full bg-[#eeeae6] border-t-[12px] border-[#d5d1cc] relative flex justify-center z-10 shadow-[0_-10px_30px_rgba(0,0,0,0.5)] pointer-events-auto">
+           {/* Telescope Graphic */}
+           <div className="absolute -top-[15vh] w-32 h-64 flex flex-col items-center">
+               <div className="w-20 h-[140px] bg-white rounded-t-xl rotate-12 origin-bottom shadow-[10px_10px_20px_rgba(0,0,0,0.3)] border-2 border-slate-200 relative mb-[-20px] z-10">
+                   <div className="absolute top-0 w-full h-10 bg-slate-800 rounded-t-lg"></div>
+                   <div className="absolute top-12 right-[-10px] w-6 h-10 bg-slate-200 rounded-md border border-slate-300"></div>
+               </div>
+               <div className="w-28 h-24 bg-slate-100 rounded-[40px] border-4 border-slate-300 shadow-lg z-20 flex flex-col items-center justify-center relative">
+                  <div className="w-16 h-16 rounded-full border-4 border-slate-400"></div>
+                  <div className="absolute -right-16 top-4 w-12 h-12 rounded-full border-[6px] border-slate-400 opacity-80"></div>
+               </div>
+               <div className="w-16 h-20 bg-slate-200 mt-2 border-x-4 border-slate-300 drop-shadow-md"></div>
+           </div>
         </div>
       </div>
 
@@ -247,8 +280,8 @@ const LandingPage = () => {
       {/* Login Modal Overlay */}
       {showModalForm && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-hidden">
-          {/* Modal Contents (Positioned inside the portal via absolute centering) */}
-          <div className={`w-[360px] relative z-[80] transition-all duration-500 ${animationStage === 'star-trails-fast' || animationStage === 'star-trails-blur' || animationStage === 'workspace-reveal' ? 'opacity-0 scale-95 pointer-events-none' : 'animate-in fade-in zoom-in'}`}>
+            {/* Modal Contents */}
+            <div className={`w-[360px] relative z-[80] transition-all duration-500 ${animationStage === 'panning' || animationStage === 'workspace-reveal' ? 'opacity-0 scale-95 pointer-events-none' : 'animate-in fade-in zoom-in'}`}>
 
             {/* Close Modal Button */}
             <button
