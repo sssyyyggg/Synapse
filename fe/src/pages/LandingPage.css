@@ -24,15 +24,10 @@
   }
 }
 
-/* Telescope SVG 2D Zoom Animation */
-.telescope-zoom-active {
-  transform-origin: 76.2% 82.8%;
-  /* 
-     Scale immensely (600) to dive into the dark hole. 
-     Using standard translate instead of translate3d to avoid bitmap rasterization,
-     preserving the SVG's vector sharpness while the heavy filters are disabled.
-  */
-  transform: translate(-15vw, -5vh) scale(210);
+/* Observatory SVG 2D Zoom Animation */
+.observatory-zoom-active {
+  transform-origin: 50% 37.5%; /* cx=200, cy=150 in 400x400 viewBox */
+  transform: translate(0, 5vh) scale(150);
   transition: transform 1.2s cubic-bezier(0.7, 0, 0.3, 1);
   z-index: 50;
   pointer-events: none;
@@ -40,11 +35,11 @@
 }
 
 /* PERFORMANCE OPTIMIZATION: Disable expensive filters and hide details during the 1.2s zoom */
-.telescope-zoom-active * {
+.observatory-zoom-active * {
   filter: none !important;
 }
 
-.telescope-zoom-active .telescope-detail {
+.observatory-zoom-active .observatory-detail {
   display: none !important;
 }
 
@@ -113,171 +108,68 @@
   transition: clip-path 1.0s cubic-bezier(0.7, 0, 0.3, 1) !important;
 }
 
-@keyframes portal-searching-pan {
-  0% {
-    transform: translate(0, 0);
-  }
-
-  25% {
-    transform: translate(-100px, -40px);
-  }
-
-  50% {
-    transform: translate(120px, 20px);
-  }
-
-  75% {
-    transform: translate(-60px, 50px);
-  }
-
-  100% {
-    transform: translate(0, 0);
-  }
+/* Star Trails Animations */
+@keyframes spin-fast {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 }
 
-.portal-searching {
-  animation: portal-searching-pan 2s infinite ease-in-out !important;
-}
-
-.portal-shutter-active {
-  transition: transform 0.5s ease;
-}
-
-/* 8-Blade Aperture Shutter */
-.shutter-container {
-  position: absolute;
-  inset: -2px;
-  z-index: 20;
-  pointer-events: none;
-  border-radius: 50%;
+.star-trails-container {
   overflow: hidden;
-  opacity: 0;
-  transition: opacity 0.2s;
+  border-radius: 50%;
 }
 
-.portal-shutter-active .shutter-container {
-  opacity: 1;
-}
-
-.shutter-blade {
+.star-trail-layer {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: #020617;
-  /* Deep black shutter blades */
-  clip-path: polygon(50% 50%, 120% 0%, 120% 60%);
-  transform-origin: 50% 50%;
-  transition: transform 0.6s cubic-bezier(0.7, 0, 0.3, 1);
+  inset: -50%;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(255, 255, 255, 0.8) 10deg,
+    transparent 15deg,
+    transparent 40deg,
+    rgba(125, 211, 252, 0.6) 50deg,
+    transparent 55deg,
+    transparent 120deg,
+    rgba(255, 255, 255, 0.5) 130deg,
+    transparent 135deg,
+    transparent 200deg,
+    rgba(56, 189, 248, 0.7) 210deg,
+    transparent 215deg,
+    transparent 300deg,
+    rgba(255, 255, 255, 0.9) 310deg,
+    transparent 315deg
+  );
 }
 
-/* Blade positioning and rotation */
-.blade-1 {
-  transform: rotate(0deg) scale(0);
+.layer-1 { opacity: 0.8; }
+.layer-2 {
+  opacity: 0.6;
+  transform: scale(0.8) rotate(45deg);
+  animation-direction: reverse !important;
+}
+.layer-3 {
+  opacity: 0.4;
+  transform: scale(0.6) rotate(120deg);
 }
 
-.blade-2 {
-  transform: rotate(45deg) scale(0);
+.fast-spin {
+  animation: spin-fast 1s linear infinite;
 }
 
-.blade-3 {
-  transform: rotate(90deg) scale(0);
+.slow-spin {
+  animation: spin-fast 6s linear infinite;
+  transition: filter 1s ease;
 }
 
-.blade-4 {
-  transform: rotate(135deg) scale(0);
+.blur-effect {
+  filter: blur(8px);
 }
 
-.blade-5 {
-  transform: rotate(180deg) scale(0);
-}
-
-.blade-6 {
-  transform: rotate(225deg) scale(0);
-}
-
-.blade-7 {
-  transform: rotate(270deg) scale(0);
-}
-
-.blade-8 {
-  transform: rotate(315deg) scale(0);
-}
-
-/* Shutter Closing (Iris pinch) */
-.shutter-close .shutter-blade {
-  transform: rotate(var(--target-rot)) scale(1.5);
-}
-
-.shutter-close .blade-1 {
-  --target-rot: 20deg;
-}
-
-.shutter-close .blade-2 {
-  --target-rot: 65deg;
-}
-
-.shutter-close .blade-3 {
-  --target-rot: 110deg;
-}
-
-.shutter-close .blade-4 {
-  --target-rot: 155deg;
-}
-
-.shutter-close .blade-5 {
-  --target-rot: 200deg;
-}
-
-.shutter-close .blade-6 {
-  --target-rot: 245deg;
-}
-
-.shutter-close .blade-7 {
-  --target-rot: 290deg;
-}
-
-.shutter-close .blade-8 {
-  --target-rot: 335deg;
-}
-
-/* Shutter Opening (Reveal) */
-.shutter-open .shutter-blade {
-  transform: rotate(var(--target-rot)) scale(0);
-  transition-duration: 1.0s;
-}
-
-.shutter-open .blade-1 {
-  --target-rot: -20deg;
-}
-
-.shutter-open .blade-2 {
-  --target-rot: 25deg;
-}
-
-.shutter-open .blade-3 {
-  --target-rot: 70deg;
-}
-
-.shutter-open .blade-4 {
-  --target-rot: 115deg;
-}
-
-.shutter-open .blade-5 {
-  --target-rot: 160deg;
-}
-
-.shutter-open .blade-6 {
-  --target-rot: 205deg;
-}
-
-.shutter-open .blade-7 {
-  --target-rot: 250deg;
-}
-
-.shutter-open .blade-8 {
-  --target-rot: 295deg;
+.star-trails-blur-bg {
+  background: radial-gradient(circle at center, rgba(15, 23, 42, 0.5) 0%, rgba(2, 6, 23, 0.9) 100%);
+  transition: background 1s ease;
 }
 
 @keyframes portal-pulse {
@@ -300,15 +192,17 @@
   overflow: hidden;
   z-index: 5;
   box-shadow: inset 0 0 100px rgba(0, 0, 0, 0.5);
-  transform: scale(0.25);
+  transform: scale(0.1);
   opacity: 0;
-  transition: transform 1.2s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.5s ease;
+  filter: blur(20px);
+  transition: transform 1.5s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 1.5s ease, filter 1.5s ease;
   transform-origin: center;
 }
 
-.shutter-open .workspace-mockup {
+.reveal-active {
   transform: scale(1);
   opacity: 1;
+  filter: blur(0px);
 }
 
 .mock-sidebar {
@@ -583,8 +477,15 @@
 }
 
 .portal-border-revealed {
+  transform: scale(2.5) !important;
+  opacity: 1 !important;
+  transition: transform 2s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.5s ease;
+}
+
+.portal-border-shrinking {
   transform: scale(1) !important;
   opacity: 1 !important;
+  transition: transform 1.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 /* Base Star Fall Animation (Top-Right to Bottom-Left) */

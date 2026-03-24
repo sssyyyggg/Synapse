@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { signUp, logIn, resetPasswordRequest, type ApiResponse } from '../shared/api/auth';
 import { useAuthStore } from '../shared/store/authStore';
 import { useAlertStore } from '../shared/store/alertStore';
-import { TelescopeSvg } from '../components/TelescopeSvg';
+import { ObservatorySvg } from '../components/ObservatorySvg';
 import './LandingPage.css';
 
 const LandingPage = () => {
@@ -11,7 +11,7 @@ const LandingPage = () => {
   const setToken = useAuthStore((state) => state.setToken);
   const [isLogin, setIsLogin] = useState(true);
   const [showModalForm, setShowModalForm] = useState(false);
-  const [animationStage, setAnimationStage] = useState<'idle' | 'zooming' | 'blackout' | 'modal' | 'searching' | 'shutter-closing' | 'shutter-opening'>('idle');
+  const [animationStage, setAnimationStage] = useState<'idle' | 'zooming' | 'blackout' | 'modal' | 'star-trails-fast' | 'star-trails-blur' | 'workspace-reveal'>('idle');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   const [isForgotPassword, setIsForgotPassword] = useState(false);
@@ -52,16 +52,16 @@ const LandingPage = () => {
       const response = await logIn({ email: loginEmail, password: loginPassword });
       const token = response.data.accessToken;
 
-      // Stage 1: Search for workspace (Panning)
-      setAnimationStage('searching');
+      // Stage 1: Fast Star Trails
+      setAnimationStage('star-trails-fast');
 
       setTimeout(() => {
-        // Stage 2: Shutter Close (Iris pinch)
-        setAnimationStage('shutter-closing');
+        // Stage 2: Star Trails Decelerate & Blur
+        setAnimationStage('star-trails-blur');
 
         setTimeout(() => {
-          // Stage 3: Shutter Open (Reveal workspace)
-          setAnimationStage('shutter-opening');
+          // Stage 3: Reveal Workspace from Deep Space
+          setAnimationStage('workspace-reveal');
 
           setTimeout(() => {
             // Stage 4: Final Navigation
@@ -73,9 +73,9 @@ const LandingPage = () => {
             } else {
               navigate('/app');
             }
-          }, 1000); // Wait for opening animation to cover screen
-        }, 600); // Shutter close duration
-      }, 1500); // Searching duration
+          }, 1500); // Wait for zoom in animation
+        }, 800); // Blur duration
+      }, 1500); // Fast trails duration
 
     } catch (err: any) {
       setIsLoggingIn(false);
@@ -152,12 +152,12 @@ const LandingPage = () => {
 
       <div className="flex w-full max-w-5xl mt-32 relative z-10 items-center justify-between pointer-events-none">
 
-        {/* Telescope SVG (Left Side) - scales massively when zooming into the eyepiece hole */}
+        {/* Observatory SVG (Left Side) - central lens expands */}
         <div className="flex-1 flex justify-end mr-10 md:mr-24 items-center pointer-events-none">
           <div className="w-[300px] h-[300px] md:w-[450px] md:h-[450px] relative">
-            <TelescopeSvg
+            <ObservatorySvg
               className={`w-full h-full drop-shadow-[0_0_30px_rgba(56,189,248,0.15)] opacity-90 transition-all pointer-events-auto 
-                ${animationStage !== 'idle' ? 'telescope-zoom-active' : 'fade-in zoom-in duration-1000 hover:scale-[1.03] hover:drop-shadow-[0_0_50px_rgba(56,189,248,0.4)]'}`}
+                ${animationStage !== 'idle' ? 'observatory-zoom-active' : 'fade-in zoom-in duration-1000 hover:scale-[1.03] hover:drop-shadow-[0_0_50px_rgba(56,189,248,0.4)]'}`}
             />
           </div>
         </div>
@@ -177,25 +177,26 @@ const LandingPage = () => {
 
       </div>
 
-      {/* Camera Panning System (Syncs hole and ring) */}
-      <div className={`fixed inset-0 z-[60] pointer-events-none overflow-hidden ${animationStage === 'searching' ? 'portal-searching' : ''}`}>
+      {/* Container for portal hole and ring */}
+      <div className="fixed inset-0 z-[60] pointer-events-none overflow-hidden">
         {/* Blackout overlay with circular hole reveal */}
         <div
           className={`portal-overlay absolute inset-0 
             ${animationStage !== 'idle' && animationStage !== 'zooming' ? 'portal-overlay-active' : ''} 
-            ${animationStage === 'shutter-opening' ? 'portal-overlay-expanding' : ''}`}
+            ${animationStage === 'workspace-reveal' ? 'portal-overlay-expanding' : ''}`}
         />
 
         {/* Synchronized Portal Border (Blue ring) */}
         <div className="absolute inset-0 z-[65] flex items-center justify-center pointer-events-none overflow-hidden">
           <div className={`portal-border 
             ${animationStage !== 'idle' && animationStage !== 'zooming' ? 'portal-border-revealed' : ''}
-            ${animationStage === 'shutter-closing' || animationStage === 'shutter-opening' ? 'portal-shutter-active' : ''}`}>
+            ${animationStage === 'workspace-reveal' ? 'portal-border-shrinking' : ''}`}>
 
             {/* Stars and Content (Visible only after expand or during modal) */}
             <div className={`transition-opacity duration-700 w-full h-full relative ${animationStage === 'blackout' ? 'opacity-0' : 'opacity-100'}`}>
-              {/* Stars inside the telescope view */}
-              <div className={`transition-opacity duration-300 ${animationStage === 'shutter-closing' || animationStage === 'shutter-opening' ? 'opacity-0' : 'opacity-100'}`}>
+              
+              {/* Static Stars inside the telescope view (Faded out when star trails start) */}
+              <div className={`transition-opacity duration-300 ${animationStage === 'star-trails-fast' || animationStage === 'star-trails-blur' || animationStage === 'workspace-reveal' ? 'opacity-0' : 'opacity-100'}`}>
                 <div className="portal-star star-p1"></div>
                 <div className="portal-star star-p2"></div>
                 <div className="portal-star star-p3"></div>
@@ -213,8 +214,18 @@ const LandingPage = () => {
                 <div className="portal-star star-p15"></div>
               </div>
 
+              {/* Star Trails (Visible during hyperspeed/observation transition) */}
+              <div className={`star-trails-container absolute inset-0 z-0 transition-opacity duration-500 
+                ${animationStage === 'star-trails-fast' || animationStage === 'star-trails-blur' ? 'opacity-100' : 'opacity-0'}
+                ${animationStage === 'star-trails-blur' || animationStage === 'workspace-reveal' ? 'star-trails-blur-bg' : ''}
+              `}>
+                <div className={`star-trail-layer layer-1 ${animationStage === 'star-trails-fast' ? 'fast-spin' : animationStage === 'star-trails-blur' ? 'slow-spin blur-effect' : ''}`}></div>
+                <div className={`star-trail-layer layer-2 ${animationStage === 'star-trails-fast' ? 'fast-spin' : animationStage === 'star-trails-blur' ? 'slow-spin blur-effect' : ''}`}></div>
+                <div className={`star-trail-layer layer-3 ${animationStage === 'star-trails-fast' ? 'fast-spin' : animationStage === 'star-trails-blur' ? 'slow-spin blur-effect' : ''}`}></div>
+              </div>
+
               {/* Workspace Preview Mockup (Expanding from center on reveal) */}
-              <div className="workspace-mockup absolute inset-0 z-0">
+              <div className={`workspace-mockup absolute inset-0 z-[5] ${animationStage === 'workspace-reveal' ? 'reveal-active' : ''}`}>
                 <div className="mock-workspace-bg"></div>
                 <div className="mock-sidebar"></div>
                 <div className="mock-graph-container">
@@ -227,22 +238,6 @@ const LandingPage = () => {
                   <div className="mock-line w-[80%]"></div>
                   <div className="mock-line w-[60%]"></div>
                   <div className="mock-line w-[90%]"></div>
-                </div>
-              </div>
-
-              {/* Aperture Shutter Blades */}
-            <div className={`aperture-shutter-mask absolute inset-0 z-10 
-              ${animationStage === 'shutter-closing' ? 'shutter-close' : ''} 
-              ${animationStage === 'shutter-opening' ? 'shutter-open' : ''}`}>
-              <div className="shutter-container">
-                  <div className="shutter-blade blade-1"></div>
-                  <div className="shutter-blade blade-2"></div>
-                  <div className="shutter-blade blade-3"></div>
-                  <div className="shutter-blade blade-4"></div>
-                  <div className="shutter-blade blade-5"></div>
-                  <div className="shutter-blade blade-6"></div>
-                  <div className="shutter-blade blade-7"></div>
-                  <div className="shutter-blade blade-8"></div>
                 </div>
               </div>
 
@@ -263,7 +258,7 @@ const LandingPage = () => {
       {showModalForm && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-hidden">
           {/* Modal Contents (Positioned inside the portal via absolute centering) */}
-          <div className={`w-[360px] relative z-[80] transition-all duration-500 ${animationStage === 'searching' || animationStage === 'shutter-closing' || animationStage === 'shutter-opening' ? 'opacity-0 scale-95 pointer-events-none' : 'animate-in fade-in zoom-in'}`}>
+          <div className={`w-[360px] relative z-[80] transition-all duration-500 ${animationStage === 'star-trails-fast' || animationStage === 'star-trails-blur' || animationStage === 'workspace-reveal' ? 'opacity-0 scale-95 pointer-events-none' : 'animate-in fade-in zoom-in'}`}>
 
             {/* Close Modal Button */}
             <button
