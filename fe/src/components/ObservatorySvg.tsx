@@ -39,6 +39,13 @@ export const ObservatorySvg = ({ className }: { className?: string }) => {
       {/* Base Building Structure */}
       <rect x="50" y="250" width="300" height="150" fill="url(#dome-gradient)" />
       
+      {/* Observatory Door */}
+      <rect x="170" y="320" width="60" height="80" rx="4" fill="#020617" />
+      <rect x="175" y="325" width="50" height="75" rx="2" fill="url(#slit-gradient)" />
+      <rect x="198" y="325" width="4" height="75" fill="#0f172a" />
+      <circle cx="192" cy="365" r="2" fill="#38bdf8" />
+      <circle cx="208" cy="365" r="2" fill="#38bdf8" />
+      
       {/* Dome Base Ring */}
       <rect x="30" y="240" width="340" height="20" rx="4" fill="#0f172a" />
       <rect x="40" y="245" width="320" height="10" fill="#334155" opacity="0.3" />

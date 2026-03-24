@@ -214,14 +214,15 @@ const LandingPage = () => {
                 <div className="portal-star star-p15"></div>
               </div>
 
-              {/* Star Trails (Visible during hyperspeed/observation transition) */}
-              <div className={`star-trails-container absolute inset-0 z-0 transition-opacity duration-500 
+              {/* Warp Transition (Visible during hyperspeed/observation transition) */}
+              <div className={`warp-container absolute inset-0 z-0 transition-opacity duration-500 
                 ${animationStage === 'star-trails-fast' || animationStage === 'star-trails-blur' ? 'opacity-100' : 'opacity-0'}
-                ${animationStage === 'star-trails-blur' || animationStage === 'workspace-reveal' ? 'star-trails-blur-bg' : ''}
+                ${animationStage === 'star-trails-blur' || animationStage === 'workspace-reveal' ? 'warp-blur-bg' : ''}
               `}>
-                <div className={`star-trail-layer layer-1 ${animationStage === 'star-trails-fast' ? 'fast-spin' : animationStage === 'star-trails-blur' ? 'slow-spin blur-effect' : ''}`}></div>
-                <div className={`star-trail-layer layer-2 ${animationStage === 'star-trails-fast' ? 'fast-spin' : animationStage === 'star-trails-blur' ? 'slow-spin blur-effect' : ''}`}></div>
-                <div className={`star-trail-layer layer-3 ${animationStage === 'star-trails-fast' ? 'fast-spin' : animationStage === 'star-trails-blur' ? 'slow-spin blur-effect' : ''}`}></div>
+                <div className={`warp-tunnel ${animationStage === 'star-trails-blur' ? 'warp-decelerate' : ''}`}></div>
+                <div className={`warp-rings ${animationStage === 'star-trails-blur' ? 'warp-decelerate' : ''}`}></div>
+                <div className={`warp-rings warp-rings-2 ${animationStage === 'star-trails-blur' ? 'warp-decelerate' : ''}`}></div>
+                <div className={`warp-rings warp-rings-3 ${animationStage === 'star-trails-blur' ? 'warp-decelerate' : ''}`}></div>
               </div>
 
               {/* Workspace Preview Mockup (Expanding from center on reveal) */}

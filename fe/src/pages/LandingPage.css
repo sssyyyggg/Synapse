@@ -26,9 +26,9 @@
 
 /* Observatory SVG 2D Zoom Animation */
 .observatory-zoom-active {
-  transform-origin: 50% 37.5%; /* cx=200, cy=150 in 400x400 viewBox */
-  transform: translate(0, 5vh) scale(150);
-  transition: transform 1.2s cubic-bezier(0.7, 0, 0.3, 1);
+  transform-origin: 50% 90%; /* Center Bottom (Door level) */
+  transform: translate(0, -10vh) scale(60);
+  transition: transform 1.5s cubic-bezier(0.7, 0, 0.2, 1);
   z-index: 50;
   pointer-events: none;
   shape-rendering: geometricPrecision;
@@ -108,68 +108,82 @@
   transition: clip-path 1.0s cubic-bezier(0.7, 0, 0.3, 1) !important;
 }
 
-/* Star Trails Animations */
-@keyframes spin-fast {
+/* Hyperdrive Warp Effect */
+@keyframes warp-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
 }
 
-.star-trails-container {
+@keyframes warp-pulse {
+  0% { transform: scale(1); opacity: 0.8; }
+  100% { transform: scale(1.1); opacity: 1; }
+}
+
+@keyframes warp-expand {
+  0% { transform: scale(0.1); opacity: 0; }
+  50% { opacity: 1; }
+  100% { transform: scale(3); opacity: 0; }
+}
+
+.warp-container {
   overflow: hidden;
   border-radius: 50%;
+  perspective: 1000px;
 }
 
-.star-trail-layer {
+/* Rays shooting out */
+.warp-tunnel {
   position: absolute;
-  inset: -50%;
-  border-radius: 50%;
-  background: conic-gradient(
+  inset: -150%;
+  background: repeating-conic-gradient(
     from 0deg,
     transparent 0deg,
-    rgba(255, 255, 255, 0.8) 10deg,
+    rgba(255, 255, 255, 0.8) 0.5deg,
+    transparent 1deg,
     transparent 15deg,
-    transparent 40deg,
-    rgba(125, 211, 252, 0.6) 50deg,
-    transparent 55deg,
-    transparent 120deg,
-    rgba(255, 255, 255, 0.5) 130deg,
-    transparent 135deg,
-    transparent 200deg,
-    rgba(56, 189, 248, 0.7) 210deg,
-    transparent 215deg,
-    transparent 300deg,
-    rgba(255, 255, 255, 0.9) 310deg,
-    transparent 315deg
+    rgba(125, 211, 252, 0.6) 16deg,
+    transparent 17deg,
+    transparent 45deg,
+    rgba(255, 255, 255, 0.5) 46deg,
+    transparent 47deg,
+    transparent 80deg,
+    rgba(56, 189, 248, 0.7) 81deg,
+    transparent 82deg,
+    transparent 110deg
   );
+  animation: warp-spin 1.5s linear infinite, warp-pulse 0.5s ease-in-out infinite alternate;
 }
 
-.layer-1 { opacity: 0.8; }
-.layer-2 {
-  opacity: 0.6;
-  transform: scale(0.8) rotate(45deg);
-  animation-direction: reverse !important;
+/* Concentric Rings expanding outward */
+.warp-rings {
+  position: absolute;
+  inset: -50%;
+  background-image: 
+    radial-gradient(circle, transparent 20%, rgba(56,189,248,0.3) 21%, transparent 22%),
+    radial-gradient(circle, transparent 40%, rgba(255,255,255,0.2) 41%, transparent 42%),
+    radial-gradient(circle, transparent 60%, rgba(56,189,248,0.4) 61%, transparent 62%),
+    radial-gradient(circle, transparent 80%, rgba(255,255,255,0.3) 81%, transparent 82%);
+  background-size: 100% 100%;
+  background-position: center;
+  animation: warp-expand 1.2s linear infinite;
 }
-.layer-3 {
-  opacity: 0.4;
-  transform: scale(0.6) rotate(120deg);
+.warp-rings-2 {
+  animation-delay: 0.4s;
+}
+.warp-rings-3 {
+  animation-delay: 0.8s;
 }
 
-.fast-spin {
-  animation: spin-fast 1s linear infinite;
-}
-
-.slow-spin {
-  animation: spin-fast 6s linear infinite;
-  transition: filter 1s ease;
-}
-
-.blur-effect {
+.warp-decelerate {
+  animation-duration: 4s, 2s !important;
   filter: blur(8px);
+  opacity: 0.3;
+  transition: all 1.5s ease-out;
 }
 
-.star-trails-blur-bg {
+.warp-blur-bg {
   background: radial-gradient(circle at center, rgba(15, 23, 42, 0.5) 0%, rgba(2, 6, 23, 0.9) 100%);
-  transition: background 1s ease;
+  transition: background 1.5s ease;
 }
 
 @keyframes portal-pulse {
