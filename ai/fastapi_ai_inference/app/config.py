@@ -54,6 +54,14 @@ class Settings(BaseModel):
 
     WARMUP_RUNS: int = int(os.getenv("WARMUP_RUNS", 10))
 
+    RUN_BACKFILL_ON_STARTUP: bool = os.getenv("RUN_BACKFILL_ON_STARTUP", "false").lower() == "true"
+    BACKFILL_MODE: str = os.getenv("BACKFILL_MODE", "missing")
+    BACKFILL_LIMIT: int | None = (
+        int(os.getenv("BACKFILL_LIMIT"))
+        if os.getenv("BACKFILL_LIMIT")
+        else None
+    )
+
     @property
     def database_url(self) -> str:
         return (

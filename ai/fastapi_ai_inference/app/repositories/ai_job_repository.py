@@ -11,13 +11,23 @@ def enqueue_note_embedding_job(
     note_id: int,
     user_id: int,
 ) -> bool:
+    """
+    새 job이면 insert,
+    기존 job이면 다시 PENDING 상태로 갱신해서 재처리되게 함.
+    반환값:
+      - True  -> 새로 insert 됨
+      - False -> 기존 row를 재활성화(update) 함
+    """
     query = text("""
-        INSERT IGNORE INTO ai_inference_job (
+        INSERT INTO ai_inference_job (
             note_id,
             user_id,
             job_type,
             status,
             retry_count,
+            error_message,
+            started_at,
+            finished_at,
             created_at,
             updated_at
         )
@@ -27,10 +37,21 @@ def enqueue_note_embedding_job(
             :job_type,
             'PENDING',
             0,
+            NULL,
+            NULL,
+            NULL,
             NOW(),
             NOW()
         )
+        ON DUPLICATE KEY UPDATE
+            user_id = VALUES(user_id),
+            status = 'PENDING',
+            error_message = NULL,
+            started_at = NULL,
+            finished_at = NULL,
+            updated_at = NOW()
     """)
+
     result = db.execute(
         query,
         {
@@ -39,7 +60,11 @@ def enqueue_note_embedding_job(
             "job_type": JOB_TYPE,
         },
     )
-    return result.rowcount > 0
+
+    # MySQL rowcount:
+    # 1 = insert
+    # 2 = duplicate update
+    return result.rowcount == 1
 
 
 def fetch_next_pending_job(db: Session) -> dict | None:
