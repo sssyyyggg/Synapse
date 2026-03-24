@@ -12,10 +12,10 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
   const [activeTab, setActiveTab] = useState<'profile' | 'security'>('profile');
   const [userData, setUserData] = useState<UserResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  
+
   // Profile Form States
   const [nickname, setNickname] = useState('');
-  
+
   // Security Form States
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -67,7 +67,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userId) return;
-    
+
     if (!nickname.trim()) {
       showAlert('닉네임을 입력해주세요.', 'warning');
       return;
@@ -104,9 +104,9 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
 
     try {
       setIsLoading(true);
-      await changePassword(userId, { 
-        currentPassword, 
-        newPassword 
+      await changePassword(userId, {
+        currentPassword,
+        newPassword
       });
       showAlert('비밀번호가 성공적으로 변경되었습니다.', 'success');
       setCurrentPassword('');
@@ -124,14 +124,14 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
   return (
     <div className="fixed inset-0 z-[5000] flex items-center justify-center p-4">
       {/* Backdrop */}
-      <div 
+      <div
         className="absolute inset-0 bg-[#030712]/80 backdrop-blur-sm transition-opacity"
         onClick={onClose}
       />
 
       {/* Modal Box */}
       <div className="relative w-full max-w-md bg-slate-900/80 backdrop-blur-xl border border-white/10 rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.6)] overflow-hidden flex flex-col transform transition-all">
-        
+
         {/* Glow Accents */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[60%] h-[1px] opacity-80" style={{ background: 'linear-gradient(90deg, transparent, #3b82f6, transparent)' }} />
         <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[40%] h-[1px] opacity-50" style={{ background: 'linear-gradient(90deg, transparent, #3b82f6, transparent)' }} />
@@ -165,7 +165,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
               <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-blue-500 shadow-[0_0_8px_#3b82f6]" />
             )}
           </button>
-          
+
           {userData?.socialType === 'NONE' && (
             <button
               className={`pb-3 text-sm font-medium tracking-wide transition-colors relative ${activeTab === 'security' ? 'text-blue-400' : 'text-slate-400 hover:text-slate-200'}`}
@@ -183,7 +183,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
         <div className="p-6">
           {activeTab === 'profile' && userData && (
             <form onSubmit={handleUpdateProfile} className="space-y-5 animate-fadeIn">
-              
+
               <div className="flex items-center space-x-4 mb-2">
                 <div className="w-16 h-16 rounded-full bg-slate-800 border border-white/10 flex items-center justify-center overflow-hidden shrink-0 shadow-inner">
                   {userData.profileImage ? (
@@ -210,8 +210,8 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
 
               <div>
                 <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Nickname</label>
-                <input 
-                  type="text" 
+                <input
+                  type="text"
                   value={nickname}
                   onChange={(e) => setNickname(e.target.value)}
                   maxLength={20}
@@ -221,8 +221,8 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
               </div>
 
               <div className="pt-2 flex justify-end">
-                <button 
-                  type="submit" 
+                <button
+                  type="submit"
                   disabled={isLoading}
                   className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-medium tracking-wide text-sm px-5 py-2 rounded-md transition-all shadow-[0_0_10px_rgba(37,99,235,0.3)] hover:shadow-[0_0_15px_rgba(37,99,235,0.5)] flex items-center"
                 >
@@ -236,8 +236,8 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
             <form onSubmit={handleChangePassword} className="space-y-4 animate-fadeIn">
               <div>
                 <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Current Password</label>
-                <input 
-                  type="password" 
+                <input
+                  type="password"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
                   className="w-full bg-[#1a2133] border border-slate-600 rounded-md px-3 py-2 text-sm text-slate-200 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all font-mono"
@@ -248,8 +248,8 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
 
               <div>
                 <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">New Password</label>
-                <input 
-                  type="password" 
+                <input
+                  type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   className="w-full bg-[#1a2133] border border-slate-600 rounded-md px-3 py-2 text-sm text-slate-200 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all font-mono"
@@ -260,8 +260,8 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
 
               <div>
                 <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Confirm New Password</label>
-                <input 
-                  type="password" 
+                <input
+                  type="password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   className={`w-full bg-[#1a2133] border ${confirmPassword && newPassword !== confirmPassword ? 'border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-blue-500'} rounded-md px-3 py-2 text-sm text-slate-200 outline-none focus:ring-1 transition-all font-mono`}
@@ -271,8 +271,8 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
               </div>
 
               <div className="pt-3 flex justify-end">
-                <button 
-                  type="submit" 
+                <button
+                  type="submit"
                   disabled={isLoading}
                   className="bg-slate-700 hover:bg-slate-600 border border-slate-600 disabled:opacity-50 text-white font-medium tracking-wide text-sm px-5 py-2 rounded-md transition-all flex items-center"
                 >

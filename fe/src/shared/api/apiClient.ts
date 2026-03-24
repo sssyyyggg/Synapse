@@ -10,11 +10,11 @@ import type { ApiResponse } from './auth';
 export const apiClient = async <T>(url: string, options: RequestInit = {}): Promise<ApiResponse<T>> => {
   const token = useAuthStore.getState().accessToken;
   const headers = new Headers(options.headers || {});
-  
+
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
-  
+
   if (!headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
@@ -31,7 +31,7 @@ export const apiClient = async <T>(url: string, options: RequestInit = {}): Prom
         window.location.href = '/';
       }, 2000);
     }
-    
+
     // Pass the error down to component boundaries
     throw result;
   }
