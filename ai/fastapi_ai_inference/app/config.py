@@ -50,7 +50,7 @@ class Settings(BaseModel):
     SUMMARY_TEMPERATURE: float = float(os.getenv("SUMMARY_TEMPERATURE", 0.0))
     SUMMARY_TOP_P: float = float(os.getenv("SUMMARY_TOP_P", 1.0))
     SUMMARY_DTYPE: str = os.getenv("SUMMARY_DTYPE", None)
-    SUMMARY_QUANTIZATIOM: str = os.getenv("SUMMARY_QUANTIZATIOM", None)
+    SUMMARY_QUANTIZATION: str = os.getenv("SUMMARY_QUANTIZATION", None)
 
     WARMUP_RUNS: int = int(os.getenv("WARMUP_RUNS", 10))
 
