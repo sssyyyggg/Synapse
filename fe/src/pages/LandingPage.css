@@ -32,7 +32,7 @@
      Using standard translate instead of translate3d to avoid bitmap rasterization,
      preserving the SVG's vector sharpness while the heavy filters are disabled.
   */
-  transform: translate(-15vw, -5vh) scale(600);
+  transform: translate(-15vw, -5vh) scale(210);
   transition: transform 1.2s cubic-bezier(0.7, 0, 0.3, 1);
   z-index: 50;
   pointer-events: none;
@@ -575,6 +575,16 @@
   align-items: center;
   justify-content: center;
   background: radial-gradient(circle at center, #050b14 0%, #000000 100%);
+
+  /* Initial state for expansion */
+  transform: scale(0);
+  opacity: 0;
+  transition: transform 0.5s linear, opacity 0.3s ease;
+}
+
+.portal-border-revealed {
+  transform: scale(1) !important;
+  opacity: 1 !important;
 }
 
 /* Base Star Fall Animation (Top-Right to Bottom-Left) */
