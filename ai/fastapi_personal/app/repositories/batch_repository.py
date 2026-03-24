@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models.cluster import Cluster
 from app.models.clustering_session import ClusteringSession
+from app.models.note_cluster_mapping import NoteClusterMapping
 from app.models.note import Note
 from app.models.note_embedding import NoteEmbedding
 
@@ -118,29 +119,31 @@ class BatchRepository:
         self,
         stats: UserClusteringStats,
         now: datetime,
+        cluster_assignment_stats: dict | None = None,
     ) -> tuple[bool, str]:
         if stats.last_session_created_at is None:
-            return (stats.total_notes >= 1, 'first_clustering')
+            return True, "no_active_session"
 
-        elapsed = now - stats.last_session_created_at
-        note_growth_ratio = (
-            stats.notes_after_last_session / stats.total_notes
-            if stats.total_notes > 0 else 0.0
-        )
+        if cluster_assignment_stats is not None:
+            if cluster_assignment_stats["unmapped_notes"] > 0:
+                return True, "has_unmapped_notes"
 
         if stats.total_notes <= 10 and stats.notes_after_last_session >= 2:
-            return True, 'initial_small_user_2_new_notes'
+            return True, "initial_small_user_2_new_notes"
 
         if stats.notes_after_last_session >= 5:
-            return True, 'new_notes_gte_5'
+            return True, "new_notes_gte_5"
 
+        elapsed = now - stats.last_session_created_at
         if elapsed >= timedelta(hours=6):
-            return True, 'elapsed_6_hours'
+            return True, "elapsed_6_hours"
 
+        base_note_count = max(stats.total_notes - stats.notes_after_last_session, 1)
+        note_growth_ratio = stats.notes_after_last_session / base_note_count
         if note_growth_ratio >= 0.10:
-            return True, 'note_growth_ratio_gte_10_percent'
+            return True, "note_growth_ratio_gte_10_percent"
 
-        return False, 'skip'
+        return False, "skip"
 
     def get_user_note_embeddings(
         self,
@@ -200,3 +203,40 @@ class BatchRepository:
             clusters.append(cluster)
         db.flush()
         return clusters
+
+    def get_user_cluster_assignment_stats(self, db: Session, user_id: int) -> dict:
+        total_stmt = (
+            select(func.count(Note.note_id))
+            .join(NoteEmbedding, Note.note_id == NoteEmbedding.note_id)
+            .where(
+                Note.user_id == user_id,
+                Note.deleted_at.is_(None),
+            )
+        )
+        total_notes_with_embedding = int(db.execute(total_stmt).scalar() or 0)
+
+        mapped_stmt = (
+            select(func.count(func.distinct(Note.note_id)))
+            .join(NoteEmbedding, Note.note_id == NoteEmbedding.note_id)
+            .join(NoteClusterMapping, Note.note_id == NoteClusterMapping.note_id, isouter=True)
+            .where(
+                Note.user_id == user_id,
+                Note.deleted_at.is_(None),
+                NoteClusterMapping.cluster_id.is_not(None),
+            )
+        )
+        mapped_notes = int(db.execute(mapped_stmt).scalar() or 0)
+
+        unmapped_notes = max(total_notes_with_embedding - mapped_notes, 0)
+        unmapped_ratio = (
+            unmapped_notes / total_notes_with_embedding
+            if total_notes_with_embedding > 0
+            else 0.0
+        )
+
+        return {
+            "total_notes_with_embedding": total_notes_with_embedding,
+            "mapped_notes": mapped_notes,
+            "unmapped_notes": unmapped_notes,
+            "unmapped_ratio": unmapped_ratio,
+        }

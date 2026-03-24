@@ -1,8 +1,13 @@
 package com.ssafy.synapse.domain.note.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ssafy.synapse.ai.client.ClusterClient;
+import com.ssafy.synapse.domain.cluster.entity.Cluster;
+import com.ssafy.synapse.domain.cluster.repository.ClusterRepository;
+import com.ssafy.synapse.domain.graph.entity.NoteClusterMapping;
 import com.ssafy.synapse.domain.graph.repository.ManualConnectRepository;
 import com.ssafy.synapse.domain.graph.repository.ManualDisconnectRepository;
+import com.ssafy.synapse.domain.graph.repository.NoteClusterMappingRepository;
 import com.ssafy.synapse.domain.note.dto.request.NoteCreateRequest;
 import com.ssafy.synapse.domain.note.dto.request.NoteSearchCondition;
 import com.ssafy.synapse.domain.note.dto.request.NoteUpdateRequest;
@@ -50,6 +55,10 @@ public class NoteService {
 
     private final KafkaProducerService kafkaProducerService;
     private final ObjectMapper objectMapper;
+
+    private final ClusterClient clusterClient;
+    private final ClusterRepository clusterRepository;
+    private final NoteClusterMappingRepository mappingRepository;
 
     public NoteResponse createNote(Long userId, NoteCreateRequest request) {
 
@@ -117,7 +126,19 @@ public class NoteService {
         Note note = getNoteOrThrow(noteId);
         validateOwner(note, userId);
 
-        note.updateVisibility(request.getVisibility());
+        Visibility before = note.getVisibility();
+        Visibility after = request.getVisibility();
+
+        note.updateVisibility(after);
+
+        if (before != after) { // 변경이 있을 때만 처리
+
+            if (after == Visibility.PUBLIC) {
+                handlePrivateToPublic(note);
+            } else {
+                handlePublicToPrivate(note);
+            }
+        }
 
         return NoteResponse.from(note);
     }
@@ -243,6 +264,56 @@ public class NoteService {
 
         } catch (Exception e) {
             log.error("Kafka 이벤트 생성 실패", e);
+        }
+    }
+
+    private void handlePrivateToPublic(Note note) {
+
+        try {
+            // 1. 이미 active public cluster에 매핑되어 있는지 확인
+            if (mappingRepository
+                    .findActivePublicClusterMapping(note.getNoteId())
+                    .isPresent()) {
+                log.info("Already mapped to active public cluster. skip. noteId={}", note.getNoteId());
+                return;
+            }
+
+            // 2. FastAPI 호출
+            Long clusterId = clusterClient.inferPublicCluster(note.getNoteId()).getClusterId();
+
+            // 3. 반드시 active session cluster만 조회
+            Cluster cluster = clusterRepository
+                    .findByClusterIdAndSession_IsActiveTrue(clusterId)
+                    .orElse(null);
+
+            if (cluster == null) {
+                log.warn("Cluster not found or inactive. skip. clusterId={}", clusterId);
+                return;
+            }
+
+            // 4. 매핑 저장
+            mappingRepository.save(
+                    NoteClusterMapping.builder()
+                            .cluster(cluster)
+                            .note(note)
+                            .build()
+            );
+
+        } catch (Exception e) {
+            log.error("Public cluster sync failed. noteId={}", note.getNoteId(), e);
+        }
+    }
+
+    private void handlePublicToPrivate(Note note) {
+
+        try {
+            mappingRepository
+                    .deleteActivePublicClusterMapping(
+                            note.getNoteId()
+                    );
+
+        } catch (Exception e) {
+            log.error("Public cluster removal failed. noteId={}", note.getNoteId(), e);
         }
     }
 }

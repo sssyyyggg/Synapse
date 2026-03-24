@@ -1,54 +1,32 @@
 from __future__ import annotations
 
-import math
-from typing import Optional
-
 import numpy as np
 from sklearn.cluster import KMeans
 
 
 class KMeansService:
-    def choose_cluster_count(self, n_notes: int, prev_k: Optional[int] = None) -> int:
-        if n_notes <= 3:
-            k = 1
-        elif n_notes <= 10:
-            k = 2
-        else:
-            k = round(math.sqrt(n_notes / 2))
-            k = max(2, min(k, 12))
+    def choose_cluster_count(self, n_notes: int, prev_k: int | None = None) -> int:
+        if n_notes <= 1:
+            return 1
 
-        if prev_k is not None and abs(prev_k - k) <= 1:
-            return prev_k
+        if prev_k is not None:
+            return max(1, min(prev_k, n_notes))
 
-        return k
+        return max(1, min(3, n_notes))
 
     def fit_kmeans(
         self,
         embeddings: list[list[float]],
         k: int,
         random_state: int = 42,
-    ) -> tuple[np.ndarray, np.ndarray]:
-        if not embeddings:
-            raise ValueError("No embeddings provided")
+    ):
+        if len(embeddings) == 1:
+            arr = np.array(embeddings, dtype=float)
+            centroids = arr.copy()
+            labels = np.array([0], dtype=int)
+            return centroids, labels
 
-        x = np.array(embeddings, dtype=np.float32)
-
-        if len(x) < k:
-            k = len(x)
-
-        if k <= 0:
-            raise ValueError("Invalid k")
-
-        if k == 1:
-            centroid = np.mean(x, axis=0, keepdims=True)
-            labels = np.zeros(len(x), dtype=np.int32)
-            return centroid, labels
-
-        model = KMeans(
-            n_clusters=k,
-            random_state=random_state,
-            n_init=10,
-        )
-        labels = model.fit_predict(x)
-        centroids = model.cluster_centers_
-        return centroids, labels
+        arr = np.array(embeddings, dtype=float)
+        model = KMeans(n_clusters=k, random_state=random_state, n_init="auto")
+        labels = model.fit_predict(arr)
+        return model.cluster_centers_, labels

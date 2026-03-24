@@ -2,33 +2,31 @@ import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from fastapi import APIRouter
 
 from app.config import settings
+from app.database import check_mysql_connection, ensure_ai_job_table
 from app.kafka_client import build_kafka_consumer, build_kafka_producer, check_kafka_connection
-from app.consumer import AIKafkaConsumerWorker
+from app.kafka_ingest_worker import KafkaIngestWorker
+from app.gpu_job_worker import GPUJobWorker
 from app.services.model_manager import ModelManager
 from app.services.summary_service import SummaryService
 from app.services.embed_service import EmbedService
 from app.services.warmup_service import WarmupService
 
-from sqlalchemy import text
-from app.database import engine, check_mysql_connection
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # 1) 외부 인프라 연결 확인
     try:
         check_mysql_connection()
+        ensure_ai_job_table()
     except Exception as e:
-        print(f"[STARTUP][MYSQL] connection failed: {e}")
+        print(f"[STARTUP][MYSQL] failed: {e}")
         raise
 
     try:
         await check_kafka_connection()
     except Exception as e:
-        print(f"[STARTUP][KAFKA] connection failed: {e}")
+        print(f"[STARTUP][KAFKA] failed: {e}")
         raise
 
     model_manager = ModelManager()
@@ -48,7 +46,7 @@ async def lifespan(app: FastAPI):
         temperature=settings.SUMMARY_TEMPERATURE,
         top_p=settings.SUMMARY_TOP_P,
         dtype=settings.SUMMARY_DTYPE,
-        quantization=settings.SUMMARY_QUANTIZATIOM,
+        quantization=settings.SUMMARY_QUANTIZATION,
     )
     embed_service = EmbedService(embedding_model)
 
@@ -59,33 +57,39 @@ async def lifespan(app: FastAPI):
     )
     warmup_service.run()
 
-    consumer = build_kafka_consumer()
-    producer = build_kafka_producer()
+    ingest_consumer = build_kafka_consumer()
+    ingest_worker = KafkaIngestWorker(consumer=ingest_consumer)
 
-    kafka_worker = AIKafkaConsumerWorker(
-        consumer=consumer,
-        producer=producer,
+    gpu_producer = build_kafka_producer()
+    gpu_worker = GPUJobWorker(
+        producer=gpu_producer,
         summary_service=summary_service,
         embed_service=embed_service,
+        poll_interval=1.0,
     )
 
-    worker_task = asyncio.create_task(kafka_worker.start())
+    ingest_task = asyncio.create_task(ingest_worker.start())
+    gpu_task = asyncio.create_task(gpu_worker.start())
 
-    app.state.model_manager = model_manager
-    app.state.summary_service = summary_service
-    app.state.embed_service = embed_service
-    app.state.kafka_worker = kafka_worker
-    app.state.worker_task = worker_task
+    app.state.ingest_worker = ingest_worker
+    app.state.gpu_worker = gpu_worker
+    app.state.ingest_task = ingest_task
+    app.state.gpu_task = gpu_task
 
     try:
         yield
     finally:
-        kafka_worker.stop()
-        worker_task.cancel()
-        try:
-            await worker_task
-        except asyncio.CancelledError:
-            pass
+        ingest_worker.stop()
+        gpu_worker.stop()
+
+        ingest_task.cancel()
+        gpu_task.cancel()
+
+        for task in (ingest_task, gpu_task):
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
 
 
 app = FastAPI(
@@ -94,10 +98,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-@app.on_event("startup")
-def startup_check():
-    with engine.connect() as conn:
-        conn.execute(text("SELECT 1"))
 
 @app.get("/health")
 async def health():
@@ -118,15 +118,3 @@ async def ready():
         "summary_base_model": settings.SUMMARY_BASE_MODEL_NAME,
         "summary_lora_adapter": settings.SUMMARY_LORA_ADAPTER_NAME,
     }
-
-
-router = APIRouter()
-
-@router.get("/health/db")
-def health_db():
-    try:
-        with engine.connect() as conn:
-            conn.execute(text("SELECT 1"))
-        return {"status": "ok"}
-    except Exception as e:
-        return {"status": "fail", "detail": str(e)}

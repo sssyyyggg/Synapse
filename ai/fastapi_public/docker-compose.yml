@@ -1,0 +1,49 @@
+version: '3.8'
+
+services:
+  # --- AI Public Services ---
+  public-service-1:
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile
+    container_name: synapse_public_1
+    restart: always
+    command: ["/app/deployment/entrypoint.public.sh"]
+    ports:
+      - "18011:8002"
+    env_file:
+      - .env
+    networks:
+      - synapse-net
+
+  public-service-2:
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile
+    container_name: synapse_public_2
+    restart: always
+    command: ["/app/deployment/entrypoint.public.sh"]
+    ports:
+      - "18012:8002"
+    env_file:
+      - .env
+    networks:
+      - synapse-net
+
+  public-service-3:
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile
+    container_name: synapse_public_3
+    restart: always
+    command: ["/app/deployment/entrypoint.public.sh"]
+    ports:
+      - "18013:8002"
+    env_file:
+      - .env
+    networks:
+      - synapse-net
+
+networks:
+  synapse-net:
+    external: true
