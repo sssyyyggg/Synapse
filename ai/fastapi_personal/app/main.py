@@ -40,5 +40,7 @@ def health() -> dict:
     return {
         "status": "ok",
         "service": "personal-calculation-service",
-        "topic": settings.KAFKA_EMBEDDING_TOPIC,
+        "consume_topic": settings.KAFKA_EMBEDDING_TOPIC,
+        "produce_similarity_topic": settings.KAFKA_SIMILARITY_EDGE_TOPIC,
+        "produce_cluster_topic": settings.KAFKA_CLUSTER_SESSION_COMPLETED_TOPIC,
     }

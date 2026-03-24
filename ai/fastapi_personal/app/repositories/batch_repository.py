@@ -8,8 +8,11 @@ from sqlalchemy.orm import Session
 
 from app.models.cluster import Cluster
 from app.models.clustering_session import ClusteringSession
+from app.models.note_cluster_mapping import NoteClusterMapping
 from app.models.note import Note
 from app.models.note_embedding import NoteEmbedding
+
+from sqlalchemy import func, select
 
 
 @dataclass
@@ -114,19 +117,15 @@ class BatchRepository:
             notes_after_last_session=notes_after_last,
         )
 
-    def should_recluster(
-        self,
-        stats: UserClusteringStats,
-        now: datetime,
-    ) -> tuple[bool, str]:
-        if stats.last_session_created_at is None:
-            return (stats.total_notes >= 1, 'first_clustering')
+    def should_recluster(self, stats, now, cluster_assignment_stats: dict | None = None) -> tuple[bool, str]:
+        # 1) 세션이 아직 없으면 최초 생성 필요
+        if stats.last_session_at is None:
+            return True, "no_active_session"
 
-        elapsed = now - stats.last_session_created_at
-        note_growth_ratio = (
-            stats.notes_after_last_session / stats.total_notes
-            if stats.total_notes > 0 else 0.0
-        )
+        # 2) cluster 미할당 노트 비율이 높으면 먼저 생성/재생성 필요
+        if cluster_assignment_stats is not None:
+            if cluster_assignment_stats["total_notes_with_embedding"] > 0 and cluster_assignment_stats["unmapped_ratio"] >= 0.3:
+                return True, "high_unmapped_note_ratio"
 
         if stats.total_notes <= 10 and stats.notes_after_last_session >= 2:
             return True, 'initial_small_user_2_new_notes'
@@ -200,3 +199,43 @@ class BatchRepository:
             clusters.append(cluster)
         db.flush()
         return clusters
+    
+    def get_user_cluster_assignment_stats(self, db: Session, user_id: int) -> dict:
+        # embedding이 있는 전체 note 수
+        total_stmt = (
+            select(func.count(Note.note_id))
+            .join(NoteEmbedding, Note.note_id == NoteEmbedding.note_id)
+            .where(
+                Note.user_id == user_id,
+                Note.deleted_at.is_(None),
+            )
+        )
+        total_notes_with_embedding = int(db.execute(total_stmt).scalar() or 0)
+
+        # cluster mapping이 존재하는 note 수
+        mapped_stmt = (
+            select(func.count(func.distinct(Note.note_id)))
+            .join(NoteEmbedding, Note.note_id == NoteEmbedding.note_id)
+            .join(NoteClusterMapping, Note.note_id == NoteClusterMapping.note_id, isouter=True)
+            .where(
+                Note.user_id == user_id,
+                Note.deleted_at.is_(None),
+                NoteClusterMapping.cluster_id.is_not(None),
+            )
+        )
+        mapped_notes = int(db.execute(mapped_stmt).scalar() or 0)
+
+        unmapped_notes = max(total_notes_with_embedding - mapped_notes, 0)
+
+        unmapped_ratio = (
+            unmapped_notes / total_notes_with_embedding
+            if total_notes_with_embedding > 0
+            else 0.0
+        )
+
+        return {
+            "total_notes_with_embedding": total_notes_with_embedding,
+            "mapped_notes": mapped_notes,
+            "unmapped_notes": unmapped_notes,
+            "unmapped_ratio": unmapped_ratio,
+        }

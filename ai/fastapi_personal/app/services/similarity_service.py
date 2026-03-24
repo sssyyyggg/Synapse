@@ -29,8 +29,20 @@ class SimilarityService:
         note_embeddings: list[tuple[int, list[float]]],
         normalize: bool = True,
     ) -> list[tuple[int, int, float]]:
-        if not note_embeddings:
-            return []
+        results: list[tuple[int, int, float]] = []
+
+        for (note1_id, emb1), (note2_id, emb2) in combinations(note_embeddings, 2):
+            vec1 = l2_normalize(emb1) if normalize else emb1
+            vec2 = l2_normalize(emb2) if normalize else emb2
+            score = cosine_similarity(vec1, vec2)
+            results.append((note1_id, note2_id, score))
+
+        results.sort(key=lambda x: x[2], reverse=True)
+        return results
+
+    def percentile_cutoff(self, scores: list[float], keep_top_ratio: float = 0.7) -> float:
+        if not scores:
+            return 1.0
 
         prepared: list[tuple[int, list[float]]] = []
         for note_id, embedding in note_embeddings:
