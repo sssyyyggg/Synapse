@@ -7,6 +7,7 @@ import ProtectedRoute from './ProtectedRoute';
 const LandingPage = lazy(() => import('@/pages/LandingPage'));
 const WorkspacePage = lazy(() => import('@/pages/WorkspacePage'));
 const OAuth2RedirectHandler = lazy(() => import('@/pages/OAuth2RedirectHandler'));
+const PasswordResetPage = lazy(() => import('@/pages/PasswordResetPage'));
 
 // 페이지 로딩 시 띄워줄 fallback UI (사용자의 요청으로 로딩 화면 삭제)
 const LoadingFallback = () => null;
@@ -25,6 +26,22 @@ export const router = createBrowserRouter([
     element: (
       <Suspense fallback={<LoadingFallback />}>
         <OAuth2RedirectHandler />
+      </Suspense>
+    ),
+  },
+  {
+    path: '/redirect',
+    element: (
+      <Suspense fallback={<LoadingFallback />}>
+        <OAuth2RedirectHandler />
+      </Suspense>
+    ),
+  },
+  {
+    path: '/reset-password',
+    element: (
+      <Suspense fallback={<LoadingFallback />}>
+        <PasswordResetPage />
       </Suspense>
     ),
   },
