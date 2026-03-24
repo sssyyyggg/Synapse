@@ -1,0 +1,49 @@
+pipeline {
+    agent any
+
+    environment {
+        APP_DIR = 'ai/fastapi_llm_app'
+        ENV_FILE = credentials('fastapi-note-llm-env')
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Prepare Env') {
+            steps {
+                dir("${APP_DIR}") {
+                    sh 'rm -f .env'
+                    sh 'cp ${ENV_FILE} .env'
+                }
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                dir("${APP_DIR}") {
+                    sh 'docker compose down || true'
+                    sh 'docker compose up -d --build --force-recreate'
+                }
+            }
+        }
+
+        stage('Cleanup') {
+            steps {
+                sh 'docker image prune -f || true'
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'note-llm service deploy success'
+        }
+        failure {
+            echo 'note-llm service deploy failed'
+        }
+    }
+}
