@@ -133,15 +133,23 @@ class ClusteringRepository:
         db: Session,
         user_id: int,
     ) -> None:
-        stmt = delete(NoteClusterMapping).where(
-            NoteClusterMapping.cluster_id.in_(
-                select(Cluster.cluster_id)
-                .join(
-                    ClusteringSession,
-                    Cluster.session_id == ClusteringSession.session_id,
-                )
-                .where(ClusteringSession.user_id == user_id)
+        # 🛡️ [수정 1] DELETE 안에 서브쿼리를 쓰면 데드락이 발생하므로, 먼저 삭제할 대상 ID를 조회합니다.
+        stmt_select = (
+            select(Cluster.cluster_id)
+            .join(
+                ClusteringSession,
+                Cluster.session_id == ClusteringSession.session_id,
             )
+            .where(ClusteringSession.user_id == user_id)
         )
-        db.execute(stmt)
+        cluster_ids = db.execute(stmt_select).scalars().all()
+
+        if not cluster_ids:
+            return  # 지울 게 없으면 바로 종료
+
+        # 🛡️ [수정 2] 정확한 ID 리스트(list)를 가지고 깔끔하게 DELETE 실행! (자물쇠 범위 최소화)
+        stmt_delete = delete(NoteClusterMapping).where(
+            NoteClusterMapping.cluster_id.in_(cluster_ids)
+        )
+        db.execute(stmt_delete)
         db.flush()

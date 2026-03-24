@@ -177,13 +177,17 @@ class ClusteringBatchService:
         mappings_to_insert = []
         for note_id, label in zip(note_ids, labels):
             cluster_id = cluster_idx_to_id[int(label)]
-            mappings_to_insert.append(
-                {
-                    "note_id": note_id,
-                    "cluster_id": cluster_id,
-                }
-            )
-        self.clustering_repo.bulk_insert_note_cluster_mappings(db, rows=mappings_to_insert)
+            mappings_to_insert.append({
+                "note_id": note_id,
+                "cluster_id": cluster_id
+            })
+
+        # 🛡️ [수정 3 핵심] 인서트 데드락 방지! 
+        # MySQL이 자물쇠를 예쁘게 차례대로 걸 수 있도록 note_id 순서대로 정렬합니다.
+        mappings_to_insert.sort(key=lambda x: x["note_id"])
+        
+        # 레포지토리에 만들어두신 bulk_insert 함수 활용
+        self.clustering_repo.bulk_insert_note_cluster_mappings(db, mappings_to_insert)
         assigned_count = len(mappings_to_insert)
 
         logger.info(
