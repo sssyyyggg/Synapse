@@ -56,3 +56,29 @@ export const logOut = async () => {
   return apiClient<void>('/api/auth/logout', { method: 'POST' });
 };
 
+export interface ResetPasswordRequestData {
+  email: string;
+}
+
+export interface ResetPasswordData {
+  token: string;
+  newPassword: string;
+}
+
+export const resetPasswordRequest = async (data: ResetPasswordRequestData) => {
+  const response = await fetch('/api/auth/password/reset-request', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  return handleResponse<string>(response);
+};
+
+export const resetPassword = async (data: ResetPasswordData) => {
+  const response = await fetch('/api/auth/password/reset', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  return handleResponse<string>(response);
+};

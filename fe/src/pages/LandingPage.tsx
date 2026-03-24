@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { signUp, logIn, type ApiResponse } from '../shared/api/auth';
+import { signUp, logIn, resetPasswordRequest, type ApiResponse } from '../shared/api/auth';
 import { useAuthStore } from '../shared/store/authStore';
 import { useAlertStore } from '../shared/store/alertStore';
 import { TelescopeSvg } from '../components/TelescopeSvg';
@@ -13,6 +13,11 @@ const LandingPage = () => {
   const [showModalForm, setShowModalForm] = useState(false);
   const [animationStage, setAnimationStage] = useState<'idle' | 'zooming' | 'blackout' | 'modal' | 'searching' | 'shutter-closing' | 'shutter-opening'>('idle');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
+  
+  const [isForgotPassword, setIsForgotPassword] = useState(false);
+  const [forgotPasswordEmail, setForgotPasswordEmail] = useState('');
+  const [isPasswordResetRequesting, setIsPasswordResetRequesting] = useState(false);
+  const [passwordResetSuccess, setPasswordResetSuccess] = useState('');
 
   const handleConnectClick = () => {
     setAnimationStage('zooming');
@@ -104,6 +109,23 @@ const LandingPage = () => {
     } catch (err: any) {
       const errorResult = err as ApiResponse<any>;
       setError(errorResult.message || '회원가입 중 오류가 발생했습니다.');
+    }
+  };
+
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setPasswordResetSuccess('');
+    setIsPasswordResetRequesting(true);
+
+    try {
+      await resetPasswordRequest({ email: forgotPasswordEmail });
+      setPasswordResetSuccess('비밀번호 재설정 이메일이 발송되었습니다. 이메일을 확인해주세요.');
+    } catch (err: any) {
+      const errorResult = err as ApiResponse<any>;
+      setError(errorResult.message || '요청 중 오류가 발생했습니다.');
+    } finally {
+      setIsPasswordResetRequesting(false);
     }
   };
 
@@ -245,7 +267,7 @@ const LandingPage = () => {
 
             <div className="mb-6 text-center">
               <h3 className="text-xl font-bold text-white tracking-widest uppercase drop-shadow-[0_0_8px_rgba(255,255,255,0.8)]">
-                {isLogin ? 'Sign In' : 'Sign Up'}
+                {isForgotPassword ? 'Reset Password' : isLogin ? 'Sign In' : 'Sign Up'}
               </h3>
               <div className="w-12 h-1 bg-blue-500 mx-auto mt-2 rounded shadow-[0_0_10px_rgba(56,189,248,0.8)]"></div>
             </div>
@@ -255,8 +277,50 @@ const LandingPage = () => {
                 {error}
               </div>
             )}
+            
+            {passwordResetSuccess && (
+              <div className="mb-4 text-xs text-blue-300 bg-blue-900/30 border border-blue-500/50 p-2 rounded break-keep text-center">
+                {passwordResetSuccess}
+              </div>
+            )}
 
-            {isLogin ? (
+            {isForgotPassword ? (
+              /* Forgot Password Form */
+              <form onSubmit={handleForgotPassword} className="space-y-4">
+                <div>
+                  <label className="block text-[10px] font-bold text-blue-300 tracking-widest uppercase mb-1">Email</label>
+                  <input
+                    type="email"
+                    value={forgotPasswordEmail}
+                    onChange={(e) => setForgotPasswordEmail(e.target.value)}
+                    placeholder="name@example.com"
+                    className="w-full bg-[#0a0f18]/80 border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600 backdrop-blur-sm"
+                    required
+                    disabled={isPasswordResetRequesting}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={isPasswordResetRequesting}
+                  className="w-full bg-blue-600/90 text-white rounded py-2 text-sm font-bold tracking-widest hover:bg-blue-500 transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] backdrop-blur-sm mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isPasswordResetRequesting ? 'REQUESTING...' : 'SEND RESET LINK'}
+                </button>
+                <div className="text-center mt-3">
+                  <span
+                    className="text-[10px] font-bold text-blue-400 cursor-pointer hover:text-blue-300 transition-colors uppercase tracking-widest"
+                    onClick={() => {
+                      setIsForgotPassword(false);
+                      setIsLogin(true);
+                      setError('');
+                      setPasswordResetSuccess('');
+                    }}
+                  >
+                    Return to Login
+                  </span>
+                </div>
+              </form>
+            ) : isLogin ? (
               /* Login Form */
               <form onSubmit={handleLogin} className="space-y-4">
                 <div>
@@ -292,12 +356,22 @@ const LandingPage = () => {
                 </button>
 
                 <div className="flex justify-between items-center mt-3 px-1">
-                  <div className="text-[10px] text-slate-400 hover:text-white transition-colors cursor-pointer uppercase tracking-wider">
+                  <div 
+                    className="text-[10px] text-slate-400 hover:text-white transition-colors cursor-pointer uppercase tracking-wider"
+                    onClick={() => {
+                      setIsForgotPassword(true);
+                      setError('');
+                      setPasswordResetSuccess('');
+                    }}
+                  >
                     Forgot password?
                   </div>
                   <div
                     className="text-[10px] font-bold text-blue-400 cursor-pointer hover:text-blue-300 transition-colors tracking-widest uppercase"
-                    onClick={() => setIsLogin(false)}
+                    onClick={() => {
+                      setIsLogin(false);
+                      setError('');
+                    }}
                   >
                     Create Account
                   </div>
@@ -406,7 +480,10 @@ const LandingPage = () => {
                   <span className="text-[10px] text-slate-500 uppercase tracking-widest">Already have an account? </span>
                   <span
                     className="text-[10px] font-bold text-blue-400 cursor-pointer hover:text-blue-300 transition-colors uppercase tracking-widest"
-                    onClick={() => setIsLogin(true)}
+                    onClick={() => {
+                      setIsLogin(true);
+                      setError('');
+                    }}
                   >
                     Return to Login
                   </span>
