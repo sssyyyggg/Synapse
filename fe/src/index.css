@@ -51,34 +51,22 @@ body {
   background-color: rgba(255, 255, 255, 0.3);
 }
 
-/* --- View Transitions: Telescope Reveal Effect --- */
+/* --- View Transitions: Cinematic Transition Control --- */
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation: none;
+  animation-duration: 0.5s;
   mix-blend-mode: normal;
 }
 
+/* 
+   We now handle the telescope/aperture reveal manually in LandingPage.tsx.
+   The global CSS transition is kept minimal (simple cross-fade) to avoid 
+   conflicting with the manual shutter animation.
+*/
 ::view-transition-old(root) {
-  z-index: 1; /* Keep the old page (starry sky) in the background */
+  opacity: 1;
 }
 
 ::view-transition-new(root) {
-  z-index: 2; /* Reveal the new page (workspace) over it */
-  animation: telescope-reveal 1.5s cubic-bezier(0.25, 1, 0.5, 1) forwards;
-}
-
-@keyframes telescope-reveal {
-  0% {
-    clip-path: circle(0% at 50% 100%);
-  }
-  40% {
-    clip-path: circle(15% at 50% 50%);
-  }
-  70% {
-    /* Slight pause/focusing effect */
-    clip-path: circle(20% at 50% 50%);
-  }
-  100% {
-    clip-path: circle(150% at 50% 50%);
-  }
+  opacity: 1;
 }

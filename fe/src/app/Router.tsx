@@ -8,12 +8,8 @@ const LandingPage = lazy(() => import('@/pages/LandingPage'));
 const WorkspacePage = lazy(() => import('@/pages/WorkspacePage'));
 const OAuth2RedirectHandler = lazy(() => import('@/pages/OAuth2RedirectHandler'));
 
-// 페이지 로딩 시 띄워줄 fallback UI
-const LoadingFallback = () => (
-  <div className="h-screen w-full flex items-center justify-center bg-black text-white text-sm">
-    우주를 불러오는 중...
-  </div>
-);
+// 페이지 로딩 시 띄워줄 fallback UI (사용자의 요청으로 로딩 화면 삭제)
+const LoadingFallback = () => null;
 
 export const router = createBrowserRouter([
   {

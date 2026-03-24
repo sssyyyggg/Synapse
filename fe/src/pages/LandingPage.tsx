@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { signUp, logIn, type ApiResponse } from '../shared/api/auth';
 import { useAuthStore } from '../shared/store/authStore';
 import { useAlertStore } from '../shared/store/alertStore';
+import { TelescopeSvg } from '../components/TelescopeSvg';
 import './LandingPage.css';
 
 const LandingPage = () => {
@@ -10,9 +11,20 @@ const LandingPage = () => {
   const setToken = useAuthStore((state) => state.setToken);
   const [isLogin, setIsLogin] = useState(true);
   const [showModalForm, setShowModalForm] = useState(false);
+  const [animationStage, setAnimationStage] = useState<'idle' | 'zooming' | 'blackout' | 'modal' | 'searching' | 'shutter-closing' | 'shutter-opening'>('idle');
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   const handleConnectClick = () => {
-    setShowModalForm(true);
+    setAnimationStage('zooming');
+    // Start revealing the portal (circle) after 800ms, while it's still zooming (1.2s in CSS)
+    setTimeout(() => {
+      setAnimationStage('blackout');
+      // Let the portal (circle) open completely (0.5s in CSS) before showing modal content
+      setTimeout(() => {
+        setAnimationStage('modal');
+        setShowModalForm(true);
+      }, 600);
+    }, 800);
   };
 
   // Login form state
@@ -29,21 +41,39 @@ const LandingPage = () => {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setIsLoggingIn(true);
 
     try {
       const response = await logIn({ email: loginEmail, password: loginPassword });
-      setToken(response.data.accessToken);
+      const token = response.data.accessToken;
 
-      // Use document.startViewTransition if supported, otherwise normal navigate
-      if ('startViewTransition' in document) {
-        (document as any).startViewTransition(() => {
-          navigate('/app');
-        });
-      } else {
-        navigate('/app');
-      }
+      // Stage 1: Search for workspace (Panning)
+      setAnimationStage('searching');
+
+      setTimeout(() => {
+        // Stage 2: Shutter Close (Iris pinch)
+        setAnimationStage('shutter-closing');
+
+        setTimeout(() => {
+          // Stage 3: Shutter Open (Reveal workspace)
+          setAnimationStage('shutter-opening');
+
+          setTimeout(() => {
+            // Stage 4: Final Navigation
+            setToken(token);
+            if ('startViewTransition' in document) {
+              (document as any).startViewTransition(() => {
+                navigate('/app');
+              });
+            } else {
+              navigate('/app');
+            }
+          }, 1000); // Wait for opening animation to cover screen
+        }, 600); // Shutter close duration
+      }, 1500); // Searching duration
+
     } catch (err: any) {
-      // Cast the caught error to an ApiResponse to read errorCode
+      setIsLoggingIn(false);
       const errorResult = err as ApiResponse<any>;
       if (errorResult.errorCode === 'A002' || errorResult.errorCode === 'U001') {
         setError('이메일 또는 비밀번호가 일치하지 않습니다.');
@@ -79,9 +109,9 @@ const LandingPage = () => {
 
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-4 relative overflow-hidden font-sans">
-      
+
       {/* Background Falling Stars */}
-      <div className="landing-space-bg">
+      <div className={`landing-space-bg transition-opacity duration-1000 ${animationStage !== 'idle' ? 'opacity-0' : 'opacity-100'}`}>
         <div className="static-stars" />
         <div className="falling-star star-1"></div>
         <div className="falling-star star-2"></div>
@@ -91,7 +121,7 @@ const LandingPage = () => {
         <div className="falling-star star-6"></div>
       </div>
 
-      <div className="absolute top-1/4 text-center z-10 w-full pointer-events-none transition-opacity duration-700">
+      <div className={`absolute top-1/4 text-center z-10 w-full pointer-events-none transition-opacity duration-500 ${animationStage !== 'idle' ? 'opacity-0' : 'opacity-100'}`}>
         <h2 className="text-xl font-medium tracking-[0.2em] mb-2 text-blue-300">Project</h2>
         <h1 className="text-6xl font-black tracking-[0.4em] text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-600 drop-shadow-[0_0_15px_rgba(56,189,248,0.5)]">
           SYNAPSE
@@ -99,14 +129,22 @@ const LandingPage = () => {
       </div>
 
       <div className="flex w-full max-w-5xl mt-32 relative z-10 items-center justify-between pointer-events-none">
-        
-        <div className="flex-1"></div>
+
+        {/* Telescope SVG (Left Side) - scales massively when zooming into the eyepiece hole */}
+        <div className="flex-1 flex justify-end mr-10 md:mr-24 items-center pointer-events-none">
+          <div className="w-[300px] h-[300px] md:w-[450px] md:h-[450px] relative">
+            <TelescopeSvg
+              className={`w-full h-full drop-shadow-[0_0_30px_rgba(56,189,248,0.15)] opacity-90 transition-all pointer-events-auto 
+                ${animationStage !== 'idle' ? 'telescope-zoom-active' : 'fade-in zoom-in duration-1000 hover:scale-[1.03] hover:drop-shadow-[0_0_50px_rgba(56,189,248,0.4)]'}`}
+            />
+          </div>
+        </div>
 
         {/* Initial Connect Button (Right Side) */}
         {!showModalForm && (
-          <div className="w-[360px] flex flex-col items-center justify-center mr-10 animate-fade-in pointer-events-auto">
+          <div className={`w-[360px] flex flex-col items-center justify-center mr-10 animate-fade-in transition-opacity duration-300 pointer-events-auto ${animationStage !== 'idle' ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
             <p className="text-slate-400 text-sm mb-4 tracking-widest uppercase">System Online</p>
-            <button 
+            <button
               onClick={handleConnectClick}
               className="px-8 py-4 bg-blue-900/30 border border-blue-500/50 rounded-full text-blue-300 font-bold tracking-[0.2em] hover:bg-blue-600/50 hover:text-white hover:scale-105 transition-all shadow-[0_0_30px_rgba(56,189,248,0.2)] hover:shadow-[0_0_50px_rgba(56,189,248,0.6)] backdrop-blur-sm"
             >
@@ -117,19 +155,88 @@ const LandingPage = () => {
 
       </div>
 
+      {/* Blackout overlay with circular hole reveal */}
+      <div
+        className={`portal-overlay ${animationStage !== 'idle' && animationStage !== 'zooming' ? 'portal-overlay-active' : ''
+          } ${animationStage === 'searching' ? 'portal-searching' : ''} ${animationStage === 'shutter-opening' ? 'portal-overlay-expanding' : ''}`}
+      />
+
       {/* Login Modal Overlay */}
       {showModalForm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#020617]/40 backdrop-blur-md animate-in fade-in duration-500 fill-mode-both">
-          
-          <div className="w-[360px] bg-[#0a0f18]/90 border border-blue-500/30 rounded-xl p-8 shadow-[0_0_50px_rgba(0,0,0,0.8),inset_0_0_20px_rgba(56,189,248,0.1)] relative zoom-in-[0.98] animate-in duration-500 fill-mode-both">
-            
+        <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-hidden">
+          {/* Circular portal background with stars and lens effect */}
+          <div className={`portal-border 
+            ${animationStage === 'searching' ? 'portal-searching' : ''} 
+            ${animationStage === 'shutter-closing' || animationStage === 'shutter-opening' ? 'portal-shutter-active' : ''}`}>
+
+            {/* Stars inside the telescope view (Hide when shutter starts closing) */}
+            <div className={`transition-opacity duration-300 ${animationStage === 'shutter-closing' || animationStage === 'shutter-opening' ? 'opacity-0' : 'opacity-100'}`}>
+              <div className="portal-star star-p1"></div>
+              <div className="portal-star star-p2"></div>
+              <div className="portal-star star-p3"></div>
+              <div className="portal-star star-p4"></div>
+              <div className="portal-star star-p5"></div>
+              <div className="portal-star star-p6"></div>
+              <div className="portal-star star-p7"></div>
+              <div className="portal-star star-p8"></div>
+              <div className="portal-star star-p9"></div>
+              <div className="portal-star star-p10"></div>
+              <div className="portal-star star-p11"></div>
+              <div className="portal-star star-p12"></div>
+              <div className="portal-star star-p13"></div>
+              <div className="portal-star star-p14"></div>
+              <div className="portal-star star-p15"></div>
+            </div>
+
+            {/* Workspace Preview Mockup (Expanding from center on reveal) */}
+            <div className="workspace-mockup absolute inset-0 z-0">
+              <div className="mock-workspace-bg"></div>
+              <div className="mock-sidebar"></div>
+              <div className="mock-graph-container">
+                <div className="mock-node n1"></div>
+                <div className="mock-node n2"></div>
+                <div className="mock-node n3"></div>
+                <div className="mock-link l1"></div>
+              </div>
+              <div className="mock-editor">
+                <div className="mock-line w-[80%]"></div>
+                <div className="mock-line w-[60%]"></div>
+                <div className="mock-line w-[90%]"></div>
+              </div>
+            </div>
+
+            {/* Aperture Shutter Blades */}
+            <div className={`shutter-container ${animationStage === 'shutter-closing' ? 'shutter-close' : ''} ${animationStage === 'shutter-opening' ? 'shutter-open' : ''}`}>
+              <div className="shutter-blade blade-1"></div>
+              <div className="shutter-blade blade-2"></div>
+              <div className="shutter-blade blade-3"></div>
+              <div className="shutter-blade blade-4"></div>
+              <div className="shutter-blade blade-5"></div>
+              <div className="shutter-blade blade-6"></div>
+              <div className="shutter-blade blade-7"></div>
+              <div className="shutter-blade blade-8"></div>
+            </div>
+
+            {/* Inner lens glare/reflection */}
+            <div className="portal-lens-glare"></div>
+            <div className="portal-lens-rim"></div>
+
+            {/* Telescope Reticle (Crosshair) */}
+            <div className="portal-reticle portal-reticle-h"></div>
+            <div className="portal-reticle portal-reticle-v"></div>
+            <div className="portal-reticle-center"></div>
+          </div>
+
+          <div className={`w-[360px] relative z-10 transition-all duration-500 ${animationStage === 'searching' || animationStage === 'shutter-closing' || animationStage === 'shutter-opening' ? 'opacity-0 scale-95 pointer-events-none' : 'animate-in fade-in zoom-in'}`}>
+
             {/* Close Modal Button */}
-            <button 
+            <button
               type="button"
               onClick={() => {
                 setShowModalForm(false);
+                setAnimationStage('idle');
               }}
-              className="absolute top-4 right-4 text-slate-500 hover:text-white transition-colors"
+              className="absolute -top-12 right-0 text-slate-500 hover:text-white transition-colors"
             >
               <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -161,6 +268,7 @@ const LandingPage = () => {
                     placeholder="name@example.com"
                     className="w-full bg-[#0a0f18]/80 border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600 backdrop-blur-sm"
                     required
+                    disabled={isLoggingIn}
                   />
                 </div>
                 <div>
@@ -172,13 +280,15 @@ const LandingPage = () => {
                     placeholder="••••••••"
                     className="w-full bg-[#0a0f18]/80 border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600 backdrop-blur-sm"
                     required
+                    disabled={isLoggingIn}
                   />
                 </div>
                 <button
                   type="submit"
-                  className="w-full bg-blue-600/90 text-white rounded py-2 text-sm font-bold tracking-widest hover:bg-blue-500 transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] backdrop-blur-sm mt-2"
+                  disabled={isLoggingIn}
+                  className="w-full bg-blue-600/90 text-white rounded py-2 text-sm font-bold tracking-widest hover:bg-blue-500 transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] backdrop-blur-sm mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  ACCESS
+                  {isLoggingIn ? 'AUTHENTICATING...' : 'ACCESS'}
                 </button>
 
                 <div className="flex justify-between items-center mt-3 px-1">
