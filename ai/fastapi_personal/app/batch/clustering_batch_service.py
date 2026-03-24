@@ -174,15 +174,17 @@ class ClusteringBatchService:
         # recluster 직전에 기존 mapping 삭제
         self.clustering_repo.delete_user_note_cluster_mappings(db, user_id)
 
-        assigned_count = 0
+        mappings_to_insert = []
         for note_id, label in zip(note_ids, labels):
             cluster_id = cluster_idx_to_id[int(label)]
-            self.clustering_repo.upsert_note_cluster_mapping(
-                db=db,
-                note_id=note_id,
-                cluster_id=cluster_id,
+            mappings_to_insert.append(
+                {
+                    "note_id": note_id,
+                    "cluster_id": cluster_id,
+                }
             )
-            assigned_count += 1
+        self.clustering_repo.bulk_insert_note_cluster_mappings(db, rows=mappings_to_insert)
+        assigned_count = len(mappings_to_insert)
 
         logger.info(
             "Reclustered user_id=%s, notes=%s, k=%s, session_id=%s, assigned_count=%s",
