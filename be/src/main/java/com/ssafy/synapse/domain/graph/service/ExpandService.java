@@ -159,7 +159,7 @@ public class ExpandService {
                 .toList();
 
         return new ExpandResponse(
-                edgeSession.getEdgeSessionId(),
+                baseNote.getNoteId(),
                 nodes,
                 edgeDtos
         );
