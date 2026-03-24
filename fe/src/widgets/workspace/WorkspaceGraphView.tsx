@@ -490,6 +490,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       });
   }
 
+  // Map graph IDs to valid RDBMS noteIds for LLM and Manual connections
+  const validNoteIdsForBusiness = multiSelectedNodeIds
+    .map(graphId => nodesData.find(n => n.id === graphId)?.noteId)
+    .filter(Boolean) as string[];
+
   return (
     <div className="w-full h-full relative bg-transparent overflow-hidden">
       {/* Container for SVG */}
@@ -595,15 +600,14 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       <LLMBottomPanel
         isVisible={!!selectedNodeId || isMultiSelectMode}
         isMultiSelectMode={isMultiSelectMode}
-        selectedNodeIds={multiSelectedNodeIds}
+        selectedNodeIds={validNoteIdsForBusiness}
         onDeleteAll={() => {
-          console.log("모두 삭제", multiSelectedNodeIds);
           setMultiSelectedNodeIds([]);
           setIsMultiSelectMode(false);
         }}
         onManualConnect={() => {
           if (onManualConnect) {
-            onManualConnect(multiSelectedNodeIds);
+            onManualConnect(validNoteIdsForBusiness);
           }
         }}
         onClearAll={() => setMultiSelectedNodeIds([])}
@@ -615,7 +619,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         }}
         onSendComplete={(prompt, answer) => {
           if (onLLMComplete) {
-            onLLMComplete(prompt, answer, multiSelectedNodeIds.length > 0 ? multiSelectedNodeIds : (selectedNodeId ? [selectedNodeId] : []));
+            onLLMComplete(prompt, answer, validNoteIdsForBusiness);
           }
           setMultiSelectedNodeIds([]);
           setIsMultiSelectMode(false);
