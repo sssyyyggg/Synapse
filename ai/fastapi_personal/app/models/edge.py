@@ -10,7 +10,7 @@ class Edge(Base):
 
     edge_id = Column(BigInteger, primary_key=True, index=True)
     edge_session_id = Column(BigInteger, ForeignKey("edge_session.edge_session_id"), nullable=False, index=True)
-    note1_id = Column('note1id', BigInteger, nullable=False, index=True)
-    note2_id = Column('note2id', BigInteger, nullable=False, index=True)
+    note1_id = Column("note1id", BigInteger, nullable=False, index=True)
+    note2_id = Column("note2id", BigInteger, nullable=False, index=True)
     similarity_score = Column(Float, nullable=False)
-    is_auto_connected = Column(Boolean, nullable=False, default=False)
+    is_auto_connected = Column(Boolean, nullable=False, default=True)
