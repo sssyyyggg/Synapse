@@ -51,9 +51,9 @@ class KafkaIngestWorker:
                         )
                     else:
                         print(
-                            f"[KAFKA][INGEST] duplicate job ignored: "
+                            f"[KAFKA][INGEST] existing job reset to PENDING: "
                             f"note_id={event.noteId}, user_id={event.userId}"
-                        )
+    )
 
                     await self.consumer.commit()
                     print(f"[KAFKA][INGEST] committed offset for note_id={event.noteId}")
