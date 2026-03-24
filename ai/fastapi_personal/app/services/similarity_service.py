@@ -44,14 +44,7 @@ class SimilarityService:
         if not scores:
             return 1.0
 
-        prepared: list[tuple[int, list[float]]] = []
-        for note_id, embedding in note_embeddings:
-            prepared.append((note_id, l2_normalize(embedding) if normalize else embedding))
-
-        results: list[tuple[int, int, float]] = []
-        for (note1_id, vec1), (note2_id, vec2) in combinations(prepared, 2):
-            score = cosine_similarity(vec1, vec2)
-            results.append((note1_id, note2_id, score))
-
-        results.sort(key=lambda x: x[2], reverse=True)
-        return results
+        sorted_scores = sorted(scores, reverse=True)
+        keep_count = max(1, int(len(sorted_scores) * keep_top_ratio))
+        index = min(keep_count - 1, len(sorted_scores) - 1)
+        return sorted_scores[index]
