@@ -111,6 +111,28 @@ class EdgeRepository:
 
         return True
 
+    def pair_has_manual_override(self, db: Session, user_id: int, note1_id: int, note2_id: int) -> bool:
+        left, right = self.normalize_pair(note1_id, note2_id)
+
+        connect_stmt = select(ManualConnect.manual_connect_id).where(
+            ManualConnect.user_id == user_id,
+            (
+                ((ManualConnect.note1_id == left) & (ManualConnect.note2_id == right))
+                | ((ManualConnect.note1_id == right) & (ManualConnect.note2_id == left))
+            ),
+        ).limit(1)
+        if db.execute(connect_stmt).scalar_one_or_none() is not None:
+            return True
+
+        disconnect_stmt = select(ManualDisconnect.manual_disconnect_id).where(
+            ManualDisconnect.user_id == user_id,
+            (
+                ((ManualDisconnect.note1_id == left) & (ManualDisconnect.note2_id == right))
+                | ((ManualDisconnect.note1_id == right) & (ManualDisconnect.note2_id == left))
+            ),
+        ).limit(1)
+        return db.execute(disconnect_stmt).scalar_one_or_none() is not None
+
     def upsert_edge(
         self,
         db: Session,

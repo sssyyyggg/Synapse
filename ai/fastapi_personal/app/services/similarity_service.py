@@ -16,7 +16,6 @@ class SimilarityService:
         base = l2_normalize(new_embedding) if normalize else new_embedding
 
         results: list[tuple[int, int, float]] = []
-
         for other_note_id, other_embedding in candidate_embeddings:
             vec = l2_normalize(other_embedding) if normalize else other_embedding
             score = cosine_similarity(base, vec)
@@ -45,11 +44,14 @@ class SimilarityService:
         if not scores:
             return 1.0
 
-        sorted_scores = sorted(scores)
-        drop_ratio = 1.0 - keep_top_ratio
-        idx = int(drop_ratio * len(sorted_scores))
+        prepared: list[tuple[int, list[float]]] = []
+        for note_id, embedding in note_embeddings:
+            prepared.append((note_id, l2_normalize(embedding) if normalize else embedding))
 
-        if idx >= len(sorted_scores):
-            idx = len(sorted_scores) - 1
+        results: list[tuple[int, int, float]] = []
+        for (note1_id, vec1), (note2_id, vec2) in combinations(prepared, 2):
+            score = cosine_similarity(vec1, vec2)
+            results.append((note1_id, note2_id, score))
 
-        return sorted_scores[idx]
+        results.sort(key=lambda x: x[2], reverse=True)
+        return results

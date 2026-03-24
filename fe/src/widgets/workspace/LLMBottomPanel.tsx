@@ -1,0 +1,159 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { sendToLLM } from '../../shared/api/llm';
+
+interface LLMBottomPanelProps {
+  isVisible: boolean;
+  isMultiSelectMode: boolean;
+  selectedNodeIds: string[];
+  onClearAll?: () => void;
+  onCancelMode?: () => void;
+  onSendComplete?: () => void;
+  onDeleteAll?: () => void;
+  onManualConnect?: () => void;
+}
+
+const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
+  isVisible,
+  isMultiSelectMode,
+  selectedNodeIds,
+  onClearAll,
+  onCancelMode,
+  onSendComplete,
+  onDeleteAll,
+  onManualConnect
+}) => {
+  const [prompt, setPrompt] = useState('');
+  const [isSending, setIsSending] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const handleSend = async () => {
+    if (!prompt.trim() || selectedNodeIds.length === 0) return;
+    
+    setIsSending(true);
+    try {
+      const res = await sendToLLM({
+        noteIds: selectedNodeIds,
+        prompt: prompt.trim()
+      });
+      if (res.success) {
+        setPrompt('');
+        if (onSendComplete) onSendComplete();
+      }
+    } catch (e) {
+      console.error('Failed to send to LLM', e);
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  const handleInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    setPrompt(e.target.value);
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = Math.min(Math.max(textareaRef.current.scrollHeight, 48), 200) + 'px';
+    }
+  };
+
+  useEffect(() => {
+    if (prompt === '' && textareaRef.current) {
+      textareaRef.current.style.height = '48px';
+    }
+  }, [prompt]);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      if (e.nativeEvent.isComposing) return;
+      e.preventDefault();
+      handleSend();
+    }
+  };
+
+  return (
+    <div 
+      className={`absolute bottom-10 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-3 w-[600px] max-w-[90vw] transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]
+        ${isVisible ? 'translate-y-0 opacity-100 pointer-events-auto' : 'translate-y-12 opacity-0 pointer-events-none'}`}
+    >
+      
+      {/* Selection Info & Controls */}
+      <div className="flex justify-between items-center w-full px-2">
+        <span className="text-sm font-medium text-slate-300 bg-slate-800/80 backdrop-blur-md px-4 py-1.5 rounded-full border border-slate-700 shadow-lg flex items-center gap-2">
+          선택된 노트: <span className="text-sky-400 font-bold text-base">{selectedNodeIds.length}</span>개
+        </span>
+        
+        {isMultiSelectMode && (
+          <div className="flex gap-2">
+            {selectedNodeIds.length === 2 && (
+              <button
+                onClick={onManualConnect}
+                className="text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-pink-500 backdrop-blur-md px-3 py-1.5 rounded-full border border-purple-500 hover:scale-105 transition-all shadow-[0_0_15px_rgba(168,85,247,0.4)] shrink-0"
+              >
+                수동 연결
+              </button>
+            )}
+            <button 
+              onClick={onDeleteAll}
+              className="text-xs font-bold text-red-300 bg-red-900/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-red-800 hover:bg-red-800 hover:text-white transition-all shadow-lg shrink-0"
+            >
+              모두 삭제
+            </button>
+            <button 
+              onClick={onClearAll}
+              className="text-xs font-medium text-slate-300 bg-slate-800/80 backdrop-blur-md px-3 py-1.5 rounded-full border border-slate-700 hover:bg-slate-700 hover:text-white transition-all shadow-lg shrink-0"
+            >
+              모두 해제
+            </button>
+            <button 
+              onClick={onCancelMode}
+              className="text-xs font-medium text-red-300 bg-red-900/40 backdrop-blur-md px-3 py-1.5 rounded-full border border-red-800/50 hover:bg-red-800/60 hover:text-red-100 transition-all shadow-lg shrink-0"
+            >
+              취소
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Main Panel */}
+      <div className="w-full bg-slate-900/90 backdrop-blur-xl border border-slate-600/60 shadow-[0_8px_32px_rgba(0,0,0,0.6)] rounded-2xl p-2.5 flex items-end gap-2 transition-all">
+
+        {/* Text Input */}
+        <div className="flex-1 relative flex items-center">
+          <textarea
+            ref={textareaRef}
+            className="w-full bg-slate-950/50 border border-slate-700 text-slate-100 placeholder-slate-400 rounded-xl px-4 py-[14px] focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all shadow-inner resize-none leading-relaxed"
+            style={{ height: '48px', minHeight: '48px', maxHeight: '200px', overflowY: 'auto' }}
+            placeholder="선택한 노트들에 대해 질문하거나 지시하세요..."
+            value={prompt}
+            onChange={handleInput}
+            onKeyDown={handleKeyDown}
+            disabled={isSending}
+            rows={1}
+          />
+        </div>
+
+        {/* Send Button */}
+        <button
+          onClick={handleSend}
+          disabled={!prompt.trim() || selectedNodeIds.length === 0 || isSending}
+          className={`h-12 w-12 flex items-center justify-center rounded-xl transition-all shrink-0
+            ${!prompt.trim() || selectedNodeIds.length === 0 || isSending 
+              ? 'bg-slate-800 border border-slate-700 text-slate-500 cursor-not-allowed opacity-50' 
+              : 'bg-blue-600 hover:bg-blue-500 border border-blue-400 text-white shadow-[0_0_15px_rgba(37,99,235,0.4)] hover:scale-105'
+          }`}
+        >
+          {isSending ? (
+            <svg className="animate-spin w-5 h-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+          ) : (
+            <svg className="w-5 h-5 ml-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+            </svg>
+          )}
+        </button>
+      </div>
+    </div>
+  );
+};
+
+export default LLMBottomPanel;

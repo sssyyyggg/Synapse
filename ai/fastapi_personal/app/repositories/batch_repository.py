@@ -127,12 +127,19 @@ class BatchRepository:
             if cluster_assignment_stats["total_notes_with_embedding"] > 0 and cluster_assignment_stats["unmapped_ratio"] >= 0.3:
                 return True, "high_unmapped_note_ratio"
 
-        # 3) 기존 재학습 조건
-        if stats.notes_after_last_session >= 3:
-            return True, "enough_new_notes"
+        if stats.total_notes <= 10 and stats.notes_after_last_session >= 2:
+            return True, 'initial_small_user_2_new_notes'
 
-        # 필요하면 시간 기반 조건 추가 가능
-        return False, "skip"
+        if stats.notes_after_last_session >= 5:
+            return True, 'new_notes_gte_5'
+
+        if elapsed >= timedelta(hours=6):
+            return True, 'elapsed_6_hours'
+
+        if note_growth_ratio >= 0.10:
+            return True, 'note_growth_ratio_gte_10_percent'
+
+        return False, 'skip'
 
     def get_user_note_embeddings(
         self,

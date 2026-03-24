@@ -21,23 +21,24 @@ class PersonalAnalysisService:
     def process_embedding_generated(self, db: Session, event: EmbeddingGeneratedEvent) -> dict:
         note = self.note_repo.get_note_by_id(db, event.note_id)
         if note is None:
-            raise ValueError(f"Note not found: {event.note_id}")
+            raise ValueError(f'Note not found: {event.note_id}')
 
         if note.user_id != event.user_id:
             raise ValueError(
-                f"user_id mismatch: note.user_id={note.user_id}, event.user_id={event.user_id}"
+                f'user_id mismatch: note.user_id={note.user_id}, event.user_id={event.user_id}'
             )
 
         embedding_row = self.note_repo.get_note_embedding_by_note_id(db, event.note_id)
         if embedding_row is None:
-            raise ValueError(f"Embedding not found for note_id={event.note_id}")
+            raise ValueError(f'Embedding not found for note_id={event.note_id}')
 
-        new_embedding = embedding_row.embed1
+        active_edge_session = self.edge_repo.get_active_edge_session_by_user_id(db, event.user_id)
+        new_edge_session = self.edge_repo.create_edge_session(db, event.user_id)
 
         # 1) active cluster session 기반 cluster 추론
         clustering_session = self.clustering_repo.get_active_session_by_user_id(db, event.user_id)
-        if clustering_session is None:
-            raise ValueError(f"Active clustering session not found for user_id={event.user_id}")
+        assigned_cluster_id: int | None = None
+        assignment_score: float | None = None
 
         clusters = self.clustering_repo.get_clusters_by_session_id(db, clustering_session.session_id)
         if not clusters:

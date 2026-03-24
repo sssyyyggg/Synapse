@@ -85,16 +85,16 @@ class ClusteringBatchService:
 
                 reclustered_users += 1
                 details.append({
-                    "user_id": user_id,
-                    "status": "reclustered",
-                    "reason": reason,
+                    'user_id': user_id,
+                    'status': 'reclustered',
+                    'reason': reason,
                     **result,
                     **cluster_assignment_stats,
                 })
             except Exception as e:
                 db.rollback()
                 skipped_users += 1
-                logger.exception("Failed to recluster user_id=%s: %s", user_id, e)
+                logger.exception('Failed to recluster user_id=%s: %s', user_id, e)
                 details.append({
                     "user_id": user_id,
                     "status": "failed",
@@ -104,10 +104,10 @@ class ClusteringBatchService:
                 })
 
         return {
-            "scanned_users": scanned_users,
-            "reclustered_users": reclustered_users,
-            "skipped_users": skipped_users,
-            "details": details,
+            'scanned_users': scanned_users,
+            'reclustered_users': reclustered_users,
+            'skipped_users': skipped_users,
+            'details': details,
         }
 
     def _recluster_user(
@@ -159,7 +159,7 @@ class ClusteringBatchService:
             assigned_count += 1
 
         logger.info(
-            "Reclustered user_id=%s, notes=%s, k=%s, session_id=%s, assigned_count=%s",
+            'Reclustered user_id=%s, notes=%s, k=%s, session_id=%s, assigned_count=%s',
             user_id,
             len(embeddings),
             k,
@@ -168,8 +168,8 @@ class ClusteringBatchService:
         )
 
         return {
-            "total_notes": len(embeddings),
-            "k": k,
-            "session_id": new_session.session_id,
-            "assigned_count": assigned_count,
+            'total_notes': len(embeddings),
+            'k': k,
+            'session_id': new_session.session_id,
+            'assigned_count': assigned_count,
         }

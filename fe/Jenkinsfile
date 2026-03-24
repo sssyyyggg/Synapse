@@ -11,6 +11,7 @@ pipeline {
         stage('1. 코드 가져오기 (Checkout)') {
             steps { checkout scm }
         }
+        
         stage('2. Frontend 이미지 빌드 및 Push') {
             steps {
                 dir('fe') {
@@ -24,36 +25,42 @@ pipeline {
                 }
             }
         }
+        
         stage('3. EC2 서버에 배포 (Deploy)') {
             steps {
                 dir('infra') {
-                    // [핵심 변경] 프론트엔드도 마찬가지로 .env 파일을 챙겨줍니다.
                     withCredentials([file(credentialsId: 'synapse-env-file', variable: 'ENV_FILE')]) {
                         script {
                             echo "Deploying Frontend..."
-                            sh "cp ${ENV_FILE} .env" // 복사 완료!
+                            sh "cp ${ENV_FILE} .env" // .env 파일 세팅
                             
-                            sh "docker compose pull synapse-fe"
-                            sh "docker compose up -d synapse-fe"
+                            // 💡 수정 1: Private 레포지토리 접근을 위해 로그인 세션 유지
+                            docker.withRegistry('', REGISTRY_CREDENTIALS) {
+                                // 💡 수정 2: .env 내용과 상관없이 무조건 방금 만든 latest 이미지를 쓰도록 환경변수 강제 주입
+                                sh "FE_IMAGE_TAG=latest docker compose pull synapse-fe"
+                                sh "FE_IMAGE_TAG=latest docker compose up -d synapse-fe"
+                            }
                         }
                     }
                 }
             }
         }
     }
+    
     post {
         success { echo "✅ Frontend CI/CD Pipeline Successfully Completed!" }
         failure { echo "❌ Frontend CI/CD Pipeline Failed. Please check the logs." }
 
         always {
-            // Jenkins Credentials에서 웹훅 URL을 꺼내옵니다.
             withCredentials([string(credentialsId: 'MATTERMOST_WEBHOOK_URL', variable: 'MM_WEBHOOK')]) {
                 script {
-                    def statusIcon = currentBuild.currentResult == 'SUCCESS' ? '✅' : '❌'
-                    def statusText = currentBuild.currentResult == 'SUCCESS' ? '성공' : '실패'
-                    def statusEmoji = currentBuild.currentResult == 'SUCCESS' ? ':jenkins_muscle:' : ':angry_jenkins_face:'  
+                    // 💡 수정 3: 성공 상태일 때 null이 반환되는 젠킨스의 함정 방어 (null이면 'SUCCESS' 할당)
+                    def currentResult = currentBuild.currentResult ?: 'SUCCESS'
                     
-                    // 메시지 내용 작성 (프론트엔드라면 '백엔드' 부분을 '프론트엔드'로 수정하세요)
+                    def statusIcon = currentResult == 'SUCCESS' ? '✅' : '❌'
+                    def statusText = currentResult == 'SUCCESS' ? '성공' : '실패'
+                    def statusEmoji = currentResult == 'SUCCESS' ? ':jenkins_muscle:' : ':angry_jenkins_face:'  
+                    
                     def message = """
                         # :jenkins1: 
                         아가씨/도련님, 배포가 완료되었습니다. 
@@ -61,11 +68,10 @@ pipeline {
                         # ${statusEmoji}
                         ${statusIcon} **[Synapse 프론트엔드] 배포 ${statusText}**
                         - 빌드 번호: #${env.BUILD_NUMBER}
-                        - 실행 결과: **${currentBuild.currentResult}**
+                        - 실행 결과: **${currentResult}**
                         - 확인 링크: [Jenkins 빌드 로그 보기](${env.BUILD_URL})
                     """.stripIndent()
 
-                    // cURL 명령어로 Mattermost에 JSON 데이터 전송
                     sh """
                         curl -i -X POST -H 'Content-Type: application/json' \
                         -d '{"text": "${message}"}' \
