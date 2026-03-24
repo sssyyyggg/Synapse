@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime
 
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
+from app.producers.kafka_producer import KafkaEventProducer
 from app.repositories.batch_repository import BatchRepository
 from app.repositories.clustering_repository import ClusteringRepository
 from app.services.kmeans_service import KMeansService
@@ -17,6 +20,7 @@ class ClusteringBatchService:
         self.batch_repo = BatchRepository()
         self.clustering_repo = ClusteringRepository()
         self.kmeans_service = KMeansService()
+        self.producer = KafkaEventProducer()
 
     def run_once(self, db: Session) -> dict:
         now = datetime.now()
@@ -30,15 +34,21 @@ class ClusteringBatchService:
         for user_id in user_ids:
             scanned_users += 1
             stats = self.batch_repo.get_user_clustering_stats(db, user_id)
-            should_run, reason = self.batch_repo.should_recluster(stats, now)
+            cluster_assignment_stats = self.batch_repo.get_user_cluster_assignment_stats(db, user_id)
 
-            if stats.total_notes < 2:
+            should_run, reason = self.batch_repo.should_recluster(
+                stats=stats,
+                now=now,
+                cluster_assignment_stats=cluster_assignment_stats,
+            )
+
+            if cluster_assignment_stats["total_notes_with_embedding"] < 1:
                 skipped_users += 1
                 details.append({
                     "user_id": user_id,
                     "status": "skip",
-                    "reason": "not_enough_notes",
-                    "total_notes": stats.total_notes,
+                    "reason": "no_embeddings",
+                    **cluster_assignment_stats,
                 })
                 continue
 
@@ -50,18 +60,36 @@ class ClusteringBatchService:
                     "reason": reason,
                     "total_notes": stats.total_notes,
                     "notes_after_last_session": stats.notes_after_last_session,
+                    **cluster_assignment_stats,
                 })
                 continue
 
             try:
                 result = self._recluster_user(db, user_id, stats.last_session_cluster_count)
                 db.commit()
+
+                asyncio.run(
+                    self.producer.publish(
+                        settings.KAFKA_CLUSTER_SESSION_COMPLETED_TOPIC,
+                        {
+                            "event_id": f"cluster-session-completed-{user_id}-{result['session_id']}",
+                            "event_type": "cluster-session-completed",
+                            "user_id": user_id,
+                            "session_id": result["session_id"],
+                            "cluster_count": result["k"],
+                            "assigned_count": result["assigned_count"],
+                            "occurred_at": datetime.now().isoformat(),
+                        },
+                    )
+                )
+
                 reclustered_users += 1
                 details.append({
                     "user_id": user_id,
                     "status": "reclustered",
                     "reason": reason,
                     **result,
+                    **cluster_assignment_stats,
                 })
             except Exception as e:
                 db.rollback()
@@ -72,6 +100,7 @@ class ClusteringBatchService:
                     "status": "failed",
                     "reason": str(e),
                     "total_notes": stats.total_notes,
+                    **cluster_assignment_stats,
                 })
 
         return {
@@ -88,8 +117,8 @@ class ClusteringBatchService:
         prev_k: int | None,
     ) -> dict:
         note_embeddings = self.batch_repo.get_user_note_embeddings(db, user_id)
-        if len(note_embeddings) < 2:
-            raise ValueError("Not enough embeddings to recluster")
+        if len(note_embeddings) < 1:
+            raise ValueError("No embeddings to cluster")
 
         note_ids = [note_id for note_id, _ in note_embeddings]
         embeddings = [embedding for _, embedding in note_embeddings]
@@ -105,27 +134,20 @@ class ClusteringBatchService:
             random_state=42,
         )
 
-        # 기존 active session 비활성화
         self.batch_repo.deactivate_existing_sessions(db, user_id)
-
-        # 새 session 생성
         new_session = self.batch_repo.create_clustering_session(db, user_id)
 
-        # centroid 저장
         created_clusters = self.batch_repo.create_clusters(
             db=db,
             session_id=new_session.session_id,
             centroids=centroids.tolist(),
         )
 
-        # cluster_idx -> cluster_id 매핑
         cluster_idx_to_id = {
             cluster.cluster_idx: cluster.cluster_id
             for cluster in created_clusters
         }
 
-        # 새 session 기준 mapping 생성
-        # 주의: 기존 mapping은 note_id unique 이므로 새로 전부 upsert 하면 됨
         assigned_count = 0
         for note_id, label in zip(note_ids, labels):
             cluster_id = cluster_idx_to_id[int(label)]

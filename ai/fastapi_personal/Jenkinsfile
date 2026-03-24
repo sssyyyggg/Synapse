@@ -1,0 +1,82 @@
+pipeline {
+    agent any
+    environment {
+        // 도커 허브 계정 정보 (기존 백엔드/프론트엔드와 동일하게 사용)
+        DOCKER_HUB_ID = credentials('docker-hub-id')
+        REGISTRY_CREDENTIALS = 'docker-hub-creds'
+        IMAGE_NAME = "synapse-ai-personal"
+    }
+    options { skipDefaultCheckout(false) }
+
+    stages {
+        stage('1. 코드 가져오기 (Checkout)') {
+            steps { checkout scm }
+        }
+        
+        stage('2. AI 이미지 빌드 및 Push') {
+            steps {
+                // 💡 AI 폴더 경로에 맞춰 수정하세요 (예: 'ai/fastapi_personal')
+                dir('ai/fastapi_personal') { 
+                    script {
+                        echo "AI Personal Server Build & Push Start..."
+                        docker.withRegistry('', REGISTRY_CREDENTIALS) {
+                            def aiImage = docker.build("${DOCKER_HUB_ID}/${IMAGE_NAME}:latest", "-f deployment/Dockerfile .")
+                            aiImage.push()
+                        }
+                    }
+                }
+            }
+        }
+        
+        stage('3. EC2 서버에 배포 (Deploy)') {
+            steps {
+                dir('ai/fastapi_personal') {
+                    // 💡 핵심: 젠킨스 Credentials에 'synapse-ai-env-file'이라는 이름으로 Secret File을 미리 만들어 두어야 합니다!
+                    withCredentials([file(credentialsId: 'synapse-ai-env-file', variable: 'ENV_FILE')]) {
+                        script {
+                            echo "Deploying AI Personal Server..."
+                            sh "cp ${ENV_FILE} .env" // .env 파일 세팅
+                            
+                            docker.withRegistry('', REGISTRY_CREDENTIALS) {
+                                // 아까 만든 3대짜리 docker-compose.yml을 실행합니다!
+                                sh "docker compose pull"
+                                sh "docker compose up -d --build --force-recreate"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
+    post {
+        always {
+            withCredentials([string(credentialsId: 'MATTERMOST_WEBHOOK_URL', variable: 'MM_WEBHOOK')]) {
+                script {
+                    def currentResult = currentBuild.currentResult ?: 'SUCCESS'
+                    def statusIcon = currentResult == 'SUCCESS' ? '✅' : '❌'
+                    def statusText = currentResult == 'SUCCESS' ? '성공' : '실패'
+                    def statusEmoji = currentResult == 'SUCCESS' ? ':jenkins_muscle:' : ':angry_jenkins_face:'
+                    
+                    def message = """
+                        # :jenkins1: 
+                        아가씨/도련님, 배포가 완료되었습니다. 
+                        배포 결과는 ${statusText} 입니다. 
+                        # ${statusEmoji}
+                        ${statusIcon} **[Synapse AI 계산 서버] 배포 ${statusText}**
+                        - 컨테이너 3대 Scale-out 적용 완료 🚀
+                        - 빌드 번호: #${env.BUILD_NUMBER}
+                        - 실행 결과: **${currentResult}**
+                        - 링크: [Jenkins 빌드 로그 보기](${env.BUILD_URL})
+                    """.stripIndent()
+
+                    sh """
+                        curl -i -X POST -H 'Content-Type: application/json' \
+                        -d '{"text": "${message}"}' \
+                        ${MM_WEBHOOK}
+                    """
+                }
+            }
+        }
+    }
+}

@@ -1,20 +1,17 @@
-FROM python:3.11-slim
-
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
+FROM python:3.13-slim
 
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y curl gcc && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt /app/requirements.txt
-RUN pip install --no-cache-dir -r /app/requirements.txt
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
 
-# supercronic 설치
-RUN curl -fsSLo /usr/local/bin/supercronic \
-    https://github.com/aptible/supercronic/releases/download/v0.2.29/supercronic-linux-amd64 \
-    && chmod +x /usr/local/bin/supercronic
-
-COPY . /app
+COPY . .
 
 RUN chmod +x /app/deployment/entrypoint.personal.sh
+
+ADD https://github.com/aptible/supercronic/releases/download/v0.2.29/supercronic-linux-amd64 /usr/local/bin/supercronic
+RUN chmod +x /usr/local/bin/supercronic
+
+EXPOSE 8002
