@@ -18,7 +18,7 @@ pipeline {
                     script {
                         echo "AI Public Server Build & Push Start..."
                         docker.withRegistry('', REGISTRY_CREDENTIALS) {
-                            def aiImage = docker.build("${DOCKER_HUB_ID}/${IMAGE_NAME}:latest", "-f deployment/Dockerfile .")
+                            def aiImage = docker.build("${DOCKER_HUB_ID}/${IMAGE_NAME}:latest", "--no-cache -f deployment/Dockerfile .")
                             aiImage.push()
                         }
                     }
