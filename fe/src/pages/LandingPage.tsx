@@ -143,38 +143,32 @@ const LandingPage = () => {
         <div className="falling-star star-6"></div>
       </div>
 
-      <div className={`absolute top-1/4 text-center z-10 w-full pointer-events-none transition-opacity duration-500 ${animationStage !== 'idle' ? 'opacity-0' : 'opacity-100'}`}>
-        <h2 className="text-xl font-medium tracking-[0.2em] mb-2 text-blue-300">Project</h2>
-        <h1 className="text-6xl font-black tracking-[0.4em] text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-600 drop-shadow-[0_0_15px_rgba(56,189,248,0.5)]">
+      <div className={`absolute top-[20%] text-center z-10 w-full pointer-events-none transition-opacity duration-1000 flex flex-col items-center justify-center ${animationStage !== 'idle' && animationStage !== 'zooming' ? 'opacity-0' : 'opacity-100'}`}>
+        <h2 className="text-sm font-medium tracking-[0.3em] mb-1 text-white">project</h2>
+        <h1 className="text-6xl font-light tracking-[0.1em] text-white">
           SYNAPSE
         </h1>
-      </div>
-
-      <div className="flex w-full max-w-5xl mt-32 relative z-10 items-center justify-between pointer-events-none">
-
-        {/* Observatory SVG (Left Side) - central lens expands */}
-        <div className="flex-1 flex justify-end mr-10 md:mr-24 items-center pointer-events-none">
-          <div className="w-[300px] h-[300px] md:w-[450px] md:h-[450px] relative">
-            <ObservatorySvg
-              className={`w-full h-full drop-shadow-[0_0_30px_rgba(56,189,248,0.15)] opacity-90 transition-all pointer-events-auto 
-                ${animationStage !== 'idle' ? 'observatory-zoom-active' : 'fade-in zoom-in duration-1000 hover:scale-[1.03] hover:drop-shadow-[0_0_50px_rgba(56,189,248,0.4)]'}`}
-            />
-          </div>
-        </div>
-
-        {/* Initial Connect Button (Right Side) */}
+        
         {!showModalForm && (
-          <div className={`w-[360px] flex flex-col items-center justify-center mr-10 animate-fade-in transition-opacity duration-300 pointer-events-auto ${animationStage !== 'idle' ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
-            <p className="text-slate-400 text-sm mb-4 tracking-widest uppercase">System Online</p>
+          <div className={`mt-14 transition-opacity duration-500 pointer-events-auto ${animationStage !== 'idle' ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
             <button
               onClick={handleConnectClick}
-              className="px-8 py-4 bg-blue-900/30 border border-blue-500/50 rounded-full text-blue-300 font-bold tracking-[0.2em] hover:bg-blue-600/50 hover:text-white hover:scale-105 transition-all shadow-[0_0_30px_rgba(56,189,248,0.2)] hover:shadow-[0_0_50px_rgba(56,189,248,0.6)] backdrop-blur-sm"
+              className="px-8 py-3 bg-[rgba(255,255,255,0.05)] border border-white/10 rounded-full text-white font-bold tracking-[0.15em] text-sm hover:bg-white/10 hover:scale-105 transition-all shadow-[0_0_20px_rgba(255,255,255,0.1),inset_0_0_15px_rgba(255,255,255,0.05)] backdrop-blur-sm"
             >
               INITIALIZE CONNECTION
             </button>
           </div>
         )}
+      </div>
 
+      {/* Centered Observatory SVG at the bottom of the screen */}
+      <div className={`absolute bottom-[-10vh] w-full flex justify-center pointer-events-none transition-opacity duration-1000 ${animationStage === 'blackout' || animationStage === 'modal' || animationStage === 'star-trails-fast' || animationStage === 'star-trails-blur' || animationStage === 'workspace-reveal' ? 'opacity-0' : 'opacity-100'}`}>
+        <div className="w-[500px] h-[375px] md:w-[700px] md:h-[525px] relative">
+          <ObservatorySvg
+            className={`w-full h-full transition-all 
+              ${animationStage === 'zooming' ? 'observatory-enter-active' : 'fade-in duration-1000'}`}
+          />
+        </div>
       </div>
 
       {/* Container for portal hole and ring */}

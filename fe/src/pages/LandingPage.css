@@ -24,22 +24,21 @@
   }
 }
 
-/* Observatory SVG 2D Zoom Animation */
-.observatory-zoom-active {
-  transform-origin: 50% 90%; /* Center Bottom (Door level) */
-  transform: translate(0, -10vh) scale(60);
-  transition: transform 1.5s cubic-bezier(0.7, 0, 0.2, 1);
+/* Observatory SVG Smooth Entry Animation */
+.observatory-enter-active {
+  transform-origin: 50% 90%; /* Center Bottom */
+  transform: scale(1.1) translateY(10px);
+  transition: transform 1.5s ease-in-out;
   z-index: 50;
   pointer-events: none;
-  shape-rendering: geometricPrecision;
 }
 
 /* PERFORMANCE OPTIMIZATION: Disable expensive filters and hide details during the 1.2s zoom */
-.observatory-zoom-active * {
+.observatory-enter-active * {
   filter: none !important;
 }
 
-.observatory-zoom-active .observatory-detail {
+.observatory-enter-active .observatory-detail {
   display: none !important;
 }
 
