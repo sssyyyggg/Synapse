@@ -4,7 +4,7 @@ import WorkspaceTabBar from '../widgets/workspace/WorkspaceTabBar';
 import WorkspaceGraphView from '../widgets/workspace/WorkspaceGraphView';
 import WorkspaceEditorView from '../widgets/workspace/WorkspaceEditorView';
 import RelatedNotesGraphView from '../widgets/workspace/RelatedNotesGraphView';
-import LLMInsightsSidebar from '../widgets/workspace/LLMInsightsSidebar';
+
 import { getCategoryNotes, type CategoryNoteResponse } from '../shared/api/category';
 import { createNote, getNote, updateNote, deleteNote, type NoteResponse } from '../shared/api/note';
 import { useConfirmStore } from '../shared/store/confirmStore';
@@ -248,8 +248,7 @@ const WorkspacePage = () => {
                   flashingNodeId={flashingNodeId}
                 />
               )}
-              {/* Right Sidebar Mockup (Only shows when no full editor is open) */}
-              <LLMInsightsSidebar />
+
             </div>
           )}
 
