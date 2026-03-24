@@ -18,6 +18,7 @@ public enum ErrorCode {
     // Auth (A)
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "A001", "인증에 실패했습니다. 유효한 토큰이 필요합니다."),
     LOGIN_FAILED(HttpStatus.UNAUTHORIZED, "A002", "이메일 또는 비밀번호가 일치하지 않습니다."),
+    INVALID_RESET_TOKEN(HttpStatus.BAD_REQUEST, "A003", "유효하지 않거나 만료된 토큰입니다."),
 
     // User/Auth (U)
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "U001", "사용자를 찾을 수 없습니다."),
