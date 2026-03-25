@@ -18,6 +18,7 @@ interface GraphNode extends d3.SimulationNodeDatum {
   title: string;
   isCore?: boolean;
   colorType?: 'cyan' | 'orange';
+  isNew?: boolean; // 👈 이 줄을 추가하세요
 }
 
 interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
@@ -39,11 +40,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  
+
   // Multi-select state
   const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
   const [multiSelectedNodeIds, setMultiSelectedNodeIds] = useState<string[]>([]);
-  
+
   // Refs for tracking state inside D3 events without triggering re-renders
   const isMultiSelectModeRef = useRef(isMultiSelectMode);
   const multiSelectedNodeIdsRef = useRef(multiSelectedNodeIds);
@@ -64,12 +65,12 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
   const [bigBangState, setBigBangState] = useState<{ active: boolean, x?: number, y?: number, localX?: number, localY?: number, nodeId?: string }>({ active: false });
 
-  const handleShowRelatedClick = (graphNodeId: string, dbNoteId: string) => {
+  const handleShowRelatedClick = (nodeId: string) => {
     if (selectedNodeRef.current && transformRef.current && containerRef.current && svgSelectionRef.current && zoomBehaviorRef.current) {
       const width = containerRef.current.clientWidth;
       const height = containerRef.current.clientHeight;
       const rect = containerRef.current.getBoundingClientRect();
-      
+
       const nodeX = selectedNodeRef.current.x!;
       const nodeY = selectedNodeRef.current.y!;
       const currentK = transformRef.current.k;
@@ -103,7 +104,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
           // Only transition the color to white so it seamlessly blends with the next core node.
           d3.select(containerRef.current)
-            .select(`.node-circle-${graphNodeId}`)
+            .select(`.node-circle-${nodeId}`)
             .transition()
             .duration(1900)
             .ease(d3.easeExpIn)
@@ -112,28 +113,30 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
           // Fade out the node's title text so the camera doesn't zoom into giant text
           d3.select(containerRef.current)
-            .select(`.node-text-${graphNodeId}`)
+            .select(`.node-text-${nodeId}`)
             .transition()
             .duration(1200)
             .style('opacity', 0);
 
           // Trigger the BigBangTransition overlay exactly at the screen center
-          setBigBangState({ 
-             active: true, 
-             x: rect.left + centerX, 
-             y: rect.top + centerY, 
-             localX: centerX, 
-             localY: centerY, 
-             nodeId: dbNoteId
+          setBigBangState({
+            active: true,
+            x: rect.left + centerX,
+            y: rect.top + centerY,
+            localX: centerX,
+            localY: centerY,
+            nodeId
           });
         });
     }
   };
-  
+
   // Refs to mutably track exact coordinates without React re-renders
   const selectedNodeRef = useRef<GraphNode | null>(null);
   const transformRef = useRef<d3.ZoomTransform>(d3.zoomIdentity);
-  
+
+  const isInitialRender = useRef(true);
+
   // Use a stringified version of the data to avoid infinite re-renders 
   // from parent components passing new array references on every render.
   const nodesHash = JSON.stringify(nodesData);
@@ -159,9 +162,9 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     // Calculate cluster center for new nodes to prevent sudden shifting
     let sumX = 0, sumY = 0, count = 0;
     oldNodesMap.forEach(n => {
-       if (n.x !== undefined && n.y !== undefined) {
-           sumX += n.x; sumY += n.y; count++;
-       }
+      if (n.x !== undefined && n.y !== undefined) {
+        sumX += n.x; sumY += n.y; count++;
+      }
     });
     const cx = count > 0 ? sumX / count : width / 2;
     const cy = count > 0 ? sumY / count : height / 2;
@@ -175,6 +178,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         title: data.title,
         isCore: data.isCore,
         colorType: idx % 2 === 0 ? 'cyan' : 'orange',
+        isNew: isInitialRender.current ? false : !oldNode,
         // Restore previous positions so graph doesn't reshuffle
         // New nodes spawn near the existing cluster center with slight random offset
         x: oldNode ? oldNode.x : (cx + (Math.random() - 0.5) * 30),
@@ -183,7 +187,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         vy: oldNode ? oldNode.vy : 0,
       };
     });
-    
+
     // Connect links based on backend edge data
     const links: GraphLink[] = edgesData.map(edge => ({
       source: edge.sourceNoteId.toString(),
@@ -198,7 +202,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
     // Define Glow Filters
     const defs = svg.append("defs");
-    
+
     const createGlow = (id: string, stdDeviation: string = "8") => {
       const filter = defs.append("filter").attr("id", id).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
       filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
@@ -206,7 +210,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       feMerge.append("feMergeNode").attr("in", "coloredBlur");
       feMerge.append("feMergeNode").attr("in", "SourceGraphic");
     };
-    
+
     createGlow("glow-core", "12");
     createGlow("glow-cyan", "6");
     createGlow("glow-orange", "6");
@@ -221,7 +225,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .on('zoom', (event) => {
         g.attr('transform', event.transform);
         transformRef.current = event.transform;
-        
+
         // Update planet position if it's open
         if (planetWrapperRef.current && selectedNodeRef.current) {
           const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
@@ -231,7 +235,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
           planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
         }
       });
-      
+
     // Type casting because D3 typings for events can be strict
     svg.call(zoom as any);
 
@@ -271,9 +275,9 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .selectAll('g')
       .data(nodes)
       .join('g')
-        .attr('class', 'cursor-pointer')
-        .attr('transform', d => `translate(${d.x},${d.y})`)
-        .call(drag(simulation) as any);
+      .attr('class', 'cursor-pointer')
+      .attr('transform', d => `translate(${d.x},${d.y})`)
+      .call(drag(simulation) as any);
 
     // Selection Bubble (Behind the main circle, creates the cyan glowing aura)
     node.append('circle')
@@ -285,28 +289,77 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .attr('filter', 'url(#glow-selected)')
       .style('opacity', 0)
       .style('pointer-events', 'none');
-      
 
-    // Node Circles
-    node.append('circle')
+
+    // 👇 [극한의 화려함] 1. 다채로운 색상의 파장(Shockwaves)과 파티클(Sparks) 폭발
+    node.filter((d: any) => d.isNew).each(function (d) {
+      const parent = d3.select(this);
+      // 폭발에 사용할 다채로운 우주/사이버펑크 색상들
+      const colors = ['#00e5ff', '#ff007f', '#ffd700', '#b500ff']; // 시안, 핫핑크, 골드, 퍼플
+
+      // 1-1. 여러 색상의 겹겹이 퍼지는 충격파 (Multi-color Shockwaves)
+      colors.forEach((color, i) => {
+        parent.append('circle')
+          .attr('r', 0)
+          .attr('stroke', color)
+          .attr('stroke-width', 8 - i * 1.5)
+          .attr('fill', 'transparent')
+          .style('opacity', 1)
+          .style('pointer-events', 'none')
+          .transition()
+          .duration(1000 + i * 300) // 색상마다 속도가 다르게 퍼짐
+          .ease(d3.easeExpOut)
+          .attr('r', 80 + i * 35) // 서로 다른 크기까지 퍼짐
+          .style('opacity', 0)
+          .remove();
+      });
+
+      // 1-2. 사방으로 튀어나가는 별빛 파티클 (Shooting Sparks)
+      for (let i = 0; i < 16; i++) {
+        const angle = (Math.PI * 2 / 16) * i + (Math.random() * 0.5); // 360도 전방향 방사형
+        const distance = 90 + Math.random() * 70; // 파티클이 날아가는 거리
+        const tx = Math.cos(angle) * distance;
+        const ty = Math.sin(angle) * distance;
+        const sparkColor = colors[Math.floor(Math.random() * colors.length)];
+
+        parent.append('circle')
+          .attr('r', 3 + Math.random() * 4) // 파티클 크기 랜덤
+          .attr('fill', sparkColor)
+          .attr('cx', 0)
+          .attr('cy', 0)
+          .style('opacity', 1)
+          .style('pointer-events', 'none')
+          .attr('filter', 'url(#glow-selected)') // 파티클도 밝게 빛나게
+          .transition()
+          .duration(1200 + Math.random() * 600)
+          .ease(d3.easeExpOut)
+          .attr('cx', tx)
+          .attr('cy', ty)
+          .attr('r', 0) // 날아가면서 점점 작아짐
+          .style('opacity', 0)
+          .remove();
+      }
+    });
+
+    // 👇 2. Node Circles 본체
+    const nodeCircles = node.append('circle')
       .attr('class', d => `node-circle node-circle-${d.id}`)
-      .attr('r', d => d.isCore ? 35 : 12)
+      .attr('r', (d: any) => d.isNew ? 0 : (d.isCore ? 35 : 12))
       .attr('fill', d => {
-         if (d.isCore) return '#ffffff';
-         return d.colorType === 'cyan' ? '#67e8f9' : '#fdba74';
+        if (d.isCore) return '#ffffff';
+        return d.colorType === 'cyan' ? '#67e8f9' : '#fdba74';
       })
       .attr('filter', d => {
-         if (d.isCore) return 'url(#glow-core)';
-         return d.colorType === 'cyan' ? 'url(#glow-cyan)' : 'url(#glow-orange)';
+        if (d.isCore) return 'url(#glow-core)';
+        return d.colorType === 'cyan' ? 'url(#glow-cyan)' : 'url(#glow-orange)';
       })
       .attr('stroke', d => d.isCore ? 'rgba(255,255,255,0.8)' : '#ffffff')
       .attr('stroke-width', d => d.isCore ? 0 : 1.5)
       .on('click', (event, d) => {
         event.stopPropagation();
-        if (d.isCore) return; // Ignore click on core
-        
+        if (d.isCore) return;
+
         if (isMultiSelectModeRef.current) {
-          // Multi-select mode handling
           setMultiSelectedNodeIds(prev => {
             if (prev.includes(d.id)) {
               return prev.filter(id => id !== d.id);
@@ -319,12 +372,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
         selectedNodeRef.current = d;
         setSelectedNodeId(d.id);
-        
-        // Also update multi-select array purely for tracking single selection
-        // so if they click toggle, it starts with this node
         setMultiSelectedNodeIds([d.id]);
-        
-        // Set initial position
+
         setTimeout(() => {
           if (planetWrapperRef.current) {
             const sx = transformRef.current.applyX(d.x!);
@@ -334,6 +383,30 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
             planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
           }
         }, 0);
+      });
+
+    // 👇 3. 새 노드 본체 RGB 무지갯빛 플래시 및 정착 애니메이션
+    nodeCircles.filter((d: any) => d.isNew)
+      .attr('filter', 'url(#glow-selected)') // 매우 강한 빛
+      .transition().duration(200).ease(d3.easeExpOut)
+      .attr('r', (d: any) => d.isCore ? 65 : 45) // 거대하게 부풀어오름
+      .attr('fill', '#ffffff') // 1차: 섬광 (눈부신 흰색)
+
+      .transition().duration(150)
+      .attr('fill', '#ff007f') // 2차: 핫핑크로 변환
+
+      .transition().duration(150)
+      .attr('fill', '#00e5ff') // 3차: 시안으로 변환
+
+      .transition().duration(1000).ease(d3.easeBounceOut)
+      .attr('r', (d: any) => d.isCore ? 35 : 12) // 제자리로 바운스
+      .attr('fill', (d: any) => {
+        if (d.isCore) return '#ffffff';
+        return d.colorType === 'cyan' ? '#67e8f9' : '#fdba74'; // 원래 색 복구
+      })
+      .attr('filter', (d: any) => {
+        if (d.isCore) return 'url(#glow-core)';
+        return d.colorType === 'cyan' ? 'url(#glow-cyan)' : 'url(#glow-orange)'; // 원래 필터 복구
       });
 
     // Node Labels
@@ -366,14 +439,14 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
       node
         .attr('transform', d => `translate(${d.x},${d.y})`);
-        
+
       // Update Planet wrapper silently without re-renders
       if (selectedNodeRef.current && planetWrapperRef.current) {
-         const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
-         const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
-         planetWrapperRef.current.style.left = `${sx - 25}px`;
-         planetWrapperRef.current.style.top = `${sy - 25}px`;
-         planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+        const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
+        const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
+        planetWrapperRef.current.style.left = `${sx - 25}px`;
+        planetWrapperRef.current.style.top = `${sy - 25}px`;
+        planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
       }
     });
 
@@ -381,7 +454,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     const resizeObserver = new ResizeObserver((entries) => {
       if (!entries.length || !containerRef.current) return;
       const { width: newWidth, height: newHeight } = entries[0].contentRect;
-      
+
       // Update SVG viewBox to prevent scaling distortion
       svg.attr('viewBox', [0, 0, newWidth, newHeight]);
 
@@ -389,12 +462,12 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       simulation.force('center', d3.forceCenter(newWidth / 2, newHeight / 2));
       simulation.force('x', d3.forceX(newWidth / 2).strength(0.03));
       simulation.force('y', d3.forceY(newHeight / 2).strength(0.03));
-      
+
       // Gently restart simulation if it was stopped
       if (simulation.alpha() < 0.1) {
         simulation.alpha(0.3).restart();
       }
-      
+
       // Immediately sync orbit position during resize frame
       if (selectedNodeRef.current && planetWrapperRef.current) {
         const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
@@ -410,6 +483,10 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     // Save simulation instance to extract positions on next update
     simulationRef.current = simulation;
 
+    if (nodesData.length > 0) {
+      isInitialRender.current = false;
+    }
+
     // Cleanup
     return () => {
       resizeObserver.disconnect();
@@ -420,23 +497,23 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   // Sync D3 visual selection state smoothly without re-rendering SVG
   useEffect(() => {
     if (!containerRef.current) return;
-    
+
     // Update the glowing blue aura behind nodes
     d3.select(containerRef.current)
       .selectAll('.selection-bubble')
       .transition()
       .duration(300)
-      .ease(d3.easeCubicOut) // Removed overshoot to prevent negative radius error
+      .ease(d3.easeBackOut.overshoot(1.5)) // Bouncy pop-out effect
       .style('opacity', (d: any) => {
         if (d.isCore) return 0;
-        const isSelected = isMultiSelectMode 
+        const isSelected = isMultiSelectMode
           ? multiSelectedNodeIds.includes(d.id)
           : selectedNodeId === d.id;
         return isSelected ? 1 : 0;
       })
       .attr('r', (d: any) => {
         if (d.isCore) return 0;
-        const isSelected = isMultiSelectMode 
+        const isSelected = isMultiSelectMode
           ? multiSelectedNodeIds.includes(d.id)
           : selectedNodeId === d.id;
         return isSelected ? 22 : 0; // Expand from center natively
@@ -457,14 +534,14 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .on('drag', (event) => {
         event.subject.fx = event.x;
         event.subject.fy = event.y;
-        
+
         // Use selectedNodeRef instead of selectedNodeId to avoid React stale closure bug inside D3 boundary
         if (selectedNodeRef.current && selectedNodeRef.current.id === event.subject.id && planetWrapperRef.current) {
-           const sx = transformRef.current.applyX(event.x);
-           const sy = transformRef.current.applyY(event.y);
-           planetWrapperRef.current.style.left = `${sx - 25}px`;
-           planetWrapperRef.current.style.top = `${sy - 25}px`;
-           planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+          const sx = transformRef.current.applyX(event.x);
+          const sy = transformRef.current.applyY(event.y);
+          planetWrapperRef.current.style.left = `${sx - 25}px`;
+          planetWrapperRef.current.style.top = `${sy - 25}px`;
+          planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
         }
       })
       .on('end', (event) => {
@@ -486,72 +563,68 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
       {/* Planet Menu for the currently selected node */}
       {selectedNodeId && (
-         <div 
-           key={selectedNodeId}
-           ref={planetWrapperRef}
-           className="absolute pointer-events-auto origin-center"
-           style={{
-             width: '50px',
-             height: '50px',
-             transform: `scale(${transformRef.current.k})`,
-           }}
-         >
-           <Planet
-              centerContent={<div className="w-[50px] h-[50px] rounded-full opacity-0" />}
-              open={true}
-              hideOrbit={false}
-              orbitRadius={80}
-              bounceOnClose
-              rotation={105}
-              bounceDirection="BOTTOM"
-           >
-              {/* Actions */}
-              <button 
-                className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
-                title="Open Editor"
-                onClick={() => {
-                  if (selectedNodeRef.current && selectedNodeRef.current.noteId) {
-                    onNoteSelect(selectedNodeRef.current.noteId);
-                  }
-                }}
-              >  <span className="text-[16px]">📝</span>
-              </button>
-              <button 
-                className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
-                title="View Info"
-              >
-                <span className="text-[16px]">ℹ️</span>
-              </button>
-              <button 
-                className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
-                title="View Related Notes"
-                onClick={() => {
-                  if (selectedNodeRef.current && selectedNodeRef.current.noteId) {
-                    handleShowRelatedClick(selectedNodeId, selectedNodeRef.current.noteId);
-                  }
-                }}
-              >
-                <span className="text-[16px]">🌐</span>
-              </button>
-              <button 
-                className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-red-900/50 hover:border-red-500 hover:scale-110 transition-all text-red-400"
-                title="Delete"
-              >
-                <span className="text-[16px]">🗑️</span>
-              </button>
-              {/* Multi Select */}
-              <button 
-                className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
-                title="다중 선택"
-                onClick={() => {
-                  setIsMultiSelectMode(true);
-                  setSelectedNodeId(null);
-                }}
-              >
-                <span className="text-[16px]">☑️</span>
-              </button>
-           </Planet>
-         </div>
+        <div
+          key={selectedNodeId}
+          ref={planetWrapperRef}
+          className="absolute pointer-events-auto origin-center"
+          style={{
+            width: '50px',
+            height: '50px',
+            transform: `scale(${transformRef.current.k})`,
+          }}
+        >
+          <Planet
+            centerContent={<div className="w-[50px] h-[50px] rounded-full opacity-0" />}
+            open={true}
+            hideOrbit={false}
+            orbitRadius={80}
+            bounceOnClose
+            rotation={105}
+            bounceDirection="BOTTOM"
+          >
+            {/* Actions */}
+            <button
+              className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
+              title="Open Editor"
+              onClick={() => {
+                if (selectedNodeRef.current && selectedNodeRef.current.noteId) {
+                  onNoteSelect(selectedNodeRef.current.noteId);
+                }
+              }}
+            >  <span className="text-[16px]">📝</span>
+            </button>
+            <button
+              className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
+              title="View Info"
+            >
+              <span className="text-[16px]">ℹ️</span>
+            </button>
+            <button
+              className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
+              title="View Related Notes"
+              onClick={() => handleShowRelatedClick(selectedNodeId)}
+            >
+              <span className="text-[16px]">🌐</span>
+            </button>
+            <button
+              className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-red-900/50 hover:border-red-500 hover:scale-110 transition-all text-red-400"
+              title="Delete"
+            >
+              <span className="text-[16px]">🗑️</span>
+            </button>
+            {/* Multi Select */}
+            <button
+              className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
+              title="다중 선택"
+              onClick={() => {
+                setIsMultiSelectMode(true);
+                setSelectedNodeId(null);
+              }}
+            >
+              <span className="text-[16px]">☑️</span>
+            </button>
+          </Planet>
+        </div>
       )}
 
       {/* Big Bang Transition Overlay */}
