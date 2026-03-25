@@ -90,6 +90,13 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
+  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
+  const toggleCategory = (id: string, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setExpandedCategories(prev => ({ ...prev, [id]: prev[id] === undefined ? false : !prev[id] }));
+  };
+  const isCategoryExpanded = (id: string) => expandedCategories[id] !== false;
+
   const folders = [...categories].filter(c => c.categoryId !== null).sort((a, b) => (a.categoryName || '').localeCompare(b.categoryName || ''));
   const uncategorizedCategory = categories.find(c => c.categoryId === null);
   const uncategorizedNotes = uncategorizedCategory ? uncategorizedCategory.notes : [];
@@ -272,13 +279,19 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
 
             {filteredFolders.map(category => (
               <DroppableFolder key={category.categoryId} categoryId={category.categoryId}>
-                <div className="flex items-center space-x-2 text-[13px] text-slate-300 cursor-pointer hover:bg-white/5 hover:text-white px-2 py-1.5 rounded transition-colors group/item" title={category.categoryName || '미분류'}>
-                  <svg className="w-4 h-4 text-slate-400 group-hover/item:text-slate-300" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" /></svg>
+                <div
+                  className="flex items-center space-x-1.5 text-[13px] text-slate-300 cursor-pointer hover:bg-white/5 hover:text-white px-2 py-1.5 rounded transition-colors group/item select-none"
+                  title={category.categoryName || '미분류'}
+                  onClick={() => toggleCategory(category.categoryId!.toString())}
+                >
+                  <svg className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${isCategoryExpanded(category.categoryId!.toString()) ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+                  <svg className="w-4 h-4 text-slate-400 group-hover/item:text-slate-300 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" /></svg>
 
                   <div className="flex-1 min-w-0">
                     {editingId === category.categoryId ? (
                       <input
                         autoFocus
+                        onClick={(e) => e.stopPropagation()}
                         className="text-[13px] px-1.5 py-0.5 bg-[#1a2133] border border-slate-600 rounded outline-none w-full focus:border-blue-500 font-light text-slate-200"
                         value={editName}
                         onChange={e => setEditName(e.target.value)}
@@ -325,31 +338,48 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                   </div>
                 </div>
 
-                <div className="ml-5 flex flex-col pl-2 border-l border-white/10 space-y-0.5 text-slate-400">
-                  {category.notes.map(note => (
-                    <DraggableNote
-                      key={note.noteId}
-                      note={note}
-                      onSelect={() => onNoteSelect(note.noteId.toString())}
-                      onDelete={() => onDeleteNote(note.noteId, note.title)}
-                    />
-                  ))}
-                </div>
+                {isCategoryExpanded(category.categoryId!.toString()) && (
+                  <div className="ml-5 flex flex-col pl-2 border-l border-white/10 space-y-0.5 text-slate-400">
+                    {category.notes.map(note => (
+                      <DraggableNote
+                        key={note.noteId}
+                        note={note}
+                        onSelect={() => onNoteSelect(note.noteId.toString())}
+                        onDelete={() => onDeleteNote(note.noteId, note.title)}
+                      />
+                    ))}
+                  </div>
+                )}
               </DroppableFolder>
             ))}
 
             {/* Uncategorized Notes */}
             {filteredUncategorizedNotes.length > 0 && (
               <DroppableFolder categoryId={null} isUncategorized={true}>
-                <span className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-2 px-3 block">Uncategorized</span>
-                {filteredUncategorizedNotes.map(note => (
-                  <DraggableNote
-                    key={note.noteId}
-                    note={note}
-                    onSelect={() => onNoteSelect(note.noteId.toString())}
-                    onDelete={() => onDeleteNote(note.noteId, note.title)}
-                  />
-                ))}
+                <div
+                  className="flex items-center space-x-1 cursor-pointer group mb-1 px-1 hover:bg-white/5 py-1.5 rounded transition-colors select-none"
+                  onClick={() => toggleCategory('uncategorized')}
+                >
+                  <svg
+                    className={`w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform duration-200 ${isCategoryExpanded('uncategorized') ? 'rotate-90' : ''}`}
+                    fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                  <span className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold flex-1 block">Uncategorized</span>
+                </div>
+                {isCategoryExpanded('uncategorized') && (
+                  <div className="flex flex-col space-y-0.5 ml-1">
+                    {filteredUncategorizedNotes.map(note => (
+                      <DraggableNote
+                        key={note.noteId}
+                        note={note}
+                        onSelect={() => onNoteSelect(note.noteId.toString())}
+                        onDelete={() => onDeleteNote(note.noteId, note.title)}
+                      />
+                    ))}
+                  </div>
+                )}
               </DroppableFolder>
             )}
           </div>
