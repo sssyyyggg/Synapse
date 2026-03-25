@@ -215,6 +215,23 @@ public class NoteService {
         return NoteResponse.from(copied);
     }
 
+    @Transactional
+    public NoteResponse updateCategory(Long noteId, Long categoryId, Long userId) {
+        Note note = getNoteOrThrow(noteId);
+        validateOwner(note, userId);
+
+        Category category = null;
+
+        if (categoryId != null) {
+            category = categoryRepository.findByCategoryIdAndUser_UserId(categoryId, userId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.CATEGORY_NOT_FOUND));
+        }
+
+        note.updateCategory(category);
+
+        return NoteResponse.from(note);
+    }
+
     // =========================
     // 공통 로직
     // =========================
