@@ -1,5 +1,6 @@
 package com.ssafy.synapse.domain.graph.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.synapse.domain.graph.dto.GraphEdgeDto;
 import com.ssafy.synapse.domain.graph.dto.GraphNodeDto;
 import com.ssafy.synapse.domain.graph.dto.request.ManualEdgeRequest;
@@ -20,7 +21,7 @@ import com.ssafy.synapse.global.exception.ErrorCode;
 import com.ssafy.synapse.global.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.util.Pair;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,7 +48,8 @@ public class GraphService {
     private final ClusterRepository clusterRepository;
     private final NoteClusterMappingRepository noteClusterMappingRepository;
 
-    private final RedisTemplate<String, Object> redisTemplate;
+    private final StringRedisTemplate stringRedisTemplate;
+    private final ObjectMapper objectMapper;
 
     /**
      * 개인 그래프 조회
@@ -57,16 +59,14 @@ public class GraphService {
         // 0. 캐시 조회 (방어 로직 추가)
         String rdsKey = "personal-graph:user:" + userId;
 
-        Object cached = null;
         try {
-            cached = redisTemplate.opsForValue().get(rdsKey);
+            String cachedJson = stringRedisTemplate.opsForValue().get(rdsKey);
+            if (cachedJson != null) {
+                return objectMapper.readValue(cachedJson, PersonalGraphResponse.class);
+            }
         } catch (Exception e) {
             log.warn("Failed to read personal graph cache. key={}", rdsKey, e);
-            redisTemplate.delete(rdsKey);
-        }
-
-        if (cached instanceof PersonalGraphResponse response) {
-            return response;
+            stringRedisTemplate.delete(rdsKey);
         }
 
 
@@ -217,8 +217,14 @@ public class GraphService {
 
         PersonalGraphResponse response = new PersonalGraphResponse(nodes, edges);
 
-        // 18. 캐시 저장 및 반환
-        redisTemplate.opsForValue().set(rdsKey, response);
+        // 18. 캐시 저장 및 반환 (쓰기 방어 추가)
+        try {
+            String responseJson = objectMapper.writeValueAsString(response);
+            stringRedisTemplate.opsForValue().set(rdsKey, responseJson);
+        } catch (Exception e) {
+            log.warn("Failed to write personal graph cache. key={}", rdsKey, e);
+        }
+
 
         return response;
     }
@@ -254,7 +260,7 @@ public class GraphService {
 
         manualConnectRepository.save(edge);
 
-        redisTemplate.delete("personal-graph:user:" + userId);
+        stringRedisTemplate.delete("personal-graph:user:" + userId);
     }
 
     /**
@@ -288,7 +294,7 @@ public class GraphService {
 
         manualDisconnectRepository.save(edge);
 
-        redisTemplate.delete("personal-graph:user:" + userId);
+        stringRedisTemplate.delete("personal-graph:user:" + userId);
     }
 
 
