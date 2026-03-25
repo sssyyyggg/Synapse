@@ -209,7 +209,7 @@ public class GraphService {
         PersonalGraphResponse response = new PersonalGraphResponse(nodes, edges);
 
         // 18. 캐시 저장 및 반환
-        redisTemplate.opsForValue().set(rdsKey, response);
+//        redisTemplate.opsForValue().set(rdsKey, response);
 
         return response;
     }
