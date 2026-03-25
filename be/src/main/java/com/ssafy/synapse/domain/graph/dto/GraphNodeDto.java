@@ -57,7 +57,7 @@ public record GraphNodeDto(
                 note.getTitle(),
                 clusterId,
                 note.getIsCore(),
-                note.getCategory().getCategoryId(),
+                note.getCategory() != null ? note.getCategory().getCategoryId() : null,
                 note.getCreatedAt()
         );
     }
