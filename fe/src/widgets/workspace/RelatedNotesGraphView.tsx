@@ -62,8 +62,9 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         }
 
         if (onDataLoaded) {
-          const coreNode = responseData.nodes.find((n: any) => n.noteId.toString() === nodeId);
-          const pubNodes = responseData.nodes.filter((n: any) => n.noteId.toString() !== nodeId);
+          const validNodes = responseData.nodes.filter((n: any) => n && n.noteId != null);
+          const coreNode = validNodes.find((n: any) => n.noteId.toString() === nodeId);
+          const pubNodes = validNodes.filter((n: any) => n.noteId.toString() !== nodeId);
           onDataLoaded(coreNode, pubNodes);
         }
 
@@ -75,18 +76,22 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
 
         d3.select(containerRef.current!).select("svg").remove();
 
-        const nodes: GraphNode[] = responseData.nodes.map((n, i) => ({
-          id: n.noteId.toString(),
-          isCenter: n.noteId.toString() === nodeId,
-          title: n.title,
-          colorType: i % 2 === 0 ? 'cyan' : 'orange',
-          ...(n.noteId.toString() === nodeId && { fx: cx, fy: cy })
-        }));
+        const nodes: GraphNode[] = (responseData.nodes || [])
+          .filter((n: any) => n && n.noteId != null)
+          .map((n, i) => ({
+            id: n.noteId.toString(),
+            isCenter: n.noteId.toString() === nodeId,
+            title: n.title,
+            colorType: i % 2 === 0 ? 'cyan' : 'orange',
+            ...(n.noteId.toString() === nodeId && { fx: cx, fy: cy })
+          }));
 
-        const links: GraphLink[] = responseData.edges.map((e) => ({
-          source: e.sourceNodeId.toString(),
-          target: e.targetNodeId.toString()
-        }));
+        const links: GraphLink[] = (responseData.edges || [])
+          .filter((e: any) => e && e.sourceNodeId != null && e.targetNodeId != null)
+          .map((e) => ({
+            source: e.sourceNodeId.toString(),
+            target: e.targetNodeId.toString()
+          }));
 
         const svg = d3.select(containerRef.current!)
           .append('svg')

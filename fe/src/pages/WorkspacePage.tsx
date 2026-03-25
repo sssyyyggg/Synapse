@@ -67,9 +67,12 @@ const WorkspacePage = () => {
     : categories;
   
   // First map all nodes from personalGraph API (which have nodeId and maybe noteId)
-  graphNodes.forEach((gn: any) => {
+  (graphNodes || []).forEach((gn: any) => {
+    if (!gn) return;
+    const gId = gn.nodeId ?? gn.id;
+    if (gId === undefined || gId === null) return;
     nodesForGraph.push({
-      id: gn.nodeId.toString(),
+      id: gId.toString(),
       noteId: gn.noteId ? gn.noteId.toString() : null,
       title: gn.title || 'Core Node',
       isCore: gn.isCore || false
@@ -77,12 +80,15 @@ const WorkspacePage = () => {
   });
 
   // Then, for safety, add any category notes that haven't been synced to graph DB yet
-  categories.flatMap(cat => cat.notes).forEach(note => {
-    const exists = nodesForGraph.some(n => n.noteId === note.noteId.toString());
+  (categories || []).flatMap((cat: any) => cat?.notes || []).forEach((note: any) => {
+    if (!note) return;
+    const nId = note.noteId ?? note.id;
+    if (nId === undefined || nId === null) return;
+    const exists = nodesForGraph.some(n => n.noteId === nId.toString());
     if (!exists) {
       nodesForGraph.push({
-        id: `temp-${note.noteId}`, // Fake ID for D3 unlinked node
-        noteId: note.noteId.toString(),
+        id: `temp-${nId}`, // Fake ID for D3 unlinked node
+        noteId: nId.toString(),
         title: note.title,
         isCore: false
       });
