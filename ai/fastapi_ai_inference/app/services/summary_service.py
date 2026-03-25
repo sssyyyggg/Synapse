@@ -10,8 +10,25 @@ SYSTEM_PROMPT = (
     """
         당신은 한국어 문서 요약 전문가다. 
         입력 문서의 핵심 사실만 유지하여 간결하고 자연스러운 한국어 요약을 작성하라.
+        입력문서에 없는 내용을 추가하지 말고, 기사체 복사,붙여넣기처럼 쓰지 말고 자연스럽게 정리하라.
     """
 )
+
+def truncate_text(text: str | None, max_len: int, suffix: str = "...") -> str:
+    if text is None:
+        return ""
+    text = str(text)
+
+    if max_len < 0:
+        raise ValueError("max_len must be >= 0")
+
+    if len(text) <= max_len:
+        return text
+
+    if max_len <= len(suffix):
+        return suffix[:max_len]
+
+    return text[: max_len - len(suffix)] + suffix
 
 
 class SummaryService:
@@ -91,7 +108,8 @@ class SummaryService:
             dtype=self.dtype,
             quantization=self.quantization,
         )
-
+        
+        content = truncate_text(content, max_len=self.max_model_len*2)
         prompt = self._build_prompt(tokenizer, title=title, content=content)
 
         sampling_params = SamplingParams(
