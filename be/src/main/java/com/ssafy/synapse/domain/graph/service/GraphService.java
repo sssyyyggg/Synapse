@@ -217,6 +217,7 @@ public class GraphService {
     /**
      * 수동 연결 생성
      */
+    @Transactional(readOnly = false)
     public void connect(Long userId, ManualEdgeRequest request) {
 
         // 사용자 조회
@@ -250,6 +251,7 @@ public class GraphService {
     /**
      * 수동 연결 해제
      */
+    @Transactional(readOnly = false)
     public void disconnect(Long userId, ManualEdgeRequest request) {
 
         // 사용자 조회
