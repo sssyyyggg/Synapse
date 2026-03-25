@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuthStore } from '../../shared/store/authStore';
 import { useAlertStore } from '../../shared/store/alertStore';
-import { getUserInfo, updateUserInfo, changePassword, type UserResponse } from '../../shared/api/user';
+import { useConfirmStore } from '../../shared/store/confirmStore';
+import { getUserInfo, updateUserInfo, changePassword, withdrawUser, type UserResponse } from '../../shared/api/user';
 
 interface UserProfileModalProps {
   isOpen: boolean;
@@ -23,7 +24,9 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
   const [confirmPassword, setConfirmPassword] = useState('');
 
   const token = useAuthStore(state => state.accessToken);
+  const logout = useAuthStore(state => state.logout);
   const showAlert = useAlertStore(state => state.showAlert);
+  const showConfirm = useConfirmStore(state => state.showConfirm);
 
   const getUserId = () => {
     if (!token) return null;
@@ -120,6 +123,25 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
     }
   };
 
+  const handleWithdraw = async () => {
+    if (!userId) return;
+
+    const isConfirmed = await showConfirm("정말로 탈퇴하시겠습니까? \n모든 데이터가 복구 불가능하게 삭제됩니다.");
+    if (!isConfirmed) return;
+
+    try {
+      setIsLoading(true);
+      await withdrawUser(userId);
+      showAlert("Your account has been successfully deleted.", "success");
+      logout(); // Clear local state
+      onClose(); // Close modal
+    } catch (e: any) {
+      showAlert(e.message || "Failed to delete account. Please try again.", "error");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   if (!isOpen) return null;
 
   return createPortal(
@@ -167,7 +189,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
             )}
           </button>
 
-          {userData?.socialType === 'NONE' && (
+          {(!userData?.socialType || userData?.socialType === 'NONE') && (
             <button
               className={`pb-3 text-sm font-medium tracking-wide transition-colors relative ${activeTab === 'security' ? 'text-blue-400' : 'text-slate-400 hover:text-slate-200'}`}
               onClick={() => setActiveTab('security')}
@@ -230,10 +252,25 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
                   {isLoading ? 'SAVING...' : 'SAVE CHANGES'}
                 </button>
               </div>
+
+              {/* Danger Zone - Simplified Link Style */}
+              <div className="pt-10 flex flex-col items-center">
+                <button
+                  type="button"
+                  onClick={handleWithdraw}
+                  disabled={isLoading}
+                  className="text-[11px] font-bold text-slate-600 hover:text-red-500/80 transition-colors uppercase tracking-[0.2em] underline underline-offset-4 decoration-slate-800"
+                >
+                  Delete Account
+                </button>
+                <p className="text-[9px] text-slate-700 mt-2 uppercase tracking-tighter opacity-40">
+                  All data will be permanently removed
+                </p>
+              </div>
             </form>
           )}
 
-          {activeTab === 'security' && userData?.socialType === 'NONE' && (
+          {activeTab === 'security' && (!userData?.socialType || userData?.socialType === 'NONE') && (
             <form onSubmit={handleChangePassword} className="space-y-4 animate-fadeIn">
               <div>
                 <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Current Password</label>
