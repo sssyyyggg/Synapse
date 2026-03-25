@@ -201,7 +201,7 @@ public class GraphService {
                     note.getTitle(),
                     noteToClusterMap.get(note.getNoteId()),
                     note.getIsCore(),
-                    note.getCategory().getCategoryId(),
+                    note.getCategory() != null ? note.getCategory().getCategoryId() : null,
                     note.getCreatedAt()
             ));
         }
