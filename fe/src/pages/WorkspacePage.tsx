@@ -26,7 +26,6 @@ const WorkspacePage = () => {
   const [openNoteIds, setOpenNoteIds] = useState<string[]>([]);
   const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number } | null>(null);
   const [flashingNodeId, setFlashingNodeId] = useState<string | null>(null);
-  const [expandedNotesData, setExpandedNotesData] = useState<{ core?: any, publicNotes?: any[] } | null>(null);
 
   const [openNotesData, setOpenNotesData] = useState<Record<string, NoteResponse>>({});
 
@@ -47,52 +46,25 @@ const WorkspacePage = () => {
   const graphNodes = graphData?.success ? graphData.data.nodes : [];
   const graphEdges = graphData?.success ? graphData.data.edges : [];
 
-  // 💡 [진단 로그 1] 백엔드에서 온 날것의 데이터 확인
-  console.log("📊 [BE Raw Nodes]", graphNodes[0]); // 첫 번째 노드 구조 확인
-  console.log("📊 [BE Raw Edges]", graphEdges[0]); // 첫 번째 엣지 구조 확인
-
   // Prepare nodes for GraphView using backend note IDs as stable graph IDs.
   const nodesForGraph: { id: string, noteId: string | null, title: string, isCore?: boolean }[] = [];
   
-  // Custom sidebar categories for Expand view
-  const sidebarCategories = relatedNodeState && expandedNotesData
-    ? [
-        {
-          categoryId: -1,
-          categoryName: 'Core Note',
-          notes: expandedNotesData.core ? [expandedNotesData.core] : []
-        },
-        {
-          categoryId: -2,
-          categoryName: 'Discovered Notes',
-          notes: expandedNotesData.publicNotes || []
-        }
-      ]
-    : categories;
-  
-  // First map all nodes from personalGraph API (which have nodeId and maybe noteId)
-  (graphNodes || []).forEach((gn: any) => {
-    if (!gn) return;
-    const gId = gn.noteId ?? gn.nodeId ?? gn.id;
-    if (gId === undefined || gId === null) return;
+  graphNodes.forEach((gn) => {
     nodesForGraph.push({
-      id: nId.toString(),
-      noteId: gn.noteId ? gn.noteId.toString() : null,
+      id: gn.noteId.toString(),
+      noteId: gn.noteId.toString(),
       title: gn.title || 'Core Node',
       isCore: gn.isCore || false
     });
   });
 
   // Then, for safety, add any category notes that haven't been synced to graph DB yet
-  (categories || []).flatMap((cat: any) => cat?.notes || []).forEach((note: any) => {
-    if (!note) return;
-    const nId = note.noteId ?? note.id;
-    if (nId === undefined || nId === null) return;
-    const exists = nodesForGraph.some(n => n.noteId === nId.toString());
+  categories.flatMap(cat => cat.notes).forEach(note => {
+    const exists = nodesForGraph.some(n => n.noteId === note.noteId.toString());
     if (!exists) {
       nodesForGraph.push({
-        id: `temp-${nId}`, // Fake ID for D3 unlinked node
-        noteId: nId.toString(),
+        id: `temp-${note.noteId}`, // Fake ID for D3 unlinked node
+        noteId: note.noteId.toString(),
         title: note.title,
         isCore: false
       });
@@ -347,8 +319,7 @@ const WorkspacePage = () => {
       <WorkspaceSidebar
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
-        categories={sidebarCategories as any}
-        isExpandedView={!!relatedNodeState}
+        categories={categories}
         onNoteSelect={handleNoteSelect}
         onRefresh={() => queryClient.invalidateQueries({ queryKey: ['categories'] })}
         onCreateNoteInCategory={handleCreateNoteInCategory}
@@ -376,12 +347,7 @@ const WorkspacePage = () => {
                   nodeId={relatedNodeState.id}
                   originX={relatedNodeState.x}
                   originY={relatedNodeState.y}
-                  onBack={() => {
-                    setRelatedNodeState(null);
-                    setExpandedNotesData(null);
-                  }}
-                  onDataLoaded={(core, publicNotes) => setExpandedNotesData({ core, publicNotes })}
-                  onNoteSelect={handleNoteSelect}
+                  onBack={() => setRelatedNodeState(null)}
                 />
               ) : (
                 <WorkspaceGraphView
