@@ -19,6 +19,7 @@ import com.ssafy.synapse.global.enums.EdgeType;
 import com.ssafy.synapse.global.exception.ErrorCode;
 import com.ssafy.synapse.global.exception.BusinessException;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.util.Pair;
 import org.springframework.stereotype.Service;
@@ -26,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -52,14 +54,21 @@ public class GraphService {
      */
     public PersonalGraphResponse getPersonalGraph(Long userId) {
 
-        String rdsKey = "personal-graph:user:" + userId; // redis 접근 키
+        // 0. 캐시 조회 (방어 로직 추가)
+        String rdsKey = "personal-graph:user:" + userId;
 
-        // 0. 캐시 조회
-        Object cached = redisTemplate.opsForValue().get(rdsKey);
+        Object cached = null;
+        try {
+            cached = redisTemplate.opsForValue().get(rdsKey);
+        } catch (Exception e) {
+            log.warn("Failed to read personal graph cache. key={}", rdsKey, e);
+            redisTemplate.delete(rdsKey);
+        }
 
         if (cached instanceof PersonalGraphResponse response) {
-            return response; // Redis에 캐시 데이터가 있다면 바로 반환
+            return response;
         }
+
 
         // 1. 활성 EdgeSession 조회
         EdgeSession edgeSession = edgeSessionRepository
@@ -209,7 +218,7 @@ public class GraphService {
         PersonalGraphResponse response = new PersonalGraphResponse(nodes, edges);
 
         // 18. 캐시 저장 및 반환
-//        redisTemplate.opsForValue().set(rdsKey, response);
+        redisTemplate.opsForValue().set(rdsKey, response);
 
         return response;
     }
