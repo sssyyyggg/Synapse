@@ -34,15 +34,13 @@ import java.util.*;
 @Transactional(readOnly = true)
 public class GraphService {
 
-    // 자동 간선 유사도 임계치
-    private static final double EDGE_THRESHOLD = 0.7;
-
     private final NoteRepository noteRepository;
     private final EdgeRepository edgeRepository;
     private final ManualConnectRepository manualConnectRepository;
     private final ManualDisconnectRepository manualDisconnectRepository;
     private final EdgeSessionRepository edgeSessionRepository;
     private final UserRepository userRepository;
+    private final UserPrivateThresholdRepository userPrivateThresholdRepository;
 
     private final ClusteringSessionRepository clusteringSessionRepository;
     private final ClusterRepository clusterRepository;
@@ -123,6 +121,11 @@ public class GraphService {
         Map<EdgeKey, GraphEdgeDto> edgeMap = new HashMap<>();
 
         // 10. 자동 간선 추가 (threshold 이상만)
+        Double EDGE_THRESHOLD = userPrivateThresholdRepository
+                .findByUser_UserId(userId)
+                .map(UserPrivateThreshold::getThreshold)
+                .orElse(0.2); // 기본값
+
         for (Edge edge : autoEdges) {
 
             if (edge.getSimilarityScore() < EDGE_THRESHOLD) {
