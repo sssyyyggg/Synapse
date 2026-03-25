@@ -47,6 +47,10 @@ const WorkspacePage = () => {
   const graphNodes = graphData?.success ? graphData.data.nodes : [];
   const graphEdges = graphData?.success ? graphData.data.edges : [];
 
+  // 💡 [진단 로그 1] 백엔드에서 온 날것의 데이터 확인
+  console.log("📊 [BE Raw Nodes]", graphNodes[0]); // 첫 번째 노드 구조 확인
+  console.log("📊 [BE Raw Edges]", graphEdges[0]); // 첫 번째 엣지 구조 확인
+
   // Prepare nodes for GraphView using backend note IDs as stable graph IDs.
   const nodesForGraph: { id: string, noteId: string | null, title: string, isCore?: boolean }[] = [];
   
@@ -69,10 +73,10 @@ const WorkspacePage = () => {
   // First map all nodes from personalGraph API (which have nodeId and maybe noteId)
   (graphNodes || []).forEach((gn: any) => {
     if (!gn) return;
-    const gId = gn.nodeId ?? gn.id;
+    const gId = gn.noteId ?? gn.nodeId ?? gn.id;
     if (gId === undefined || gId === null) return;
     nodesForGraph.push({
-      id: gId.toString(),
+      id: nId.toString(),
       noteId: gn.noteId ? gn.noteId.toString() : null,
       title: gn.title || 'Core Node',
       isCore: gn.isCore || false
