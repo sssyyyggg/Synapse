@@ -16,6 +16,7 @@ public class NoteEmbedding {
     @JoinColumn(name = "note_id")
     private Note note;
 
+    @Column(columnDefinition = "TEXT")
     private String summary; // LLM 요약문
 
     // JSON 타입의 벡터 데이터는 우선 String으로 매핑 (추후 Converter 적용 가능)
