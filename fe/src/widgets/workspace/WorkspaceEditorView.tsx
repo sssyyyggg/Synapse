@@ -8,6 +8,9 @@ import TaskItem from '@tiptap/extension-task-item';
 import './WorkspaceEditorView.css';
 import Placeholder from '@tiptap/extension-placeholder';
 import { useConfirmStore } from '../../shared/store/confirmStore';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { getCategoryNotes } from '../../shared/api/category';
+import { updateNoteCategory } from '../../shared/api/note';
 
 import type { NoteResponse } from '../../shared/api/note';
 
@@ -23,6 +26,8 @@ interface WorkspaceEditorViewProps {
 const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggleFullWidth, onCloseEditor, note, onSaveNote, onDeleteNote }) => {
   const [width, setWidth] = useState(500); // Initial side mode width
   const isResizing = useRef(false);
+  const queryClient = useQueryClient();
+  const [isCategoryPickerOpen, setIsCategoryPickerOpen] = useState(false);
 
   // Local state for auto-save
   const [localTitle, setLocalTitle] = useState('');
@@ -87,6 +92,32 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
       document.body.style.userSelect = '';
     };
   }, []);
+
+  // Fetch all categories for the picker
+  const { data: categoryData } = useQuery({
+    queryKey: ['categories'],
+    queryFn: getCategoryNotes,
+  });
+  const allCategories = categoryData?.success ? categoryData.data : [];
+
+  const updateCategoryMutation = useMutation({
+    mutationFn: (newCategoryId: number | null) => 
+      updateNoteCategory(note!.noteId, { categoryId: newCategoryId }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      setIsCategoryPickerOpen(false);
+    }
+  });
+
+  const handleUpdateCategory = (catId: number | null) => {
+    if (note) {
+      updateCategoryMutation.mutate(catId);
+    }
+  };
+
+  const currentCategory = allCategories.find(c => 
+    c.notes.some(n => n.noteId === note?.noteId)
+  );
 
   const isHidden = mode === 'hidden';
   const isFull = mode === 'full';
@@ -194,8 +225,65 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
               placeholder="제목 없는 문서"
             />
 
-            <div className="text-sm text-slate-500 mb-8 font-light">
-              최근 수정: {new Date(note.updatedAt).toLocaleString()}
+            <div className="flex flex-wrap items-center gap-4 mb-8">
+              <div className="flex items-center">
+                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mr-3">분류</span>
+                <div className="relative">
+                  {currentCategory ? (
+                    <div className="flex items-center px-2 py-0.5 rounded border border-blue-500/30 bg-blue-500/15 text-blue-400 text-[11px] font-medium transition-all group/tag">
+                      <span 
+                        className="cursor-pointer hover:text-blue-300 hover:underline underline-offset-2"
+                        onClick={() => setIsCategoryPickerOpen(!isCategoryPickerOpen)}
+                      >
+                        {currentCategory.categoryName || '미분류'}
+                      </span>
+                      <button 
+                        onClick={(e) => { e.stopPropagation(); handleUpdateCategory(null); }}
+                        className="ml-1.5 opacity-60 hover:opacity-100 hover:text-red-400 transition-all font-normal"
+                        title="분류 제거"
+                      >
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                      </button>
+                    </div>
+                  ) : (
+                    <button 
+                      onClick={() => setIsCategoryPickerOpen(!isCategoryPickerOpen)}
+                      className="text-[10px] font-bold text-slate-500 hover:text-slate-300 transition-colors uppercase tracking-widest border border-dashed border-white/10 px-2.5 py-1 rounded bg-white/5"
+                    >
+                      + ADD FOLDER
+                    </button>
+                  )}
+
+                  {/* Category Selection Dropdown */}
+                  {isCategoryPickerOpen && (
+                    <>
+                      <div className="fixed inset-0 z-[100]" onClick={() => setIsCategoryPickerOpen(false)} />
+                      <div className="absolute top-full left-0 mt-2 w-48 bg-slate-900 border border-white/10 rounded-lg shadow-2xl z-[110] py-2 animate-in fade-in slide-in-from-top-1 duration-200 backdrop-blur-xl">
+                        <div className="px-3 py-1.5 text-[9px] font-bold text-slate-500 uppercase tracking-widest border-b border-white/5 mb-1">Select Folder</div>
+                        <div className="max-h-48 overflow-y-auto custom-scrollbar">
+                          {allCategories
+                            .filter(c => c.categoryId !== null)
+                            .map(c => (
+                              <button
+                                key={c.categoryId}
+                                onClick={() => handleUpdateCategory(c.categoryId)}
+                                className={`w-full text-left px-4 py-2 text-xs hover:bg-white/5 transition-colors ${currentCategory?.categoryId === c.categoryId ? 'text-blue-400 font-bold bg-blue-500/5' : 'text-slate-400'}`}
+                              >
+                                {c.categoryName}
+                              </button>
+                            ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <div className="h-3 w-[1px] bg-white/10" />
+
+              <div className="text-[10px] text-slate-500 uppercase tracking-widest font-medium">
+                Last updated: {new Date(note.updatedAt).toLocaleString()}
+              </div>
             </div>
 
             <hr className="border-white/10 mb-8" />
