@@ -68,9 +68,10 @@ interface WorkspaceSidebarProps {
   onRefresh: () => void;
   onCreateNoteInCategory: (categoryId: number | null) => void;
   onDeleteNote: (noteId: number, noteTitle: string) => void;
+  isExpandedView?: boolean;
 }
 
-const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote }) => {
+const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote, isExpandedView }) => {
   const navigate = useNavigate();
   const logoutStore = useAuthStore(state => state.logout);
 

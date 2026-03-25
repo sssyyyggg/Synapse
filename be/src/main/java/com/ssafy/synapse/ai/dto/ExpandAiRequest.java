@@ -25,15 +25,7 @@ public record ExpandAiRequest(
         )
         @NotNull
         @Size(min = 1, max = 500)
-        List<@Positive Long> candidateNoteIds,
-
-        @Schema(
-                description = "유사도 임계값 (이 값 이상만 edge 생성)",
-                example = "0.75",
-                requiredMode = Schema.RequiredMode.REQUIRED
-        )
-        @NotNull
-        Double threshold
+        List<@Positive Long> candidateNoteIds
 
 ) {
 }
