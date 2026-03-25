@@ -147,17 +147,7 @@ public class ExpandService {
 
         // 노트 ID를 리스트로 변환
         List<Long> nodeIds = aiResponse.nodes().stream()
-                .map(n -> {
-                        Note note = noteMap.get(n.noteId());
-                        
-                        // 💡 [로그 트랩] 카테고리가 없는 녀석이 누군지 잡아냅니다.
-                        if (note != null && note.getCategory() == null) {
-                                log.warn("⚠️ [NPE 주의] 노트 {}번은 카테고리가 없습니다!", note.getNoteId());
-                        }
-
-                        Long authorId = note != null ? note.getUser().getUserId() : null;
-                        return new ExpandNodeDto(n.noteId(), n.title(), n.similarity(), authorId);
-                })
+                .map(n -> n.noteId())
                 .toList();
 
         // ID 리스트에 포함된 모든 노트들 조회
