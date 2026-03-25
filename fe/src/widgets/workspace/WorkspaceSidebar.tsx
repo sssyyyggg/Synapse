@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../shared/store/authStore';
 import { logOut } from '../../shared/api/auth';
 import { createCategory, updateCategory, deleteCategory, type CategoryNoteResponse } from '../../shared/api/category';
-import { updateNote } from '../../shared/api/note';
+import { updateNoteCategory } from '../../shared/api/note';
 import { useAlertStore } from '../../shared/store/alertStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import UserProfileModal from './UserProfileModal';
@@ -187,13 +187,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
     // 만약 드래그한 노트가 이미 드롭된 폴더에 있다면 무시
     if (note && note.categoryId !== dropFolderId) {
       try {
-        await updateNote(note.noteId, {
-          title: note.title, // 업데이트 api 스펙에 맞게
-          content: note.content, // 백엔드가 content를 빈문자열로 넘겨도 되는지 확인 필요하지만 지금은 기존꺼 없으므로 스킵?
-          // 주의: Dnd 에서는 content가 없으면 기존 값을 유지해야 하므로 서버 스펙상 title, content를 필수요청한다면
-          // 노트 상세정보를 가져와야 할 수도 있습니다. 하지만 현 API 스펙에서 단순히 변경가능하다면 이렇게 넘김
-          categoryId: dropFolderId
-        });
+        await updateNoteCategory(note.noteId, { categoryId: dropFolderId });
         onRefresh();
       } catch (e) {
         console.error('Failed to move note category', e);
