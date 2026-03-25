@@ -8,7 +8,7 @@ class UserPrivateThreshold(Base):
     __tablename__ = "user_private_threshold"
 
     id = Column(BigInteger, primary_key=True, index=True, autoincrement=True)
-    user_id = Column(BigInteger, ForeignKey("user.user_id"), nullable=False, unique=True, index=True)
+    user_id = Column(BigInteger, nullable=False, index=True)
     threshold = Column(Float, nullable=False)
     mean = Column(Float, nullable=False)
     std = Column(Float, nullable=False)
