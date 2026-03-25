@@ -25,8 +25,7 @@ const WorkspacePage = () => {
   const [editorMode, setEditorMode] = useState<'hidden' | 'side' | 'full'>('hidden');
   const [openNoteIds, setOpenNoteIds] = useState<string[]>([]);
   const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number } | null>(null);
-  const [flashingNodeId, setFlashingNodeId] = useState<string | null>(null);
-  const [expandedNotesData, setExpandedNotesData] = useState<{ core?: any, publicNotes?: any[] } | null>(null);
+
 
   const [openNotesData, setOpenNotesData] = useState<Record<string, NoteResponse>>({});
 
@@ -47,60 +46,37 @@ const WorkspacePage = () => {
   const graphNodes = graphData?.success ? graphData.data.nodes : [];
   const graphEdges = graphData?.success ? graphData.data.edges : [];
 
-  // ------------------------------------------------------------------
-  // 💡 [Antigravity 핵심 수정] D3 노드 및 간선 정합성 로직
-  // ------------------------------------------------------------------
-
+  // Prepare nodes for GraphView using backend note IDs as stable graph IDs.
   const nodesForGraph: { id: string, noteId: string | null, title: string, isCore?: boolean }[] = [];
 
-  // 1. 백엔드 응답(graphNodes)에서 노드 리스트 생성 (noteId 우선순위 적용)
-  (graphNodes || []).forEach((gn: any) => {
-    if (!gn) return;
-
-    // 💡 [Goal Description 반영] noteId -> nodeId -> id 순으로 ID 확정
-    const gId = gn.noteId ?? gn.nodeId ?? gn.id;
-
-    if (gId !== undefined && gId !== null) {
-      nodesForGraph.push({
-        id: gId.toString(),
-        noteId: (gn.noteId ?? gId).toString(),
-        title: gn.title || 'Core Node',
-        isCore: gn.isCore || false
-      });
-    }
+  graphNodes.forEach((gn) => {
+    nodesForGraph.push({
+      id: gn.noteId.toString(),
+      noteId: gn.noteId.toString(),
+      title: gn.title || 'Core Node',
+      isCore: gn.isCore || false
+    });
   });
 
-  // 2. 카테고리 내 노트 중 그래프에 없는 녀석들 추가 (Safety Check)
-  (categories || []).flatMap((cat: any) => cat?.notes || []).forEach((note: any) => {
-    if (!note) return;
-    const nId = note.noteId ?? note.id;
-    if (nId === undefined || nId === null) return;
-
-    const exists = nodesForGraph.some(n => n.noteId === nId.toString());
+  // Then, for safety, add any category notes that haven't been synced to graph DB yet
+  categories.flatMap(cat => cat.notes).forEach(note => {
+    const exists = nodesForGraph.some(n => n.noteId === note.noteId.toString());
     if (!exists) {
       nodesForGraph.push({
-        id: `temp-${nId}`,
-        noteId: nId.toString(),
+        id: `temp-${note.noteId}`, // Fake ID for D3 unlinked node
+        noteId: note.noteId.toString(),
         title: note.title,
         isCore: false
       });
     }
   });
 
-  // 3. 🛡️ [NPE 방어막] 유효한 노드 ID만 가진 선(Edge)만 필터링 (D3 폭발 방지)
-  const validNodeIdSet = new Set(nodesForGraph.map(n => n.id));
-  const safeEdges = (graphEdges || []).filter((edge: any) => {
-    const sourceId = (edge.note1Id ?? edge.source)?.toString();
-    const targetId = (edge.note2Id ?? edge.target)?.toString();
-    return validNodeIdSet.has(sourceId) && validNodeIdSet.has(targetId);
-  });
 
-  // ------------------------------------------------------------------
-
+  // Helper to find note title from fetched categories or cached data
   const getNoteTitle = (noteId: string) => {
     if (openNotesData[noteId]) return openNotesData[noteId].title || '새 노트';
     for (const cat of categories) {
-      const found = cat.notes.find((n: any) => (n.noteId ?? n.id)?.toString() === noteId);
+      const found = cat.notes.find((n: any) => n.noteId.toString() === noteId);
       if (found) return found.title || '새 노트';
     }
     return 'Loading...';
@@ -143,6 +119,8 @@ const WorkspacePage = () => {
 
   const handleTabClose = (tabId: string, e: React.MouseEvent) => {
     e.stopPropagation();
+
+    // 임시 노트(Draft)인 상태에서 탭을 닫으면 메모리에서도 삭제
     const isDraft = openNotesData[tabId] && openNotesData[tabId].noteId < 0;
     if (isDraft) {
       setOpenNotesData(prev => {
@@ -151,11 +129,16 @@ const WorkspacePage = () => {
         return newData;
       });
     }
+
     setOpenNoteIds(prev => prev.filter(id => id !== tabId));
-    if (activeTab === tabId) handleTabSelect('graph');
+    if (activeTab === tabId) {
+      handleTabSelect('graph');
+    }
   };
 
-  const handleToggleEditorFullWidth = () => setEditorMode(prev => prev === 'full' ? 'side' : 'full');
+  const handleToggleEditorFullWidth = () => {
+    setEditorMode(prev => prev === 'full' ? 'side' : 'full');
+  };
 
   const handleCloseEditor = () => {
     if (activeTab !== 'graph') {
@@ -175,6 +158,7 @@ const WorkspacePage = () => {
 
   const currentNote = activeTab !== 'graph' ? openNotesData[activeTab] || null : null;
 
+  // Mutations for Notes -> Smartly invalidates cache
   const createNoteMutation = useMutation({
     mutationFn: createNote,
     onSuccess: () => {
@@ -209,25 +193,27 @@ const WorkspacePage = () => {
           content,
           categoryId: draftNote.categoryId
         });
+
         if (res.success) {
           const newIdStr = res.data.noteId.toString();
+
           setOpenNotesData(prev => {
             const newData = { ...prev };
             delete newData[noteId.toString()];
             newData[newIdStr] = res.data;
             return newData;
           });
+
           setOpenNoteIds(prev => prev.map(id => id === noteId.toString() ? newIdStr : id));
-          if (activeTab === noteId.toString()) setActiveTab(newIdStr);
-          setFlashingNodeId(newIdStr);
-          setTimeout(() => setFlashingNodeId(null), 1000);
+          if (activeTab === noteId.toString()) {
+            setActiveTab(newIdStr);
+          }
+
         }
       } else {
         const res = await updateNoteMutation.mutateAsync({ noteId, title, content });
         if (res.success) {
           setOpenNotesData(prev => ({ ...prev, [noteId]: res.data }));
-          setFlashingNodeId(noteId.toString());
-          setTimeout(() => setFlashingNodeId(null), 1000);
         }
       }
     } catch (e) {
@@ -249,14 +235,22 @@ const WorkspacePage = () => {
   const handleCreateNoteInCategory = async (categoryId: number | null) => {
     const tempId = -Date.now();
     const tempNote: NoteResponse = {
-      noteId: tempId, title: '', content: '', categoryId, visibility: 'PRIVATE',
-      isCore: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
+      noteId: tempId,
+      title: '',
+      content: '',
+      categoryId: categoryId,
+      visibility: 'PRIVATE',
+      isCore: false,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString()
     };
+
     setOpenNotesData(prev => ({ ...prev, [tempId.toString()]: tempNote }));
     setOpenNoteIds(prev => [...prev, tempId.toString()]);
     handleTabSelect(tempId.toString());
   };
 
+  // Manual Connection handling
   const manualConnectMutation = useMutation({
     mutationFn: (variables: { source: number, target: number }) =>
       connectNotes(userId!, {
@@ -268,7 +262,9 @@ const WorkspacePage = () => {
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
       showAlert('노트가 수동으로 연결되었습니다.', 'success');
     },
-    onError: () => showAlert('노트 연결에 실패했습니다.', 'error')
+    onError: () => {
+      showAlert('노트 연결에 실패했습니다.', 'error');
+    }
   });
 
   const handleManualConnect = (selectedNodeIds: string[]) => {
@@ -276,10 +272,13 @@ const WorkspacePage = () => {
       showAlert('연결할 2개 이상의 노트를 선택해주세요.', 'error');
       return;
     }
+    // Connect the first node to the rest sequentially or pairwise
     const source = Number(selectedNodeIds[0]);
     for (let i = 1; i < selectedNodeIds.length; i++) {
       const target = Number(selectedNodeIds[i]);
-      if (!isNaN(source) && !isNaN(target)) manualConnectMutation.mutate({ source, target });
+      if (!isNaN(source) && !isNaN(target)) {
+        manualConnectMutation.mutate({ source, target });
+      }
     }
   };
 
@@ -287,16 +286,22 @@ const WorkspacePage = () => {
     try {
       const res = await createNoteMutation.mutateAsync({
         title: prompt.length > 50 ? prompt.substring(0, 50) + '...' : prompt,
-        content: answer, categoryId: null
+        content: answer,
+        categoryId: null
       });
       if (res.success) {
         const newNoteIdStr = res.data.noteId.toString();
         showAlert('AI 답변을 바탕으로 새 노트가 생성되었습니다.', 'success');
+        
+
+        // Auto connect with sources
         if (sourceNodeIds.length > 0 && userId) {
           sourceNodeIds.forEach(sourceIdStr => {
             const source = Number(sourceIdStr);
             const target = Number(newNoteIdStr);
-            if (!isNaN(source) && !isNaN(target)) manualConnectMutation.mutate({ source, target });
+            if (!isNaN(source) && !isNaN(target)) {
+              manualConnectMutation.mutate({ source, target });
+            }
           });
         }
       }
@@ -306,49 +311,47 @@ const WorkspacePage = () => {
     }
   };
 
-  const sidebarCategories = relatedNodeState && expandedNotesData
-    ? [
-      { categoryId: -1, categoryName: 'Core Note', notes: expandedNotesData.core ? [expandedNotesData.core] : [] },
-      { categoryId: -2, categoryName: 'Discovered Notes', notes: expandedNotesData.publicNotes || [] }
-    ]
-    : categories;
-
   return (
     <div className="w-full h-screen flex bg-gradient-to-br from-[#030712] via-[#0f172a] to-[#1e1b4b] text-slate-200 overflow-hidden relative">
       <WorkspaceSidebar
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
-        categories={sidebarCategories as any}
-        isExpandedView={!!relatedNodeState}
+        categories={categories}
         onNoteSelect={handleNoteSelect}
         onRefresh={() => queryClient.invalidateQueries({ queryKey: ['categories'] })}
         onCreateNoteInCategory={handleCreateNoteInCategory}
         onDeleteNote={async (noteId, title) => {
           const confirmed = await useConfirmStore.getState().showConfirm(`'${title}' 노트를 정말 삭제하시겠습니까?`);
-          if (confirmed) handleDeleteNote(noteId);
+          if (confirmed) {
+            handleDeleteNote(noteId);
+          }
         }}
       />
 
       <div className="flex-1 flex flex-col bg-transparent overflow-hidden relative h-full">
-        <WorkspaceTabBar tabs={tabs} activeTab={activeTab} onTabSelect={handleTabSelect} onTabClose={handleTabClose} />
+        <WorkspaceTabBar
+          tabs={tabs}
+          activeTab={activeTab}
+          onTabSelect={handleTabSelect}
+          onTabClose={handleTabClose}
+        />
 
         <div className="flex-1 bg-transparent overflow-hidden relative h-full w-full">
           {editorMode !== 'full' && (
             <div className="w-full h-full absolute inset-0 z-0">
               {relatedNodeState ? (
                 <RelatedNotesGraphView
-                  nodeId={relatedNodeState.id} originX={relatedNodeState.x} originY={relatedNodeState.y}
-                  onBack={() => { setRelatedNodeState(null); setExpandedNotesData(null); }}
-                  onDataLoaded={(core, publicNotes) => setExpandedNotesData({ core, publicNotes })}
-                  onNoteSelect={handleNoteSelect}
+                  nodeId={relatedNodeState.id}
+                  originX={relatedNodeState.x}
+                  originY={relatedNodeState.y}
+                  onBack={() => setRelatedNodeState(null)}
                 />
               ) : (
                 <WorkspaceGraphView
                   nodesData={nodesForGraph}
-                  edgesData={safeEdges} // 💡 필터링된 안전한 간선 데이터 전달
+                  edgesData={graphEdges}
                   onNoteSelect={handleNoteSelect}
                   onShowRelated={(nodeId, x, y) => setRelatedNodeState({ id: nodeId, x, y })}
-                  flashingNodeId={flashingNodeId}
                   onManualConnect={handleManualConnect}
                   onLLMComplete={handleLLMComplete}
                 />
@@ -357,8 +360,12 @@ const WorkspacePage = () => {
           )}
 
           <WorkspaceEditorView
-            mode={editorMode} onToggleFullWidth={handleToggleEditorFullWidth} onCloseEditor={handleCloseEditor}
-            note={currentNote} onSaveNote={handleSaveNote} onDeleteNote={handleDeleteNote}
+            mode={editorMode}
+            onToggleFullWidth={handleToggleEditorFullWidth}
+            onCloseEditor={handleCloseEditor}
+            note={currentNote}
+            onSaveNote={handleSaveNote}
+            onDeleteNote={handleDeleteNote}
           />
         </div>
 

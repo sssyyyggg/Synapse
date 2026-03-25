@@ -7,7 +7,8 @@ from fastapi import FastAPI
 
 from app.batch.clustering_batch_service import ClusteringBatchService
 from app.consumers.embedding_generated_consumer import EmbeddingGeneratedConsumer
-from app.core.database import SessionLocal
+from app.core.database import SessionLocal, engine
+from app.models.user_private_threshold import UserPrivateThreshold
 from app.services.startup_backfill_service import StartupBackfillService
 
 logging.basicConfig(level=logging.INFO)
@@ -25,6 +26,9 @@ startup_backfill_result: dict | None = None
 @app.on_event("startup")
 async def on_startup() -> None:
     global consumer, consumer_task, startup_backfill_result
+
+    # threshold table 없으면 생성
+    UserPrivateThreshold.__table__.create(bind=engine, checkfirst=True)
 
     startup_backfill_result = await startup_backfill_service.run()
 

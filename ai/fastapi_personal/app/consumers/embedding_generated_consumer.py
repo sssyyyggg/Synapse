@@ -11,6 +11,8 @@ from app.producers.kafka_producer import KafkaEventProducer
 from app.schemas.events import EmbeddingGeneratedEvent
 from app.services.personal_analysis_service import PersonalAnalysisService
 
+from app.core.timing import log_execution_time
+
 logger = logging.getLogger(__name__)
 
 
@@ -39,6 +41,7 @@ class EmbeddingGeneratedConsumer:
         finally:
             await self.consumer.stop()
 
+    @log_execution_time("EmbeddingGeneratedConsumer.handle")
     async def handle(self, payload: dict) -> bool:
         logger.info("Received payload: %s", payload)
 

@@ -15,6 +15,9 @@ from app.repositories.edge_repository import EdgeRepository
 from app.repositories.note_repository import NoteRepository
 from app.services.kmeans_service import KMeansService
 from app.services.similarity_service import SimilarityService
+from app.services.user_private_threshold_service import UserPrivateThresholdService
+
+from app.core.timing import log_execution_time
 
 logger = logging.getLogger(__name__)
 
@@ -28,13 +31,16 @@ class StartupBackfillService:
         self.kmeans_service = KMeansService()
         self.similarity_service = SimilarityService()
         self.producer = KafkaEventProducer()
-
+        self.user_threshold_service = UserPrivateThresholdService()
+        
+    @log_execution_time("StartupBackfillService.run")
     async def run(self) -> dict:
         if not settings.ENABLE_STARTUP_BACKFILL:
             logger.info("startup backfill skipped: ENABLE_STARTUP_BACKFILL=false")
             return {
                 "cluster_backfilled_users": 0,
                 "edge_backfilled_users": 0,
+                "threshold_backfilled_users": 0,
                 "cluster_event_published": 0,
                 "edge_event_published": 0,
                 "skipped": True,
@@ -43,6 +49,7 @@ class StartupBackfillService:
         db = SessionLocal()
         cluster_backfilled_users = 0
         edge_backfilled_users = 0
+        threshold_backfilled_users = 0
         cluster_event_published = 0
         edge_event_published = 0
 
@@ -98,9 +105,17 @@ class StartupBackfillService:
                 )
                 edge_event_published += 1
 
+            # 3) threshold backfill
+            threshold_backfilled_users = self.user_threshold_service.backfill_missing_for_users(
+                db=db,
+                user_ids=user_ids,
+            )
+            db.commit()
+
             return {
                 "cluster_backfilled_users": cluster_backfilled_users,
                 "edge_backfilled_users": edge_backfilled_users,
+                "threshold_backfilled_users": threshold_backfilled_users,
                 "cluster_event_published": cluster_event_published,
                 "edge_event_published": edge_event_published,
                 "skipped": False,
