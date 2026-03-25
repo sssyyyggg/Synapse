@@ -7,7 +7,7 @@ interface LLMBottomPanelProps {
   selectedNodeIds: string[];
   onClearAll?: () => void;
   onCancelMode?: () => void;
-  onSendComplete?: () => void;
+  onSendComplete?: (prompt: string, answer: string) => void;
   onDeleteAll?: () => void;
   onManualConnect?: () => void;
 }
@@ -36,11 +36,14 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
         prompt: prompt.trim()
       });
       if (res.success) {
+        if (onSendComplete) onSendComplete(prompt.trim(), res.data?.response || '');
         setPrompt('');
-        if (onSendComplete) onSendComplete();
+      } else {
+        alert(res.message || 'LLM 요청 실패');
       }
     } catch (e) {
       console.error('Failed to send to LLM', e);
+      alert('LLM 요청 중 오류가 발생했습니다.');
     } finally {
       setIsSending(false);
     }

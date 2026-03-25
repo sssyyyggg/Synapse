@@ -283,6 +283,34 @@ const WorkspacePage = () => {
     }
   };
 
+  const handleLLMComplete = async (prompt: string, answer: string, sourceNodeIds: string[]) => {
+    try {
+      const res = await createNoteMutation.mutateAsync({
+        title: prompt.length > 50 ? prompt.substring(0, 50) + '...' : prompt,
+        content: answer,
+        categoryId: null
+      });
+      if (res.success) {
+        const newNoteIdStr = res.data.noteId.toString();
+        showAlert('AI 답변을 바탕으로 새 노트가 생성되었습니다.', 'success');
+        
+        // Auto connect with sources
+        if (sourceNodeIds.length > 0 && userId) {
+          sourceNodeIds.forEach(sourceIdStr => {
+            const source = Number(sourceIdStr);
+            const target = Number(newNoteIdStr);
+            if (!isNaN(source) && !isNaN(target)) {
+               manualConnectMutation.mutate({ source, target });
+            }
+          });
+        }
+      }
+    } catch (e) {
+      console.error('Failed to create note from LLM response', e);
+      showAlert('AI 답변 기반 노트 생성에 실패했습니다.', 'error');
+    }
+  };
+
   return (
     <div className="w-full h-screen flex bg-gradient-to-br from-[#030712] via-[#0f172a] to-[#1e1b4b] text-slate-200 overflow-hidden relative">
       <WorkspaceSidebar
@@ -326,6 +354,7 @@ const WorkspacePage = () => {
                   onShowRelated={(nodeId, x, y) => setRelatedNodeState({ id: nodeId, x, y })}
                   flashingNodeId={flashingNodeId}
                   onManualConnect={handleManualConnect}
+                  onLLMComplete={handleLLMComplete}
                 />
               )}
             </div>
