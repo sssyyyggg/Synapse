@@ -1,0 +1,3993 @@
+diff --git a/ai/fastapi_ai_inference/.env.example b/ai/fastapi_ai_inference/.env.example
+index 747f01d..af9f423 100644
+--- a/ai/fastapi_ai_inference/.env.example
++++ b/ai/fastapi_ai_inference/.env.example
+@@ -25,16 +25,16 @@ SUMMARY_BASE_MODEL_NAME=Qwen/Qwen2.5-0.5B-Instruct
+ SUMMARY_LORA_ADAPTER_NAME=aetin/qwen25-05b-kd-summarization-adapter
+ 
+ SUMMARY_GPU_MEMORY_UTILIZATION=0.7
+-SUMMARY_MAX_MODEL_LEN=2048
+-SUMMARY_MAX_TOKENS=120
++SUMMARY_MAX_MODEL_LEN=4096
++SUMMARY_MAX_TOKENS=160
+ SUMMARY_TEMPERATURE=0.0
+ SUMMARY_TOP_P=1.0
+ SUMMARY_DTYPE=bfloat16
+-SUMMARY_QUANTIZATIOM=bitsandbytes
++SUMMARY_QUANTIZATION=bitsandbytes
+ 
+ 
+ # Warmup
+-WARMUP_RUNS=10
++WARMUP_RUNS=7
+ 
+ # BackFill
+ RUN_BACKFILL_ON_STARTUP=false
+diff --git a/ai/fastapi_ai_inference/app/services/summary_service.py b/ai/fastapi_ai_inference/app/services/summary_service.py
+index 4d180cd..2be3b89 100644
+--- a/ai/fastapi_ai_inference/app/services/summary_service.py
++++ b/ai/fastapi_ai_inference/app/services/summary_service.py
+@@ -10,9 +10,26 @@ SYSTEM_PROMPT = (
+     """
+         당신은 한국어 문서 요약 전문가다. 
+         입력 문서의 핵심 사실만 유지하여 간결하고 자연스러운 한국어 요약을 작성하라.
++        입력문서에 없는 내용을 추가하지 말고, 기사체 복사,붙여넣기처럼 쓰지 말고 자연스럽게 정리하라.
+     """
+ )
+ 
++def truncate_text(text: str | None, max_len: int, suffix: str = "...") -> str:
++    if text is None:
++        return ""
++    text = str(text)
++
++    if max_len < 0:
++        raise ValueError("max_len must be >= 0")
++
++    if len(text) <= max_len:
++        return text
++
++    if max_len <= len(suffix):
++        return suffix[:max_len]
++
++    return text[: max_len - len(suffix)] + suffix
++
+ 
+ class SummaryService:
+     def __init__(
+@@ -91,7 +108,8 @@ class SummaryService:
+             dtype=self.dtype,
+             quantization=self.quantization,
+         )
+-
++        
++        content = truncate_text(content, max_len=self.max_model_len*2)
+         prompt = self._build_prompt(tokenizer, title=title, content=content)
+ 
+         sampling_params = SamplingParams(
+diff --git a/ai/fastapi_personal/app/consumers/embedding_generated_consumer.py b/ai/fastapi_personal/app/consumers/embedding_generated_consumer.py
+index 2888350..5fb19ab 100644
+--- a/ai/fastapi_personal/app/consumers/embedding_generated_consumer.py
++++ b/ai/fastapi_personal/app/consumers/embedding_generated_consumer.py
+@@ -21,7 +21,7 @@ class EmbeddingGeneratedConsumer:
+             bootstrap_servers=settings.KAFKA_BOOTSTRAP_SERVERS,
+             group_id=settings.KAFKA_GROUP_ID,
+             value_deserializer=lambda m: json.loads(m.decode("utf-8")),
+-            enable_auto_commit=True,
++            enable_auto_commit=False,
+             auto_offset_reset="latest",
+         )
+         self.service = PersonalAnalysisService()
+@@ -33,22 +33,20 @@ class EmbeddingGeneratedConsumer:
+ 
+         try:
+             async for msg in self.consumer:
+-                await self.handle(msg.value)
++                success = await self.handle(msg.value)
++                if success:
++                    await self.consumer.commit()
+         finally:
+             await self.consumer.stop()
+ 
+-    async def handle(self, payload: dict) -> None:
++    async def handle(self, payload: dict) -> bool:
+         logger.info("Received payload: %s", payload)
+ 
+-        if payload.get("user_id") is None or payload.get("note_id") is None:
+-            logger.warning("Invalid payload. user_id or note_id missing: %s", payload)
+-            return
+-
+         try:
+             event = EmbeddingGeneratedEvent.model_validate(payload)
+         except Exception:
+             logger.exception("Invalid event payload")
+-            return
++            return True  # 잘못된 payload는 재시도해도 의미 없으므로 commit
+ 
+         db = SessionLocal()
+         try:
+@@ -68,8 +66,10 @@ class EmbeddingGeneratedConsumer:
+                     "occurred_at": result["occurred_at"],
+                 },
+             )
++            return True
+         except Exception:
+             db.rollback()
+             logger.exception("Failed to process embedding-generated")
++            return False
+         finally:
+             db.close()
+\ No newline at end of file
+diff --git a/ai/fastapi_personal/app/core/config.py b/ai/fastapi_personal/app/core/config.py
+index a347bb7..ad79b64 100644
+--- a/ai/fastapi_personal/app/core/config.py
++++ b/ai/fastapi_personal/app/core/config.py
+@@ -1,30 +1,34 @@
+ from __future__ import annotations
+ 
+-import os
+-from dataclasses import dataclass
++from pydantic_settings import BaseSettings, SettingsConfigDict
+ 
+ 
+-@dataclass(frozen=True)
+-class Settings:
+-    KAFKA_EMBEDDING_TOPIC: str = os.getenv(
+-        "KAFKA_EMBEDDING_TOPIC",
+-        os.getenv("KAFKA_EMBEDDING_GENERATED_TOPIC", "embedding-generated"),
+-    )
+-    KAFKA_BOOTSTRAP_SERVERS: str = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
+-    KAFKA_GROUP_ID: str = os.getenv(
+-        "KAFKA_GROUP_ID",
+-        os.getenv("KAFKA_CONSUMER_GROUP", "personal-service-group"),
+-    )
+-    SIMILARITY_THRESHOLD: float = float(os.getenv("SIMILARITY_THRESHOLD", "0.6"))
+-    KAFKA_SIMILARITY_EDGE_TOPIC: str = os.getenv(
+-        "KAFKA_SIMILARITY_EDGE_TOPIC",
+-        "similarity-edge-generated",
+-    )
+-    KAFKA_CLUSTER_SESSION_COMPLETED_TOPIC: str = os.getenv(
+-        "KAFKA_CLUSTER_SESSION_COMPLETED_TOPIC",
+-        "cluster-session-completed",
++class Settings(BaseSettings):
++    APP_HOST: str = "0.0.0.0"
++    APP_PORT: int = 8002
++
++    DB_HOST: str = "synapse-mysql"
++    DB_PORT: int = 3306
++    DB_USER: str
++    DB_PASSWORD: str
++    DB_NAME: str
++
++    KAFKA_EMBEDDING_TOPIC: str = "embedding-generated"
++    KAFKA_BOOTSTRAP_SERVERS: str = "kafka:9092"
++    KAFKA_GROUP_ID: str = "personal-service-group"
++    KAFKA_SIMILARITY_EDGE_TOPIC: str = "similarity-edge-generated"
++    KAFKA_CLUSTER_SESSION_COMPLETED_TOPIC: str = "cluster-session-completed"
++
++    EVENT_WORKER_CONCURRENCY: int = 4
++    EVENT_MAX_PENDING_TASKS: int = 32
++    STARTUP_BACKFILL_ENABLED: bool = True
++    ENABLE_STARTUP_BACKFILL: bool = False
++    UNMAPPED_NOTE_RATIO_THRESHOLD: float = 0.10
++
++    model_config = SettingsConfigDict(
++        env_file=".env",
++        extra="ignore",
+     )
+-    CLUSTER_BATCH_INTERVAL_SECONDS: int = int(os.getenv("CLUSTER_BATCH_INTERVAL_SECONDS", "300"))
+ 
+ 
+ settings = Settings()
+\ No newline at end of file
+diff --git a/ai/fastapi_personal/app/main.py b/ai/fastapi_personal/app/main.py
+index 9185fa6..c042936 100644
+--- a/ai/fastapi_personal/app/main.py
++++ b/ai/fastapi_personal/app/main.py
+@@ -7,8 +7,8 @@ from fastapi import FastAPI
+ 
+ from app.batch.clustering_batch_service import ClusteringBatchService
+ from app.consumers.embedding_generated_consumer import EmbeddingGeneratedConsumer
+-from app.core.config import settings
+ from app.core.database import SessionLocal
++from app.services.startup_backfill_service import StartupBackfillService
+ 
+ logging.basicConfig(level=logging.INFO)
+ logger = logging.getLogger(__name__)
+@@ -16,49 +16,33 @@ logger = logging.getLogger(__name__)
+ app = FastAPI(title="personal-calculation-service")
+ 
+ consumer: EmbeddingGeneratedConsumer | None = None
++startup_backfill_service = StartupBackfillService()
+ clustering_batch_service = ClusteringBatchService()
+-
+ consumer_task: asyncio.Task | None = None
+-batch_task: asyncio.Task | None = None
+-
+-
+-async def run_clustering_batch_loop() -> None:
+-    while True:
+-        db = SessionLocal()
+-        try:
+-            result = clustering_batch_service.run_once(db)
+-            logger.info("clustering batch loop result: %s", result)
+-        except Exception:
+-            db.rollback()
+-            logger.exception("clustering batch loop failed")
+-        finally:
+-            db.close()
+-
+-        await asyncio.sleep(settings.CLUSTER_BATCH_INTERVAL_SECONDS)
++startup_backfill_result: dict | None = None
+ 
+ 
+ @app.on_event("startup")
+ async def on_startup() -> None:
+-    global consumer, consumer_task, batch_task
++    global consumer, consumer_task, startup_backfill_result
++
++    startup_backfill_result = await startup_backfill_service.run()
+ 
+     consumer = EmbeddingGeneratedConsumer()
+     consumer_task = asyncio.create_task(consumer.start())
+-    batch_task = asyncio.create_task(run_clustering_batch_loop())
+-
+-    logger.info("app started")
++    logger.info("app started with startup_backfill_result=%s", startup_backfill_result)
+ 
+ 
+ @app.on_event("shutdown")
+ async def on_shutdown() -> None:
+-    global consumer_task, batch_task
++    global consumer_task
+ 
+-    for task in [consumer_task, batch_task]:
+-        if task:
+-            task.cancel()
+-            try:
+-                await task
+-            except asyncio.CancelledError:
+-                logger.info("task cancelled")
++    if consumer_task:
++        consumer_task.cancel()
++        try:
++            await consumer_task
++        except asyncio.CancelledError:
++            logger.info("consumer task cancelled")
+ 
+ 
+ @app.get("/health")
+@@ -66,9 +50,7 @@ def health() -> dict:
+     return {
+         "status": "ok",
+         "service": "personal-calculation-service",
+-        "consume_topic": settings.KAFKA_EMBEDDING_TOPIC,
+-        "produce_similarity_topic": settings.KAFKA_SIMILARITY_EDGE_TOPIC,
+-        "produce_cluster_topic": settings.KAFKA_CLUSTER_SESSION_COMPLETED_TOPIC,
++        "startup_backfill": startup_backfill_result,
+     }
+ 
+ 
+@@ -88,4 +70,4 @@ def rebuild_user_clustering(user_id: int) -> dict:
+         logger.exception("failed to rebuild clustering for user_id=%s", user_id)
+         raise
+     finally:
+-        db.close()
+\ No newline at end of file
++        db.close()
+diff --git a/ai/fastapi_personal/app/models/note.py b/ai/fastapi_personal/app/models/note.py
+index 395c35f..c6ee38a 100644
+--- a/ai/fastapi_personal/app/models/note.py
++++ b/ai/fastapi_personal/app/models/note.py
+@@ -7,5 +7,5 @@ class Note(Base):
+ 
+     note_id = Column(BigInteger, primary_key=True, index=True)
+     user_id = Column(BigInteger, nullable=False, index=True)
+-    created_at = Column(DateTime, nullable=True)
++    created_at = Column(DateTime, nullable=False)
+     deleted_at = Column(DateTime, nullable=True)
+diff --git a/ai/fastapi_personal/app/models/note_embedding.py b/ai/fastapi_personal/app/models/note_embedding.py
+index e0a225c..2e72dc5 100644
+--- a/ai/fastapi_personal/app/models/note_embedding.py
++++ b/ai/fastapi_personal/app/models/note_embedding.py
+@@ -6,5 +6,5 @@ class NoteEmbedding(Base):
+     __tablename__ = "note_embedding"
+ 
+     note_id = Column(BigInteger, ForeignKey("note.note_id"), primary_key=True, index=True)
+-    summary = Column(Text, nullable=True)
++    summary = Column(Text, nullable=False)
+     embed1 = Column(JSON, nullable=False)
+\ No newline at end of file
+diff --git a/ai/fastapi_personal/app/producers/kafka_producer.py b/ai/fastapi_personal/app/producers/kafka_producer.py
+index 9a42f5d..bd59034 100644
+--- a/ai/fastapi_personal/app/producers/kafka_producer.py
++++ b/ai/fastapi_personal/app/producers/kafka_producer.py
+@@ -1,19 +1,39 @@
+ from __future__ import annotations
+ 
++import asyncio
+ import json
++from typing import Any
++
+ from aiokafka import AIOKafkaProducer
+ 
+ from app.core.config import settings
+ 
+ 
+ class KafkaEventProducer:
+-    async def publish(self, topic: str, payload: dict) -> None:
+-        producer = AIOKafkaProducer(
+-            bootstrap_servers=settings.KAFKA_BOOTSTRAP_SERVERS,
+-            value_serializer=lambda v: json.dumps(v, default=str).encode("utf-8"),
+-        )
+-        await producer.start()
+-        try:
+-            await producer.send_and_wait(topic, payload)
+-        finally:
+-            await producer.stop()
+\ No newline at end of file
++    def __init__(self) -> None:
++        self._producer: AIOKafkaProducer | None = None
++        self._lock = asyncio.Lock()
++
++    async def start(self) -> None:
++        async with self._lock:
++            if self._producer is not None:
++                return
++            self._producer = AIOKafkaProducer(
++                bootstrap_servers=settings.KAFKA_BOOTSTRAP_SERVERS,
++                value_serializer=lambda v: json.dumps(v, default=str).encode("utf-8"),
++            )
++            await self._producer.start()
++
++    async def stop(self) -> None:
++        async with self._lock:
++            if self._producer is None:
++                return
++            producer = self._producer
++            self._producer = None
++            await producer.stop()
++
++    async def publish(self, topic: str, payload: dict[str, Any]) -> None:
++        if self._producer is None:
++            await self.start()
++        assert self._producer is not None
++        await self._producer.send_and_wait(topic, payload)
+diff --git a/ai/fastapi_personal/app/repositories/batch_repository.py b/ai/fastapi_personal/app/repositories/batch_repository.py
+index 5ce4a33..2d3ca7e 100644
+--- a/ai/fastapi_personal/app/repositories/batch_repository.py
++++ b/ai/fastapi_personal/app/repositories/batch_repository.py
+@@ -6,19 +6,18 @@ from datetime import datetime, timedelta
+ from sqlalchemy import func, select
+ from sqlalchemy.orm import Session
+ 
++from app.core.config import settings
+ from app.models.cluster import Cluster
+ from app.models.clustering_session import ClusteringSession
+-from app.models.note_cluster_mapping import NoteClusterMapping
+ from app.models.note import Note
++from app.models.note_cluster_mapping import NoteClusterMapping
+ from app.models.note_embedding import NoteEmbedding
+ 
+ 
+ @dataclass
+ class UserClusteringStats:
+-    user_id: int
+     total_notes: int
+-    last_session_id: int | None
+-    last_session_created_at: datetime | None
++    last_session_at: datetime | None
+     last_session_cluster_count: int | None
+     notes_after_last_session: int
+ 
+@@ -30,179 +29,76 @@ class BatchRepository:
+             .join(NoteEmbedding, Note.note_id == NoteEmbedding.note_id)
+             .where(Note.deleted_at.is_(None))
+             .distinct()
++            .order_by(Note.user_id.asc())
+         )
+-        return [row[0] for row in db.execute(stmt).all()]
++        return [int(row[0]) for row in db.execute(stmt).all()]
+ 
+-    def get_active_clustering_session_by_user_id(
+-        self,
+-        db: Session,
+-        user_id: int,
+-    ) -> ClusteringSession | None:
++    def get_user_note_embeddings(self, db: Session, user_id: int) -> list[tuple[int, list[float]]]:
+         stmt = (
+-            select(ClusteringSession)
+-            .where(
+-                ClusteringSession.user_id == user_id,
+-                ClusteringSession.is_active.is_(True),
+-            )
+-            .order_by(ClusteringSession.created_at.desc(), ClusteringSession.session_id.desc())
+-            .limit(1)
+-        )
+-        return db.execute(stmt).scalar_one_or_none()
+-
+-    def count_clusters_in_session(self, db: Session, session_id: int) -> int:
+-        stmt = select(func.count(Cluster.cluster_id)).where(Cluster.session_id == session_id)
+-        return int(db.execute(stmt).scalar_one() or 0)
+-
+-    def count_user_notes_with_embeddings(self, db: Session, user_id: int) -> int:
+-        stmt = (
+-            select(func.count(Note.note_id))
++            select(Note.note_id, NoteEmbedding.embed1)
+             .join(NoteEmbedding, Note.note_id == NoteEmbedding.note_id)
+             .where(
+                 Note.user_id == user_id,
+                 Note.deleted_at.is_(None),
+             )
++            .order_by(Note.note_id.asc())
+         )
+-        return int(db.execute(stmt).scalar_one() or 0)
++        rows = db.execute(stmt).all()
++        return [(int(note_id), embed1) for note_id, embed1 in rows]
+ 
+-    def count_notes_created_after(
+-        self,
+-        db: Session,
+-        user_id: int,
+-        기준시각: datetime,
+-    ) -> int:
+-        stmt = (
++    def get_user_clustering_stats(self, db: Session, user_id: int) -> UserClusteringStats:
++        total_notes_stmt = (
+             select(func.count(Note.note_id))
+             .join(NoteEmbedding, Note.note_id == NoteEmbedding.note_id)
+             .where(
+                 Note.user_id == user_id,
+                 Note.deleted_at.is_(None),
+-                Note.created_at > 기준시각,
+             )
+         )
+-        return int(db.execute(stmt).scalar_one() or 0)
++        total_notes = int(db.execute(total_notes_stmt).scalar() or 0)
+ 
+-    def get_user_clustering_stats(
+-        self,
+-        db: Session,
+-        user_id: int,
+-    ) -> UserClusteringStats:
+-        total_notes = self.count_user_notes_with_embeddings(db, user_id)
+-        active_session = self.get_active_clustering_session_by_user_id(db, user_id)
++        last_session_stmt = (
++            select(ClusteringSession)
++            .where(
++                ClusteringSession.user_id == user_id,
++                ClusteringSession.is_active.is_(True),
++            )
++            .order_by(ClusteringSession.created_at.desc(), ClusteringSession.session_id.desc())
++            .limit(1)
++        )
++        last_session = db.execute(last_session_stmt).scalar_one_or_none()
+ 
+-        if active_session is None:
++        if last_session is None:
+             return UserClusteringStats(
+-                user_id=user_id,
+                 total_notes=total_notes,
+-                last_session_id=None,
+-                last_session_created_at=None,
++                last_session_at=None,
+                 last_session_cluster_count=None,
+                 notes_after_last_session=total_notes,
+             )
+ 
+-        cluster_count = self.count_clusters_in_session(db, active_session.session_id)
+-        notes_after_last = self.count_notes_created_after(
+-            db,
+-            user_id=user_id,
+-            기준시각=active_session.created_at,
++        cluster_count_stmt = (
++            select(func.count(Cluster.cluster_id))
++            .where(Cluster.session_id == last_session.session_id)
+         )
++        cluster_count = int(db.execute(cluster_count_stmt).scalar() or 0)
+ 
+-        return UserClusteringStats(
+-            user_id=user_id,
+-            total_notes=total_notes,
+-            last_session_id=active_session.session_id,
+-            last_session_created_at=active_session.created_at,
+-            last_session_cluster_count=cluster_count,
+-            notes_after_last_session=notes_after_last,
+-        )
+-
+-    def should_recluster(
+-        self,
+-        stats: UserClusteringStats,
+-        now: datetime,
+-        cluster_assignment_stats: dict | None = None,
+-    ) -> tuple[bool, str]:
+-        if stats.last_session_created_at is None:
+-            return True, "no_active_session"
+-
+-        if cluster_assignment_stats is not None:
+-            if cluster_assignment_stats["unmapped_notes"] > 0:
+-                return True, "has_unmapped_notes"
+-
+-        if stats.total_notes <= 10 and stats.notes_after_last_session >= 2:
+-            return True, "initial_small_user_2_new_notes"
+-
+-        if stats.notes_after_last_session >= 5:
+-            return True, "new_notes_gte_5"
+-
+-        elapsed = now - stats.last_session_created_at
+-        if elapsed >= timedelta(hours=6):
+-            return True, "elapsed_6_hours"
+-
+-        base_note_count = max(stats.total_notes - stats.notes_after_last_session, 1)
+-        note_growth_ratio = stats.notes_after_last_session / base_note_count
+-        if note_growth_ratio >= 0.10:
+-            return True, "note_growth_ratio_gte_10_percent"
+-
+-        return False, "skip"
+-
+-    def get_user_note_embeddings(
+-        self,
+-        db: Session,
+-        user_id: int,
+-    ) -> list[tuple[int, list[float]]]:
+-        stmt = (
+-            select(Note.note_id, NoteEmbedding.embed1)
++        notes_after_stmt = (
++            select(func.count(Note.note_id))
+             .join(NoteEmbedding, Note.note_id == NoteEmbedding.note_id)
+             .where(
+                 Note.user_id == user_id,
+                 Note.deleted_at.is_(None),
++                Note.created_at > last_session.created_at,
+             )
+-            .order_by(Note.note_id.asc())
+         )
+-        rows = db.execute(stmt).all()
+-        return [(row[0], row[1]) for row in rows]
++        notes_after_last_session = int(db.execute(notes_after_stmt).scalar() or 0)
+ 
+-    def deactivate_existing_sessions(self, db: Session, user_id: int) -> None:
+-        sessions = (
+-            db.execute(
+-                select(ClusteringSession).where(
+-                    ClusteringSession.user_id == user_id,
+-                    ClusteringSession.is_active.is_(True),
+-                )
+-            )
+-            .scalars()
+-            .all()
+-        )
+-        for session in sessions:
+-            session.is_active = False
+-            db.add(session)
+-
+-    def create_clustering_session(self, db: Session, user_id: int) -> ClusteringSession:
+-        session = ClusteringSession(
+-            user_id=user_id,
+-            is_active=True,
++        return UserClusteringStats(
++            total_notes=total_notes,
++            last_session_at=last_session.created_at,
++            last_session_cluster_count=cluster_count,
++            notes_after_last_session=notes_after_last_session,
+         )
+-        db.add(session)
+-        db.flush()
+-        return session
+-
+-    def create_clusters(
+-        self,
+-        db: Session,
+-        session_id: int,
+-        centroids: list[list[float]],
+-    ) -> list[Cluster]:
+-        clusters: list[Cluster] = []
+-        for idx, centroid in enumerate(centroids):
+-            cluster = Cluster(
+-                session_id=session_id,
+-                cluster_idx=idx,
+-                centroid_vector=centroid,
+-            )
+-            db.add(cluster)
+-            clusters.append(cluster)
+-        db.flush()
+-        return clusters
+ 
+     def get_user_cluster_assignment_stats(self, db: Session, user_id: int) -> dict:
+         total_stmt = (
+@@ -229,9 +125,7 @@ class BatchRepository:
+ 
+         unmapped_notes = max(total_notes_with_embedding - mapped_notes, 0)
+         unmapped_ratio = (
+-            unmapped_notes / total_notes_with_embedding
+-            if total_notes_with_embedding > 0
+-            else 0.0
++            unmapped_notes / total_notes_with_embedding if total_notes_with_embedding > 0 else 0.0
+         )
+ 
+         return {
+@@ -239,4 +133,65 @@ class BatchRepository:
+             "mapped_notes": mapped_notes,
+             "unmapped_notes": unmapped_notes,
+             "unmapped_ratio": unmapped_ratio,
+-        }
+\ No newline at end of file
++        }
++
++    def should_recluster(
++        self,
++        stats: UserClusteringStats,
++        now: datetime,
++        cluster_assignment_stats: dict | None = None,
++    ) -> tuple[bool, str]:
++        if stats.last_session_at is None:
++            return True, "no_active_session"
++
++        if cluster_assignment_stats is not None:
++            if (
++                cluster_assignment_stats["total_notes_with_embedding"] > 0
++                and cluster_assignment_stats["unmapped_ratio"] >= settings.UNMAPPED_NOTE_RATIO_THRESHOLD
++            ):
++                return True, "unmapped_ratio_gte_threshold"
++
++        if stats.total_notes <= 10 and stats.notes_after_last_session >= 2:
++            return True, "initial_small_user_2_new_notes"
++
++        if stats.notes_after_last_session >= 5:
++            return True, "new_notes_gte_5"
++
++        if stats.last_session_at <= now - timedelta(hours=6):
++            return True, "elapsed_6_hours"
++
++        growth_ratio = (
++            stats.notes_after_last_session / stats.total_notes if stats.total_notes > 0 else 0.0
++        )
++        if growth_ratio >= 0.10:
++            return True, "note_growth_ratio_gte_10_percent"
++
++        return False, "skip"
++
++    def deactivate_existing_sessions(self, db: Session, user_id: int) -> None:
++        stmt = (
++            select(ClusteringSession)
++            .where(
++                ClusteringSession.user_id == user_id,
++                ClusteringSession.is_active.is_(True),
++            )
++        )
++        rows = db.execute(stmt).scalars().all()
++        for row in rows:
++            row.is_active = False
++            db.add(row)
++
++    def create_clustering_session(self, db: Session, user_id: int) -> ClusteringSession:
++        row = ClusteringSession(user_id=user_id, is_active=True)
++        db.add(row)
++        db.flush()
++        return row
++
++    def create_clusters(self, db: Session, session_id: int, centroids: list[list[float]]) -> list[Cluster]:
++        created: list[Cluster] = []
++        for idx, centroid in enumerate(centroids):
++            row = Cluster(session_id=session_id, cluster_idx=idx, centroid_vector=centroid)
++            db.add(row)
++            created.append(row)
++        db.flush()
++        return created
+\ No newline at end of file
+diff --git a/ai/fastapi_personal/app/repositories/clustering_repository.py b/ai/fastapi_personal/app/repositories/clustering_repository.py
+index d4053bc..1fceff2 100644
+--- a/ai/fastapi_personal/app/repositories/clustering_repository.py
++++ b/ai/fastapi_personal/app/repositories/clustering_repository.py
+@@ -9,139 +9,49 @@ from app.models.note_cluster_mapping import NoteClusterMapping
+ 
+ 
+ class ClusteringRepository:
+-    def get_active_session_by_user_id(
+-        self,
+-        db: Session,
+-        user_id: int,
+-    ) -> ClusteringSession | None:
++    def get_active_session_by_user_id(self, db: Session, user_id: int) -> ClusteringSession | None:
+         stmt = (
+             select(ClusteringSession)
+             .where(
+                 ClusteringSession.user_id == user_id,
+                 ClusteringSession.is_active.is_(True),
+             )
+-            .order_by(ClusteringSession.session_id.desc())
++            .order_by(
++                ClusteringSession.created_at.desc(),
++                ClusteringSession.session_id.desc(),
++            )
+             .limit(1)
+         )
+         return db.execute(stmt).scalar_one_or_none()
+ 
+-    def get_clusters_by_session_id(
+-        self,
+-        db: Session,
+-        session_id: int,
+-    ) -> list[Cluster]:
++    def get_clusters_by_session_id(self, db: Session, session_id: int) -> list[Cluster]:
+         stmt = (
+             select(Cluster)
+             .where(Cluster.session_id == session_id)
+-            .order_by(Cluster.cluster_id.asc())
++            .order_by(Cluster.cluster_idx.asc(), Cluster.cluster_id.asc())
+         )
+         return list(db.execute(stmt).scalars().all())
+ 
+-    def deactivate_active_sessions(
+-        self,
+-        db: Session,
+-        user_id: int,
+-    ) -> None:
+-        stmt = select(ClusteringSession).where(
+-            ClusteringSession.user_id == user_id,
+-            ClusteringSession.is_active.is_(True),
+-        )
+-        sessions = db.execute(stmt).scalars().all()
+-
+-        for session in sessions:
+-            session.is_active = False
+-            db.add(session)
+-
+-    def create_session(
+-        self,
+-        db: Session,
+-        user_id: int,
+-    ) -> ClusteringSession:
+-        session = ClusteringSession(
+-            user_id=user_id,
+-            is_active=True,
+-        )
+-        db.add(session)
+-        db.flush()
+-        return session
+-
+-    def create_clusters(
+-        self,
+-        db: Session,
+-        session_id: int,
+-        centroids: list[list[float]],
+-    ) -> list[Cluster]:
+-        created: list[Cluster] = []
+-
+-        for cluster_idx, centroid in enumerate(centroids):
+-            row = Cluster(
+-                session_id=session_id,
+-                cluster_idx=cluster_idx,
+-                centroid_vector=centroid,
+-            )
+-            db.add(row)
+-            created.append(row)
+-
+-        db.flush()
+-        return created
+-
+-    def upsert_note_cluster_mapping(
+-        self,
+-        db: Session,
+-        note_id: int,
+-        cluster_id: int,
+-    ) -> NoteClusterMapping:
+-        stmt = select(NoteClusterMapping).where(
+-            NoteClusterMapping.note_id == note_id
+-        )
++    def upsert_note_cluster_mapping(self, db: Session, note_id: int, cluster_id: int) -> None:
++        stmt = select(NoteClusterMapping).where(NoteClusterMapping.note_id == note_id)
+         row = db.execute(stmt).scalar_one_or_none()
+ 
+-        if row is not None:
++        if row is None:
++            row = NoteClusterMapping(note_id=note_id, cluster_id=cluster_id)
++        else:
+             row.cluster_id = cluster_id
+-            db.add(row)
+-            db.flush()
+-            return row
+ 
+-        row = NoteClusterMapping(
+-            note_id=note_id,
+-            cluster_id=cluster_id,
+-        )
+         db.add(row)
+-        db.flush()
+-        return row
+ 
+-    def bulk_insert_note_cluster_mappings(
+-        self,
+-        db: Session,
+-        rows: list[dict],
+-    ) -> None:
+-        if not rows:
+-            return
+-
+-        objects = [
+-            NoteClusterMapping(
+-                note_id=row["note_id"],
+-                cluster_id=row["cluster_id"],
+-            )
+-            for row in rows
+-        ]
+-        db.add_all(objects)
+-        db.flush()
++    def delete_user_note_cluster_mappings(self, db: Session, user_id: int) -> None:
++        cluster_ids_stmt = (
++            select(Cluster.cluster_id)
++            .join(ClusteringSession, Cluster.session_id == ClusteringSession.session_id)
++            .where(ClusteringSession.user_id == user_id)
++        )
+ 
+-    def delete_user_note_cluster_mappings(
+-        self,
+-        db: Session,
+-        user_id: int,
+-    ) -> None:
+-        stmt = delete(NoteClusterMapping).where(
+-            NoteClusterMapping.cluster_id.in_(
+-                select(Cluster.cluster_id)
+-                .join(
+-                    ClusteringSession,
+-                    Cluster.session_id == ClusteringSession.session_id,
+-                )
+-                .where(ClusteringSession.user_id == user_id)
++        db.execute(
++            delete(NoteClusterMapping).where(
++                NoteClusterMapping.cluster_id.in_(cluster_ids_stmt)
+             )
+-        )
+-        db.execute(stmt)
+-        db.flush()
+\ No newline at end of file
++        )
+\ No newline at end of file
+diff --git a/ai/fastapi_personal/app/repositories/edge_repository.py b/ai/fastapi_personal/app/repositories/edge_repository.py
+index e51f6a1..c824a63 100644
+--- a/ai/fastapi_personal/app/repositories/edge_repository.py
++++ b/ai/fastapi_personal/app/repositories/edge_repository.py
+@@ -11,10 +11,7 @@ from app.models.manual_disconnect import ManualDisconnect
+ 
+ class EdgeRepository:
+     def _normalize_pair(self, note1_id: int, note2_id: int) -> tuple[int, int]:
+-        return (note1_id, note2_id) if note1_id < note2_id else (note2_id, note1_id)
+-
+-    def normalize_pair(self, note1_id: int, note2_id: int) -> tuple[int, int]:
+-        return self._normalize_pair(note1_id, note2_id)
++        return tuple(sorted([note1_id, note2_id]))
+ 
+     def get_active_edge_session_by_user_id(self, db: Session, user_id: int) -> EdgeSession | None:
+         stmt = (
+@@ -23,7 +20,10 @@ class EdgeRepository:
+                 EdgeSession.user_id == user_id,
+                 EdgeSession.is_active.is_(True),
+             )
+-            .order_by(EdgeSession.edge_session_id.desc())
++            .order_by(
++                EdgeSession.created_at.desc(),
++                EdgeSession.edge_session_id.desc(),
++            )
+             .limit(1)
+         )
+         return db.execute(stmt).scalar_one_or_none()
+@@ -33,20 +33,16 @@ class EdgeRepository:
+             EdgeSession.user_id == user_id,
+             EdgeSession.is_active.is_(True),
+         )
+-        sessions = db.execute(stmt).scalars().all()
+-
+-        for session in sessions:
+-            session.is_active = False
+-            db.add(session)
++        rows = db.execute(stmt).scalars().all()
++        for row in rows:
++            row.is_active = False
++            db.add(row)
+ 
+     def create_edge_session(self, db: Session, user_id: int) -> EdgeSession:
+-        session = EdgeSession(
+-            user_id=user_id,
+-            is_active=True,
+-        )
+-        db.add(session)
++        row = EdgeSession(user_id=user_id, is_active=True)
++        db.add(row)
+         db.flush()
+-        return session
++        return row
+ 
+     def get_edges_by_session_id(self, db: Session, edge_session_id: int) -> list[Edge]:
+         stmt = (
+@@ -56,15 +52,8 @@ class EdgeRepository:
+         )
+         return list(db.execute(stmt).scalars().all())
+ 
+-    def exists_manual_connect_pair(
+-        self,
+-        db: Session,
+-        user_id: int,
+-        note1_id: int,
+-        note2_id: int,
+-    ) -> bool:
++    def exists_manual_connect_pair(self, db: Session, user_id: int, note1_id: int, note2_id: int) -> bool:
+         left, right = self._normalize_pair(note1_id, note2_id)
+-
+         stmt = (
+             select(ManualConnect.manual_connect_id)
+             .where(
+@@ -78,15 +67,8 @@ class EdgeRepository:
+         )
+         return db.execute(stmt).scalar_one_or_none() is not None
+ 
+-    def exists_manual_disconnect_pair(
+-        self,
+-        db: Session,
+-        user_id: int,
+-        note1_id: int,
+-        note2_id: int,
+-    ) -> bool:
++    def exists_manual_disconnect_pair(self, db: Session, user_id: int, note1_id: int, note2_id: int) -> bool:
+         left, right = self._normalize_pair(note1_id, note2_id)
+-
+         stmt = (
+             select(ManualDisconnect.manual_disconnect_id)
+             .where(
+@@ -100,16 +82,12 @@ class EdgeRepository:
+         )
+         return db.execute(stmt).scalar_one_or_none() is not None
+ 
+-    def decide_is_auto_connected(
+-        self,
+-        db: Session,
+-        user_id: int,
+-        note1_id: int,
+-        note2_id: int,
+-    ) -> bool:
+-        has_manual_connect = self.exists_manual_connect_pair(db, user_id, note1_id, note2_id)
+-        has_manual_disconnect = self.exists_manual_disconnect_pair(db, user_id, note1_id, note2_id)
+-        return not (has_manual_connect or has_manual_disconnect)
++    def decide_is_auto_connected(self, db: Session, user_id: int, note1_id: int, note2_id: int) -> bool:
++        if self.exists_manual_connect_pair(db, user_id, note1_id, note2_id):
++            return False
++        if self.exists_manual_disconnect_pair(db, user_id, note1_id, note2_id):
++            return False
++        return True
+ 
+     def upsert_edge(
+         self,
+@@ -127,54 +105,42 @@ class EdgeRepository:
+             Edge.note1_id == left,
+             Edge.note2_id == right,
+         )
+-        edge = db.execute(stmt).scalar_one_or_none()
+-
+-        if edge is not None:
+-            edge.similarity_score = similarity_score
+-            edge.is_auto_connected = is_auto_connected
+-            db.add(edge)
+-            return edge
+-
+-        edge = Edge(
+-            edge_session_id=edge_session_id,
+-            note1_id=left,
+-            note2_id=right,
+-            similarity_score=similarity_score,
+-            is_auto_connected=is_auto_connected,
+-        )
+-        db.add(edge)
+-        db.flush()
+-        return edge
++        row = db.execute(stmt).scalar_one_or_none()
++
++        if row is None:
++            row = Edge(
++                edge_session_id=edge_session_id,
++                note1_id=left,
++                note2_id=right,
++                similarity_score=similarity_score,
++                is_auto_connected=is_auto_connected,
++            )
++        else:
++            row.similarity_score = similarity_score
++            row.is_auto_connected = is_auto_connected
+ 
+-    def copy_edges_to_new_session(
+-        self,
+-        db: Session,
+-        source_edge_session_id: int,
+-        target_edge_session_id: int,
+-    ) -> int:
++        db.add(row)
++        return row
++
++    def copy_edges_to_new_session(self, db: Session, source_edge_session_id: int, target_edge_session_id: int) -> int:
+         source_edges = self.get_edges_by_session_id(db, source_edge_session_id)
+ 
+         for edge in source_edges:
+-            copied = Edge(
+-                edge_session_id=target_edge_session_id,
+-                note1_id=edge.note1_id,
+-                note2_id=edge.note2_id,
+-                similarity_score=edge.similarity_score,
+-                is_auto_connected=edge.is_auto_connected,
++            db.add(
++                Edge(
++                    edge_session_id=target_edge_session_id,
++                    note1_id=edge.note1_id,
++                    note2_id=edge.note2_id,
++                    similarity_score=edge.similarity_score,
++                    is_auto_connected=edge.is_auto_connected,
++                )
+             )
+-            db.add(copied)
+ 
+         db.flush()
+         return len(source_edges)
+ 
+-    def refresh_auto_connected_flags(
+-        self,
+-        db: Session,
+-        user_id: int,
+-        edge_session_id: int,
+-    ) -> None:
++    def refresh_auto_connected_flags(self, db: Session, user_id: int, edge_session_id: int) -> None:
+         edges = self.get_edges_by_session_id(db, edge_session_id)
+-
+         for edge in edges:
+             edge.is_auto_connected = self.decide_is_auto_connected(
+                 db=db,
+diff --git a/ai/fastapi_personal/app/schemas/events.py b/ai/fastapi_personal/app/schemas/events.py
+index a4266c0..e4b2ee5 100644
+--- a/ai/fastapi_personal/app/schemas/events.py
++++ b/ai/fastapi_personal/app/schemas/events.py
+@@ -1,13 +1,18 @@
+ from datetime import datetime
+-from pydantic import BaseModel
++from pydantic import BaseModel, ConfigDict, Field
+ 
+ 
+ class EmbeddingGeneratedEvent(BaseModel):
+-    event_id: str
+-    event_type: str
+-    user_id: int
+-    note_id: int
+-    occurred_at: datetime
++    model_config = ConfigDict(populate_by_name=True)
++
++    event_id: str = Field(alias="eventId")
++    event_type: str = Field(alias="eventType")
++    user_id: int = Field(alias="userId")
++    note_id: int = Field(alias="noteId")
++    occurred_at: datetime = Field(alias="generatedAt")
++
++    embedding_version: str | None = Field(default=None, alias="embeddingVersion")
++    summary_model_version: str | None = Field(default=None, alias="summaryModelVersion")
+ 
+ 
+ class SimilarityEdgeGeneratedEvent(BaseModel):
+diff --git a/ai/fastapi_personal/app/services/personal_analysis_service.py b/ai/fastapi_personal/app/services/personal_analysis_service.py
+index eb7e190..cd1077f 100644
+--- a/ai/fastapi_personal/app/services/personal_analysis_service.py
++++ b/ai/fastapi_personal/app/services/personal_analysis_service.py
+@@ -18,6 +18,15 @@ class PersonalAnalysisService:
+         self.clustering_service = ClusteringService()
+         self.similarity_service = SimilarityService()
+ 
++    def _validate_embedding(self, embedding: list[float], note_id: int) -> None:
++        if not isinstance(embedding, list):
++            raise ValueError(f"invalid embedding type for note_id={note_id}")
++        if len(embedding) == 0:
++            raise ValueError(f"empty embedding for note_id={note_id}")
++        for x in embedding:
++            if not isinstance(x, (int, float)):
++                raise ValueError(f"non-numeric embedding value for note_id={note_id}")
++
+     def process_embedding_generated(self, db: Session, event: EmbeddingGeneratedEvent) -> dict:
+         note = self.note_repo.get_note_by_id(db, event.note_id)
+         if note is None:
+@@ -33,11 +42,12 @@ class PersonalAnalysisService:
+             raise ValueError(f"Embedding not found for note_id={event.note_id}")
+ 
+         new_embedding = embedding_row.embed1
+-
+-        assigned_cluster_id: int | None = None
+-        assignment_distance: float | None = None
++        self._validate_embedding(new_embedding, event.note_id)
+ 
+         clustering_session = self.clustering_repo.get_active_session_by_user_id(db, event.user_id)
++        assigned_cluster_id = None
++        assignment_distance = None
++
+         if clustering_session is not None:
+             clusters = self.clustering_repo.get_clusters_by_session_id(db, clustering_session.session_id)
+             if clusters:
+@@ -46,6 +56,7 @@ class PersonalAnalysisService:
+                     clusters=clusters,
+                     normalize=False,
+                 )
++
+                 self.clustering_repo.upsert_note_cluster_mapping(
+                     db=db,
+                     note_id=event.note_id,
+@@ -56,8 +67,9 @@ class PersonalAnalysisService:
+ 
+         if active_edge_session is None:
+             mode = "full"
+-
+             all_note_embeddings = self.note_repo.get_user_note_embeddings(db, event.user_id)
++            for note_id, emb in all_note_embeddings:
++                self._validate_embedding(emb, note_id)
+ 
+             self.edge_repo.deactivate_active_edge_sessions(db, event.user_id)
+             new_edge_session = self.edge_repo.create_edge_session(db, event.user_id)
+@@ -88,12 +100,13 @@ class PersonalAnalysisService:
+ 
+         else:
+             mode = "incremental"
+-
+             existing_embeddings = self.note_repo.get_user_note_embeddings_excluding_note(
+                 db=db,
+                 user_id=event.user_id,
+                 exclude_note_id=event.note_id,
+             )
++            for note_id, emb in existing_embeddings:
++                self._validate_embedding(emb, note_id)
+ 
+             new_scores = self.similarity_service.score_new_note_against_existing(
+                 new_note_id=event.note_id,
+diff --git a/ai/fastapi_personal/app/services/startup_backfill_service.py b/ai/fastapi_personal/app/services/startup_backfill_service.py
+new file mode 100644
+index 0000000..a61366b
+--- /dev/null
++++ b/ai/fastapi_personal/app/services/startup_backfill_service.py
+@@ -0,0 +1,194 @@
++from __future__ import annotations
++
++import asyncio
++import logging
++from datetime import datetime
++
++from sqlalchemy.orm import Session
++
++from app.core.config import settings
++from app.core.database import SessionLocal
++from app.producers.kafka_producer import KafkaEventProducer
++from app.repositories.batch_repository import BatchRepository
++from app.repositories.clustering_repository import ClusteringRepository
++from app.repositories.edge_repository import EdgeRepository
++from app.repositories.note_repository import NoteRepository
++from app.services.kmeans_service import KMeansService
++from app.services.similarity_service import SimilarityService
++
++logger = logging.getLogger(__name__)
++
++
++class StartupBackfillService:
++    def __init__(self) -> None:
++        self.batch_repo = BatchRepository()
++        self.note_repo = NoteRepository()
++        self.edge_repo = EdgeRepository()
++        self.cluster_repo = ClusteringRepository()
++        self.kmeans_service = KMeansService()
++        self.similarity_service = SimilarityService()
++        self.producer = KafkaEventProducer()
++
++    async def run(self) -> dict:
++        if not settings.ENABLE_STARTUP_BACKFILL:
++            logger.info("startup backfill skipped: ENABLE_STARTUP_BACKFILL=false")
++            return {
++                "cluster_backfilled_users": 0,
++                "edge_backfilled_users": 0,
++                "cluster_event_published": 0,
++                "edge_event_published": 0,
++                "skipped": True,
++            }
++
++        db = SessionLocal()
++        cluster_backfilled_users = 0
++        edge_backfilled_users = 0
++        cluster_event_published = 0
++        edge_event_published = 0
++
++        try:
++            user_ids = self.batch_repo.get_distinct_user_ids_with_embeddings(db)
++
++            # 1) cluster baseline
++            for user_id in user_ids:
++                active_session = self.cluster_repo.get_active_session_by_user_id(db, user_id)
++                if active_session is not None:
++                    continue
++
++                result = self._backfill_cluster_for_user(db, user_id)
++                db.commit()
++                cluster_backfilled_users += 1
++
++                await self.producer.publish(
++                    settings.KAFKA_CLUSTER_SESSION_COMPLETED_TOPIC,
++                    {
++                        "event_id": f"cluster-session-completed-startup-{user_id}-{result['session_id']}",
++                        "event_type": "cluster-session-completed",
++                        "user_id": user_id,
++                        "session_id": result["session_id"],
++                        "cluster_count": result["k"],
++                        "assigned_count": result["assigned_count"],
++                        "occurred_at": datetime.now().isoformat(),
++                    },
++                )
++                cluster_event_published += 1
++
++            # 2) edge baseline
++            for user_id in user_ids:
++                active_edge_session = self.edge_repo.get_active_edge_session_by_user_id(db, user_id)
++                if active_edge_session is not None:
++                    continue
++
++                result = self._backfill_edge_for_user(db, user_id)
++                db.commit()
++                edge_backfilled_users += 1
++
++                await self.producer.publish(
++                    settings.KAFKA_SIMILARITY_EDGE_TOPIC,
++                    {
++                        "event_id": f"similarity-edge-generated-startup-{user_id}-{result['edge_session_id']}",
++                        "event_type": "similarity-edge-generated",
++                        "user_id": user_id,
++                        "note_id": None,
++                        "edge_session_id": result["edge_session_id"],
++                        "mode": "startup_full",
++                        "new_edge_count": result["new_edge_count"],
++                        "occurred_at": datetime.now().isoformat(),
++                    },
++                )
++                edge_event_published += 1
++
++            return {
++                "cluster_backfilled_users": cluster_backfilled_users,
++                "edge_backfilled_users": edge_backfilled_users,
++                "cluster_event_published": cluster_event_published,
++                "edge_event_published": edge_event_published,
++                "skipped": False,
++            }
++        except Exception:
++            db.rollback()
++            logger.exception("startup backfill failed")
++            raise
++        finally:
++            db.close()
++
++    def _backfill_cluster_for_user(self, db: Session, user_id: int) -> dict:
++        note_embeddings = self.batch_repo.get_user_note_embeddings(db, user_id)
++        if len(note_embeddings) < 1:
++            raise ValueError(f"no embeddings for user_id={user_id}")
++
++        note_ids = [note_id for note_id, _ in note_embeddings]
++        embeddings = [embedding for _, embedding in note_embeddings]
++
++        k = self.kmeans_service.choose_cluster_count(
++            n_notes=len(embeddings),
++            prev_k=None,
++        )
++        centroids, labels = self.kmeans_service.fit_kmeans(
++            embeddings=embeddings,
++            k=k,
++            random_state=42,
++        )
++
++        self.batch_repo.deactivate_existing_sessions(db, user_id)
++        new_session = self.batch_repo.create_clustering_session(db, user_id)
++        created_clusters = self.batch_repo.create_clusters(
++            db=db,
++            session_id=new_session.session_id,
++            centroids=centroids.tolist(),
++        )
++
++        cluster_idx_to_id = {
++            cluster.cluster_idx: cluster.cluster_id
++            for cluster in created_clusters
++        }
++
++        self.cluster_repo.delete_user_note_cluster_mappings(db, user_id)
++
++        assigned_count = 0
++        for note_id, label in zip(note_ids, labels):
++            cluster_id = cluster_idx_to_id[int(label)]
++            self.cluster_repo.upsert_note_cluster_mapping(
++                db=db,
++                note_id=note_id,
++                cluster_id=cluster_id,
++            )
++            assigned_count += 1
++
++        return {
++            "session_id": new_session.session_id,
++            "k": k,
++            "assigned_count": assigned_count,
++        }
++
++    def _backfill_edge_for_user(self, db: Session, user_id: int) -> dict:
++        note_embeddings = self.note_repo.get_user_note_embeddings(db, user_id)
++
++        self.edge_repo.deactivate_active_edge_sessions(db, user_id)
++        new_edge_session = self.edge_repo.create_edge_session(db, user_id)
++
++        scores = self.similarity_service.score_all_pairs(
++            note_embeddings=note_embeddings,
++            normalize=True,
++        )
++
++        for note1_id, note2_id, score in scores:
++            is_auto_connected = self.edge_repo.decide_is_auto_connected(
++                db=db,
++                user_id=user_id,
++                note1_id=note1_id,
++                note2_id=note2_id,
++            )
++            self.edge_repo.upsert_edge(
++                db=db,
++                edge_session_id=new_edge_session.edge_session_id,
++                note1_id=note1_id,
++                note2_id=note2_id,
++                similarity_score=score,
++                is_auto_connected=is_auto_connected,
++            )
++
++        return {
++            "edge_session_id": new_edge_session.edge_session_id,
++            "new_edge_count": len(scores),
++        }
+\ No newline at end of file
+diff --git a/ai/fastapi_personal/docker-compose.yml b/ai/fastapi_personal/docker-compose.yml
+index befa489..219ae71 100644
+--- a/ai/fastapi_personal/docker-compose.yml
++++ b/ai/fastapi_personal/docker-compose.yml
+@@ -13,6 +13,8 @@ services:
+       - "18001:8002"
+     env_file:
+       - .env
++    environment:
++      ENABLE_STARTUP_BACKFILL: "true"
+     # 💡 [핵심] 앵커를 빼고 각 컨테이너마다 명시적으로 네트워크를 지정합니다!
+     networks:
+       - synapse-net
+@@ -28,6 +30,8 @@ services:
+       - "18002:8002"
+     env_file:
+       - .env
++    environment:
++      ENABLE_STARTUP_BACKFILL: "false"
+     networks:
+       - synapse-net
+ 
+@@ -42,6 +46,8 @@ services:
+       - "18003:8002"
+     env_file:
+       - .env
++    environment:
++      ENABLE_STARTUP_BACKFILL: "false"
+     networks:
+       - synapse-net
+ 
+diff --git a/ai/fastapi_public/app/schemas/expand.py b/ai/fastapi_public/app/schemas/expand.py
+index 26ddfff..946aa3a 100644
+--- a/ai/fastapi_public/app/schemas/expand.py
++++ b/ai/fastapi_public/app/schemas/expand.py
+@@ -3,12 +3,14 @@ from pydantic import BaseModel, Field
+ class ExpandAiRequest(BaseModel):
+     baseNoteId: int
+     candidateNoteIds: list[int] = Field(..., min_length=1, max_length=500)
+-    # Spring에서 보내던 임계치 파라미터 완전 삭제! (AI가 스스로 결정)
++    # 👇 2개의 임계치 추가 (기본값 설정)
++    appearanceThreshold: float = Field(default=0.5, description="등장 임계치: 베이스 노트와의 최소 유사도")
++    connectionThreshold: float = Field(default=0.7, description="연결 임계치: 노드 간 간선을 긋기 위한 최소 유사도")
+ 
+ class AiNode(BaseModel):
+     noteId: int
+     title: str
+-    similarity: float
++    similarity: float # 베이스 노트와의 유사도
+ 
+ class AiEdge(BaseModel):
+     fromNoteId: int
+@@ -18,9 +20,8 @@ class AiEdge(BaseModel):
+ class ExpandAiResponse(BaseModel):
+     nodes: list[AiNode]
+     edges: list[AiEdge]
+-    threshold: float  # Spring Boot로 보내줄 '동적 연결 임계치'
+-
+-# --- Public 클러스터 추론용 DTO ---
++    
++# --- (추가) Public 클러스터 추론용 DTO ---
+ class InferClusterRequest(BaseModel):
+     noteId: int
+ 
+diff --git a/ai/fastapi_public/app/services/expand_service.py b/ai/fastapi_public/app/services/expand_service.py
+index 668e113..823a217 100644
+--- a/ai/fastapi_public/app/services/expand_service.py
++++ b/ai/fastapi_public/app/services/expand_service.py
+@@ -8,14 +8,12 @@ from app.models.note_embedding import NoteEmbedding
+ from app.schemas.expand import ExpandAiRequest, ExpandAiResponse, AiNode, AiEdge
+ 
+ def cosine_similarity(v1: np.ndarray, v2: np.ndarray) -> float:
+-    norm1, norm2 = np.linalg.norm(v1), np.linalg.norm(v2)
+-    if norm1 == 0 or norm2 == 0:
+-        return 0.0
+-    return float(np.dot(v1, v2) / (norm1 * norm2))
++    # 코사인 유사도 계산 헬퍼 함수
++    return float(np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2)))
+ 
+ class ExpandService:
+     def process_expand(self, db: Session, request: ExpandAiRequest) -> ExpandAiResponse:
+-        # 1. Base Note 임베딩 조회
++        # 1. Base Note 임베딩 및 제목 조회
+         base_record = (
+             db.query(Note.title, NoteEmbedding.embed1)
+             .join(NoteEmbedding, Note.note_id == NoteEmbedding.note_id)
+@@ -37,81 +35,46 @@ class ExpandService:
+             .all()
+         )
+ 
+-        # 예외: 비교할 후보가 아예 없는 경우
+-        if not candidates:
+-            return ExpandAiResponse(
+-                nodes=[AiNode(noteId=request.baseNoteId, title=base_title, similarity=1.0)], 
+-                edges=[], 
+-                threshold=0.0
+-            )
++        surviving_nodes = [] # (note_id, title, vector, sim_to_base)
++        nodes_result = []
++        edges_result = []
+ 
+-        candidate_data = []
+-        sims_to_base = []
++        # Base 노트 자신도 노드 목록에 추가 (유사도 1.0)
++        nodes_result.append(AiNode(noteId=request.baseNoteId, title=base_title, similarity=1.0))
+ 
+-        # 3. Base 대비 유사도 계산
++        # ---------------------------------------------------------
++        # 💡 PHASE 1: 등장 임계치(Appearance Threshold) 필터링
++        # ---------------------------------------------------------
+         for note_id, title, embed_str in candidates:
+             if note_id == request.baseNoteId:
+                 continue
++                
+             candidate_vector = np.array(json.loads(embed_str))
+-            sim = round(cosine_similarity(base_vector, candidate_vector), 4)
++            sim_to_base = round(cosine_similarity(base_vector, candidate_vector), 4)
+             
+-            sims_to_base.append(sim)
+-            candidate_data.append((note_id, title, candidate_vector, sim))
+-
+-        # ---------------------------------------------------------
+-        # 💡 PHASE 1: 등장 임계치(Appearance Threshold) 동적 설정 & 필터링
+-        # 최소 0.45는 넘어야 하며, 유사도가 너무 많으면 상위 50%(중간값)로 잘라냄
+-        # ---------------------------------------------------------
+-        if sims_to_base:
+-            dynamic_appear_thresh = max(0.45, float(np.percentile(sims_to_base, 50)))
+-        else:
+-            dynamic_appear_thresh = 0.45
+-
+-        surviving_nodes = []
+-        nodes_result = [AiNode(noteId=request.baseNoteId, title=base_title, similarity=1.0)]
+-
+-        for note_id, title, vec, sim in candidate_data:
+-            if sim >= dynamic_appear_thresh:
+-                surviving_nodes.append((note_id, title, vec, sim))
+-                nodes_result.append(AiNode(noteId=note_id, title=title, similarity=sim))
++            # 베이스 노트와의 유사도가 '등장 임계치' 이상인 녀석들만 살아남음!
++            if sim_to_base >= request.appearanceThreshold:
++                surviving_nodes.append((note_id, title, candidate_vector, sim_to_base))
++                nodes_result.append(AiNode(noteId=note_id, title=title, similarity=sim_to_base))
++                
++                # 베이스 노트와 이 생존 노드 사이의 '연결' 여부도 검사
++                if sim_to_base >= request.connectionThreshold:
++                    edges_result.append(AiEdge(fromNoteId=request.baseNoteId, toNoteId=note_id, similarity=sim_to_base))
+ 
+         # ---------------------------------------------------------
+-        # 💡 PHASE 2: 연결 임계치(Connection Threshold) 동적 설정 & 간선 긋기
++        # 💡 PHASE 2: 연결 임계치(Connection Threshold) 적용
+         # ---------------------------------------------------------
+-        pairwise_sims = []
+-        edge_candidates = []
++        # 살아남은 생존자들끼리의 유사도를 모두 계산하여 간선 긋기 (O(N^2) 이지만 N이 확 줄었음!)
+         num_survivors = len(surviving_nodes)
+-
+         for i in range(num_survivors):
+-            id_i, _, vec_i, sim_to_base = surviving_nodes[i]
+-            
+-            # Base 노트와 생존 노드 간의 간선 추가
+-            pairwise_sims.append(sim_to_base)
+-            edge_candidates.append((request.baseNoteId, id_i, sim_to_base))
+-            
+-            # 생존 노드들끼리의 간선 추가
++            id_i, _, vec_i, _ = surviving_nodes[i]
+             for j in range(i + 1, num_survivors):
+                 id_j, _, vec_j, _ = surviving_nodes[j]
++                
+                 sim_ij = round(cosine_similarity(vec_i, vec_j), 4)
+                 
+-                pairwise_sims.append(sim_ij)
+-                edge_candidates.append((id_i, id_j, sim_ij))
+-
+-        # 선이 거미줄처럼 너무 많아지는 것을 방지 (상위 30%만 연결, 최소 보장 0.6)
+-        if pairwise_sims:
+-            dynamic_conn_thresh = max(0.60, float(np.percentile(pairwise_sims, 70)))
+-        else:
+-            dynamic_conn_thresh = 0.60
+-
+-        # 최종 간선 필터링
+-        edges_result = []
+-        for from_id, to_id, sim in edge_candidates:
+-            if sim >= dynamic_conn_thresh:
+-                edges_result.append(AiEdge(fromNoteId=from_id, toNoteId=to_id, similarity=sim))
++                # 두 노드 간의 유사도가 '연결 임계치' 이상이면 간선 추가!
++                if sim_ij >= request.connectionThreshold:
++                    edges_result.append(AiEdge(fromNoteId=id_i, toNoteId=id_j, similarity=sim_ij))
+ 
+-        # 4. Spring Boot가 기대하는 최종 스키마로 응답 (threshold 파라미터에 연결 임계치 전달)
+-        return ExpandAiResponse(
+-            nodes=nodes_result, 
+-            edges=edges_result,
+-            threshold=round(dynamic_conn_thresh, 4)
+-        )
+\ No newline at end of file
++        return ExpandAiResponse(nodes=nodes_result, edges=edges_result)
+\ No newline at end of file
+diff --git a/be/build.gradle b/be/build.gradle
+index a2d9adf..8f6609d 100644
+--- a/be/build.gradle
++++ b/be/build.gradle
+@@ -38,8 +38,7 @@ dependencies {
+ 	implementation 'org.springframework.kafka:spring-kafka'
+ 	implementation 'com.fasterxml.jackson.core:jackson-databind'
+ 	implementation 'org.springframework.boot:spring-boot-starter-mail'
+-	implementation 'com.fasterxml.jackson.datatype:jackson-datatype-jsr310'
+-
++	
+ 	// JWT
+ 	implementation 'io.jsonwebtoken:jjwt-api:0.12.5'
+ 	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.5'
+diff --git a/be/src/main/java/com/ssafy/synapse/ai/client/CalcClient.java b/be/src/main/java/com/ssafy/synapse/ai/client/CalcClient.java
+index 99e7189..456bc60 100644
+--- a/be/src/main/java/com/ssafy/synapse/ai/client/CalcClient.java
++++ b/be/src/main/java/com/ssafy/synapse/ai/client/CalcClient.java
+@@ -10,9 +10,7 @@ import org.springframework.http.HttpStatusCode;
+ import org.springframework.stereotype.Component;
+ import org.springframework.web.reactive.function.client.WebClient;
+ import java.time.Duration;
+-import lombok.extern.slf4j.Slf4j; 
+ 
+-@Slf4j
+ @Component
+ @RequiredArgsConstructor
+ public class CalcClient {
+@@ -27,13 +25,6 @@ public class CalcClient {
+ 
+     public ExpandAiResponse expand(ExpandAiRequest request) {
+ 
+-        String targetUri = aiServerUrl + "/expand";
+-        
+-        // 💡 4. 콘솔에 쾅! 하고 빨간불(혹은 눈에 띄는 로그)을 켭니다.
+-        log.info("🚀 [AI 통신 테스트] 스프링 부트가 화살을 쏩니다!");
+-        log.info("🎯 [목적지 주소] : {}", targetUri);
+-        log.info("📦 [전송 데이터] : {}", request);
+-
+         ExpandAiResponse response = webClient.post()
+                 .uri(aiServerUrl + "/expand")
+                 .header("X-API-KEY", apiKey)
+@@ -44,7 +35,7 @@ public class CalcClient {
+                                 .map(body -> new BusinessException(ErrorCode.AI_SERVER_ERROR, body))
+                 )
+                 .bodyToMono(ExpandAiResponse.class)
+-                .timeout(Duration.ofSeconds(30))
++                .timeout(Duration.ofSeconds(5))
+                 .onErrorMap(
+                         java.util.concurrent.TimeoutException.class,
+                         ex -> new BusinessException(ErrorCode.AI_SERVER_TIMEOUT)
+diff --git a/be/src/main/java/com/ssafy/synapse/ai/client/ClusterClient.java b/be/src/main/java/com/ssafy/synapse/ai/client/ClusterClient.java
+index c4555d9..bbd5e7b 100644
+--- a/be/src/main/java/com/ssafy/synapse/ai/client/ClusterClient.java
++++ b/be/src/main/java/com/ssafy/synapse/ai/client/ClusterClient.java
+@@ -29,7 +29,7 @@ public class ClusterClient {
+         ClusterInferRequest request = new ClusterInferRequest(noteId);
+ 
+         ClusterInferResponse response = webClient.post()
+-                .uri(aiServerUrl + "/infer-cluster")
++                .uri(aiServerUrl + "/cluster/public/infer")
+                 .header("X-API-KEY", apiKey)
+                 .bodyValue(request)
+                 .retrieve()
+diff --git a/be/src/main/java/com/ssafy/synapse/ai/dto/ExpandAiRequest.java b/be/src/main/java/com/ssafy/synapse/ai/dto/ExpandAiRequest.java
+index 829b92b..d8f3d57 100644
+--- a/be/src/main/java/com/ssafy/synapse/ai/dto/ExpandAiRequest.java
++++ b/be/src/main/java/com/ssafy/synapse/ai/dto/ExpandAiRequest.java
+@@ -25,7 +25,15 @@ public record ExpandAiRequest(
+         )
+         @NotNull
+         @Size(min = 1, max = 500)
+-        List<@Positive Long> candidateNoteIds
++        List<@Positive Long> candidateNoteIds,
++
++        @Schema(
++                description = "유사도 임계값 (이 값 이상만 edge 생성)",
++                example = "0.75",
++                requiredMode = Schema.RequiredMode.REQUIRED
++        )
++        @NotNull
++        Double threshold
+ 
+ ) {
+ }
+\ No newline at end of file
+diff --git a/be/src/main/java/com/ssafy/synapse/ai/dto/ExpandAiResponse.java b/be/src/main/java/com/ssafy/synapse/ai/dto/ExpandAiResponse.java
+index 1bedae0..cb4f6dd 100644
+--- a/be/src/main/java/com/ssafy/synapse/ai/dto/ExpandAiResponse.java
++++ b/be/src/main/java/com/ssafy/synapse/ai/dto/ExpandAiResponse.java
+@@ -14,11 +14,7 @@ public record ExpandAiResponse(
+ 
+         @Schema(description = "계산된 간선 목록 (threshold 이상만 포함)")
+         @NotNull
+-        List<AiEdge> edges,
+-
+-        @Schema(description = "간선 연결 임계치 (threshold)")
+-        @NotNull
+-        Double threshold
++        List<AiEdge> edges
+ 
+ ) {
+ 
+diff --git a/be/src/main/java/com/ssafy/synapse/domain/cluster/repository/ClusteringSessionRepository.java b/be/src/main/java/com/ssafy/synapse/domain/cluster/repository/ClusteringSessionRepository.java
+index ded0153..2f1ff3a 100644
+--- a/be/src/main/java/com/ssafy/synapse/domain/cluster/repository/ClusteringSessionRepository.java
++++ b/be/src/main/java/com/ssafy/synapse/domain/cluster/repository/ClusteringSessionRepository.java
+@@ -15,7 +15,4 @@ public interface ClusteringSessionRepository extends JpaRepository<ClusteringSes
+     @Modifying(clearAutomatically = true)
+     @Query("UPDATE ClusteringSession c SET c.isActive = false WHERE c.user IS NULL AND c.isActive = true")
+     void deactivateAllPublicSessions();
+-
+-    // 유저ID가 null인 활성 세션 중 가장 최근 세션 정보 조회
+-    Optional<ClusteringSession> findTopByUserUserIdIsNullAndIsActiveTrueOrderByCreatedAtDesc();
+ }
+\ No newline at end of file
+diff --git a/be/src/main/java/com/ssafy/synapse/domain/graph/dto/GraphNodeDto.java b/be/src/main/java/com/ssafy/synapse/domain/graph/dto/GraphNodeDto.java
+index 33b6e6a..2b2dc3b 100644
+--- a/be/src/main/java/com/ssafy/synapse/domain/graph/dto/GraphNodeDto.java
++++ b/be/src/main/java/com/ssafy/synapse/domain/graph/dto/GraphNodeDto.java
+@@ -18,6 +18,13 @@ public record GraphNodeDto(
+         )
+         Long noteId,
+ 
++        @Schema(
++                description = "노드 ID (프론트 통신용 Alias)",
++                example = "15",
++                requiredMode = Schema.RequiredMode.REQUIRED
++        )
++        Long nodeId,
++
+         @Schema(
+                 description = "노트 제목",
+                 example = "Spring Boot 트랜잭션 정리",
+@@ -53,11 +60,12 @@ public record GraphNodeDto(
+ 
+     public static GraphNodeDto from(Note note, Long clusterId) {
+         return new GraphNodeDto(
++                note.getNoteId(),
+                 note.getNoteId(),
+                 note.getTitle(),
+                 clusterId,
+                 note.getIsCore(),
+-                note.getCategory() != null ? note.getCategory().getCategoryId() : null,
++                note.getCategory() != null ? note.getCategory().getCategoryId() : -1L,
+                 note.getCreatedAt()
+         );
+     }
+diff --git a/be/src/main/java/com/ssafy/synapse/domain/graph/repository/NoteClusterMappingRepository.java b/be/src/main/java/com/ssafy/synapse/domain/graph/repository/NoteClusterMappingRepository.java
+index e20c93d..323b7f1 100644
+--- a/be/src/main/java/com/ssafy/synapse/domain/graph/repository/NoteClusterMappingRepository.java
++++ b/be/src/main/java/com/ssafy/synapse/domain/graph/repository/NoteClusterMappingRepository.java
+@@ -17,11 +17,15 @@ public interface NoteClusterMappingRepository extends JpaRepository<NoteClusterM
+     // 특정 클러스터에 속한 노트 조회
+     List<NoteClusterMapping> findByClusterClusterId(Long clusterId);
+ 
+-    // 여러 클러스터에 속한 노트 조회 (N+1 방지)
+-    List<NoteClusterMapping> findByClusterClusterIdIn(List<Long> clusterIds);
++    // 여러 클러스터에 속한 노트 조회 (N+1 및 이너 조인 누락 방지)
++    @Query("SELECT ncm FROM NoteClusterMapping ncm " +
++           "JOIN FETCH ncm.note n " +
++           "LEFT JOIN FETCH n.category " +
++           "WHERE ncm.cluster.clusterId IN :clusterIds")
++    List<NoteClusterMapping> findByClusterClusterIdIn(@Param("clusterIds") List<Long> clusterIds);
+ 
+     // 노트 아이디로 매핑 정보 조회
+-    List<NoteClusterMapping> findByNote_NoteId(Long noteId);
++    Optional<NoteClusterMapping> findByNote_NoteId(Long noteId);
+ 
+     // 노트 아이디로 현재 active public cluster에 매핑되어 있는 정보 조회
+     @Query("SELECT ncm FROM NoteClusterMapping ncm " +
+diff --git a/be/src/main/java/com/ssafy/synapse/domain/graph/service/ExpandService.java b/be/src/main/java/com/ssafy/synapse/domain/graph/service/ExpandService.java
+index 7c305b9..b003d5f 100644
+--- a/be/src/main/java/com/ssafy/synapse/domain/graph/service/ExpandService.java
++++ b/be/src/main/java/com/ssafy/synapse/domain/graph/service/ExpandService.java
+@@ -1,9 +1,5 @@
+ package com.ssafy.synapse.domain.graph.service;
+ 
+-import com.ssafy.synapse.domain.cluster.entity.Cluster;
+-import com.ssafy.synapse.domain.cluster.entity.ClusteringSession;
+-import com.ssafy.synapse.domain.cluster.repository.ClusterRepository;
+-import com.ssafy.synapse.domain.cluster.repository.ClusteringSessionRepository;
+ import com.ssafy.synapse.domain.note.service.NoteService;
+ import com.ssafy.synapse.domain.graph.dto.request.ManualEdgeRequest;
+ 
+@@ -33,21 +29,20 @@ import java.util.List;
+ import java.util.Map;
+ import java.util.Set;
+ import java.util.stream.Collectors;
+-import lombok.extern.slf4j.Slf4j;
+ 
+-@Slf4j
+ @Service
+ @RequiredArgsConstructor
+ @Transactional
+ public class ExpandService {
+ 
++    private static final double CONNECT_THRESHOLD = 0.75; // 간선 연결 임계치
++    private static final double APPEAR_THRESHOLD = 0.4; // 노드 등장 임계치
++
+     private final NoteRepository noteRepository;
+     private final NoteClusterMappingRepository mappingRepository;
+     private final EdgeSessionRepository edgeSessionRepository;
+-    private final ClusteringSessionRepository clusteringSessionRepository;
+     private final EdgeRepository edgeRepository;
+     private final GraphRepository graphRepository;
+-    private final ClusterRepository clusterRepository;
+     private final NoteService noteService;
+     private final GraphService graphService;
+     private final CalcClient fastApiClient;
+@@ -64,40 +59,13 @@ public class ExpandService {
+                 .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
+ 
+         // 2. cluster 조회
+-
+-        // (1) 최신 public clustering session 조회
+-        ClusteringSession session = clusteringSessionRepository
+-                .findTopByUserUserIdIsNullAndIsActiveTrueOrderByCreatedAtDesc()
+-                .orElseThrow(() -> new BusinessException(ErrorCode.CLUSTER_SESSION_NOT_FOUND));
+-
+-        log.info("🔥 [Expand] 가져온 최신 Public Session ID: {}", session.getSessionId());
+-
+-        // (2) 해당 session의 clusterId 리스트 조회
+-        List<Long> clusterIds = clusterRepository
+-                .findBySessionSessionId(session.getSessionId()).stream()
+-                .map(Cluster::getClusterId)
+-                .toList();
+-
+-        log.info("🔥 [Expand] 세션({}) 내 클러스터 개수: {}개", session.getSessionId(), clusterIds.size());
+-
+-        if (clusterIds.isEmpty()) {
+-            throw new BusinessException(ErrorCode.CLUSTER_NOT_FOUND);
+-        }
+-
+-        // (3) baseNote가 속한 cluster 찾기 (public cluster만 필터링)
+-        NoteClusterMapping targetMapping = mappingRepository
+-                .findByNote_NoteId(baseNote.getNoteId()).stream()
+-                .filter(m -> clusterIds.contains(m.getCluster().getClusterId()))
+-                .findFirst()
++        NoteClusterMapping mapping = mappingRepository.findByNote_NoteId(baseNote.getNoteId())
+                 .orElseThrow(() -> new BusinessException(ErrorCode.CLUSTER_NOT_FOUND));
+ 
+-        Long clusterId = targetMapping.getCluster().getClusterId();
+-
+-        log.info("🔥 [Expand] 노트({})가 속한 Cluster ID: {} 발견!", baseNote.getNoteId(), clusterId);
++        Long clusterId = mapping.getCluster().getClusterId();
+ 
+-        // 3. 해당 cluster에 속한 noteId 리스트 조회
+-        List<Long> candidateNoteIds = mappingRepository
+-                .findByClusterClusterId(clusterId).stream()
++        // 3. cluster 내 후보 노트 조회 (같은 클러스터에 속한 노트)
++        List<Long> candidateNoteIds = mappingRepository.findByClusterClusterId(clusterId).stream()
+                 .map(m -> m.getNote().getNoteId())
+                 .filter(id -> !id.equals(baseNote.getNoteId()))
+                 .toList();
+@@ -109,12 +77,12 @@ public class ExpandService {
+         // 4. FastAPI 요청 DTO
+         ExpandAiRequest aiRequest = new ExpandAiRequest(
+                 baseNote.getNoteId(),
+-                candidateNoteIds
++                candidateNoteIds,
++                APPEAR_THRESHOLD
+         );
+ 
+-        // 5. FastAPI에 요청 보내고 응답 받기
++        // 5. FastAPI에 요청 보내기
+         ExpandAiResponse aiResponse = fastApiClient.expand(aiRequest);
+-        Double CONNECT_THRESHOLD = aiResponse.threshold();
+ 
+         // 6. EdgeSession 생성
+         EdgeSession edgeSession = EdgeSession.create(baseNote.getUser());
+@@ -159,6 +127,7 @@ public class ExpandService {
+ 
+         // 등장 임계치(APPEAR_THRESHOLD)를 넘은 노트들에 필요한 정보를 추가하여 리스트에 저장
+         List<ExpandNodeDto> nodes = aiResponse.nodes().stream()
++                .filter(n -> n.similarity() >= APPEAR_THRESHOLD)
+                 .map(n -> {
+                     Note note = noteMap.get(n.noteId());
+                     Long authorId = note != null ? note.getUser().getUserId() : null;
+@@ -179,6 +148,7 @@ public class ExpandService {
+ 
+         // 연결 임계치(CONNECT_THRESHOLD)를 넘고 등장하는 노드들 사이를 연결하는 간선만 필터링 후 리스트로 저장
+         List<GraphEdgeDto> edgeDtos = aiResponse.edges().stream()
++                .filter(e -> e.similarity() >= CONNECT_THRESHOLD)
+                 .filter(e -> validNodeIds.contains(e.fromNoteId())
+                           && validNodeIds.contains(e.toNoteId()))
+                 .map(e -> GraphEdgeDto.candidate(
+diff --git a/be/src/main/java/com/ssafy/synapse/domain/graph/service/GraphService.java b/be/src/main/java/com/ssafy/synapse/domain/graph/service/GraphService.java
+index a90a0ca..2819d1a 100644
+--- a/be/src/main/java/com/ssafy/synapse/domain/graph/service/GraphService.java
++++ b/be/src/main/java/com/ssafy/synapse/domain/graph/service/GraphService.java
+@@ -201,7 +201,7 @@ public class GraphService {
+                     note.getTitle(),
+                     noteToClusterMap.get(note.getNoteId()),
+                     note.getIsCore(),
+-                    note.getCategory() != null ? note.getCategory().getCategoryId() : null,
++                    note.getCategory().getCategoryId(),
+                     note.getCreatedAt()
+             ));
+         }
+@@ -217,6 +217,7 @@ public class GraphService {
+     /**
+      * 수동 연결 생성
+      */
++    @Transactional(readOnly = false)
+     public void connect(Long userId, ManualEdgeRequest request) {
+ 
+         // 사용자 조회
+@@ -250,6 +251,7 @@ public class GraphService {
+     /**
+      * 수동 연결 해제
+      */
++    @Transactional(readOnly = false)
+     public void disconnect(Long userId, ManualEdgeRequest request) {
+ 
+         // 사용자 조회
+diff --git a/be/src/main/java/com/ssafy/synapse/domain/note/controller/NoteController.java b/be/src/main/java/com/ssafy/synapse/domain/note/controller/NoteController.java
+index 1042c2c..c0f0cdc 100644
+--- a/be/src/main/java/com/ssafy/synapse/domain/note/controller/NoteController.java
++++ b/be/src/main/java/com/ssafy/synapse/domain/note/controller/NoteController.java
+@@ -1,8 +1,6 @@
+ package com.ssafy.synapse.domain.note.controller;
+ 
+-import com.ssafy.synapse.domain.note.dto.request.NoteCreateRequest;
+-import com.ssafy.synapse.domain.note.dto.request.NoteUpdateRequest;
+-import com.ssafy.synapse.domain.note.dto.request.NoteVisibilityRequest;
++import com.ssafy.synapse.domain.note.dto.request.*;
+ import com.ssafy.synapse.domain.note.dto.response.CategoryNoteGroupResponse;
+ import com.ssafy.synapse.domain.note.dto.response.NoteResponse;
+ import com.ssafy.synapse.domain.note.service.NoteService;
+@@ -15,6 +13,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
+ import jakarta.validation.Valid;
+ import lombok.RequiredArgsConstructor;
+ import org.springframework.data.domain.Page;
++import org.springframework.http.ResponseEntity;
+ import org.springframework.security.core.annotation.AuthenticationPrincipal;
+ import org.springframework.web.bind.annotation.*;
+ 
+@@ -174,4 +173,33 @@ public class NoteController {
+                 )
+         );
+     }
++
++    @DeleteMapping
++    @Operation(
++            summary = "노트 다중 삭제",
++            description = "선택된 여러 노트를 Soft Delete 합니다."
++    )
++    public ApiResponse<Void> deleteNotes(
++            @AuthenticationPrincipal CustomUserDetails userDetails,
++            @RequestBody NoteBulkDeleteRequest request
++    ) {
++        noteService.deleteNotes(
++                request.noteIds(),
++                userDetails.getUser().getUserId()
++        );
++        return ApiResponse.success("노트 다중 삭제 완료");
++    }
++
++    @PatchMapping("/{noteId}/category")
++    @Operation(
++            summary = "노트 카테고리 이동",
++            description = "노트의 카테고리를 변경합니다."
++    )
++    public ApiResponse<NoteResponse> updateNoteCategory(
++            @AuthenticationPrincipal CustomUserDetails userDetails,
++            @PathVariable Long noteId,
++            @RequestBody UpdateNoteCategoryRequest request
++    ) {
++        return ApiResponse.success(noteService.updateCategory(noteId, request.getCategoryId(), userDetails.getUser().getUserId()));
++    }
+ }
+diff --git a/be/src/main/java/com/ssafy/synapse/domain/note/dto/request/NoteBulkDeleteRequest.java b/be/src/main/java/com/ssafy/synapse/domain/note/dto/request/NoteBulkDeleteRequest.java
+new file mode 100644
+index 0000000..987b4b7
+--- /dev/null
++++ b/be/src/main/java/com/ssafy/synapse/domain/note/dto/request/NoteBulkDeleteRequest.java
+@@ -0,0 +1,13 @@
++package com.ssafy.synapse.domain.note.dto.request;
++
++import io.swagger.v3.oas.annotations.media.Schema;
++
++import java.util.List;
++
++@Schema(description = "노트 다중 삭제 요청 DTO")
++public record NoteBulkDeleteRequest(
++
++        @Schema(description = "삭제할 노트 ID 리스트", example = "[1, 2, 3]")
++        List<Long> noteIds
++) {
++}
+diff --git a/be/src/main/java/com/ssafy/synapse/domain/note/dto/request/UpdateNoteCategoryRequest.java b/be/src/main/java/com/ssafy/synapse/domain/note/dto/request/UpdateNoteCategoryRequest.java
+new file mode 100644
+index 0000000..3fe01aa
+--- /dev/null
++++ b/be/src/main/java/com/ssafy/synapse/domain/note/dto/request/UpdateNoteCategoryRequest.java
+@@ -0,0 +1,8 @@
++package com.ssafy.synapse.domain.note.dto.request;
++
++import lombok.Getter;
++
++@Getter
++public class UpdateNoteCategoryRequest {
++    private Long categoryId; // null 가능
++}
+diff --git a/be/src/main/java/com/ssafy/synapse/domain/note/dto/response/NoteResponse.java b/be/src/main/java/com/ssafy/synapse/domain/note/dto/response/NoteResponse.java
+index b847fce..859ae2f 100644
+--- a/be/src/main/java/com/ssafy/synapse/domain/note/dto/response/NoteResponse.java
++++ b/be/src/main/java/com/ssafy/synapse/domain/note/dto/response/NoteResponse.java
+@@ -42,7 +42,7 @@ public class NoteResponse {
+                 .category(
+                         note.getCategory() != null
+                                 ? note.getCategory().getCategoryName()
+-                                : null
++                                : "미분류"
+                 )
+                 .visibility(note.getVisibility())
+                 .createdAt(note.getCreatedAt())
+diff --git a/be/src/main/java/com/ssafy/synapse/domain/note/entity/Note.java b/be/src/main/java/com/ssafy/synapse/domain/note/entity/Note.java
+index 9fa36cf..a3e936d 100644
+--- a/be/src/main/java/com/ssafy/synapse/domain/note/entity/Note.java
++++ b/be/src/main/java/com/ssafy/synapse/domain/note/entity/Note.java
+@@ -77,6 +77,9 @@ public class Note {
+         this.fromExpand = fromExpand;
+     }
+ 
++    public void updateCategory(Category category) {
++        this.category = category;
++    }
+     public static Note copyOf(User user, Note source) {
+         Note note = new Note(
+                 user,
+diff --git a/be/src/main/java/com/ssafy/synapse/domain/note/entity/NoteEmbedding.java b/be/src/main/java/com/ssafy/synapse/domain/note/entity/NoteEmbedding.java
+index ecd8edf..7bb8fc0 100644
+--- a/be/src/main/java/com/ssafy/synapse/domain/note/entity/NoteEmbedding.java
++++ b/be/src/main/java/com/ssafy/synapse/domain/note/entity/NoteEmbedding.java
+@@ -16,6 +16,7 @@ public class NoteEmbedding {
+     @JoinColumn(name = "note_id")
+     private Note note;
+ 
++    @Column(columnDefinition = "TEXT")
+     private String summary; // LLM 요약문
+ 
+     // JSON 타입의 벡터 데이터는 우선 String으로 매핑 (추후 Converter 적용 가능)
+diff --git a/be/src/main/java/com/ssafy/synapse/domain/note/repository/NoteRepository.java b/be/src/main/java/com/ssafy/synapse/domain/note/repository/NoteRepository.java
+index e44397a..2da1016 100644
+--- a/be/src/main/java/com/ssafy/synapse/domain/note/repository/NoteRepository.java
++++ b/be/src/main/java/com/ssafy/synapse/domain/note/repository/NoteRepository.java
+@@ -23,4 +23,7 @@ public interface NoteRepository extends JpaRepository<Note, Long>, NoteRepositor
+ 
+     // ID 목록에 포함된 삭제되지 않은 노드들 찾기
+     List<Note> findByNoteIdInAndDeletedAtIsNull(List<Long> ids);
++
++    // 유저 ID와 노트 ID로 노트 조회
++    List<Note> findByNoteIdInAndUserUserId(List<Long> ids, Long userId);
+ }
+diff --git a/be/src/main/java/com/ssafy/synapse/domain/note/service/NoteService.java b/be/src/main/java/com/ssafy/synapse/domain/note/service/NoteService.java
+index cd0eec4..0886951 100644
+--- a/be/src/main/java/com/ssafy/synapse/domain/note/service/NoteService.java
++++ b/be/src/main/java/com/ssafy/synapse/domain/note/service/NoteService.java
+@@ -60,6 +60,8 @@ public class NoteService {
+     private final ClusterRepository clusterRepository;
+     private final NoteClusterMappingRepository mappingRepository;
+ 
++    private final org.springframework.data.redis.core.RedisTemplate<String, Object> redisTemplate;
++
+     public NoteResponse createNote(Long userId, NoteCreateRequest request) {
+ 
+         User user = userRepository.findById(userId)
+@@ -108,6 +110,8 @@ public class NoteService {
+         // 이벤트 발행
+         sendNoteCreatedEvent(note);
+ 
++        redisTemplate.delete("personal-graph:user:" + userId);
++
+         return NoteResponse.from(note);
+     }
+ 
+@@ -120,6 +124,8 @@ public class NoteService {
+         manualDisconnectRepository.deleteAllByNote1IdOrNote2Id(noteId, noteId);
+ 
+         note.softDelete();
++
++        redisTemplate.delete("personal-graph:user:" + userId);
+     }
+ 
+     public NoteResponse updateVisibility(Long noteId, Long userId, NoteVisibilityRequest request) {
+@@ -140,6 +146,8 @@ public class NoteService {
+             }
+         }
+ 
++        redisTemplate.delete("personal-graph:user:" + userId);
++
+         return NoteResponse.from(note);
+     }
+ 
+@@ -215,6 +223,25 @@ public class NoteService {
+         return NoteResponse.from(copied);
+     }
+ 
++    @Transactional
++    public NoteResponse updateCategory(Long noteId, Long categoryId, Long userId) {
++        Note note = getNoteOrThrow(noteId);
++        validateOwner(note, userId);
++
++        Category category = null;
++
++        if (categoryId != null) {
++            category = categoryRepository.findByCategoryIdAndUser_UserId(categoryId, userId)
++                    .orElseThrow(() -> new BusinessException(ErrorCode.CATEGORY_NOT_FOUND));
++        }
++
++        note.updateCategory(category);
++
++        redisTemplate.delete("personal-graph:user:" + userId);
++
++        return NoteResponse.from(note);
++    }
++
+     // =========================
+     // 공통 로직
+     // =========================
+@@ -316,4 +343,30 @@ public class NoteService {
+             log.error("Public cluster removal failed. noteId={}", note.getNoteId(), e);
+         }
+     }
++
++    /**
++     * 노트 다중 삭제
++     */
++    public void deleteNotes(List<Long> noteIds, Long userId) {
++
++        List<Note> notes = noteRepository.findByNoteIdInAndUserUserId(noteIds, userId);
++
++        if (notes.size() != noteIds.size()) {
++            throw new BusinessException(ErrorCode.NOTE_NOT_FOUND);
++        }
++
++        for (Note note : notes) {
++
++            Long noteId = note.getNoteId();
++
++            validateOwner(note, userId);
++
++            manualConnectRepository.deleteAllByNote1IdOrNote2Id(noteId, noteId);
++            manualDisconnectRepository.deleteAllByNote1IdOrNote2Id(noteId, noteId);
++
++            note.softDelete(); // deleted_at = now
++        }
++
++        redisTemplate.delete("personal-graph:user:" + userId);
++    }
+ }
+\ No newline at end of file
+diff --git a/be/src/main/java/com/ssafy/synapse/global/config/RedisConfig.java b/be/src/main/java/com/ssafy/synapse/global/config/RedisConfig.java
+index 79b470b..c8c6da9 100644
+--- a/be/src/main/java/com/ssafy/synapse/global/config/RedisConfig.java
++++ b/be/src/main/java/com/ssafy/synapse/global/config/RedisConfig.java
+@@ -18,23 +18,13 @@ public class RedisConfig {
+         RedisTemplate<String, Object> template = new RedisTemplate<>();
+         template.setConnectionFactory(connectionFactory);
+ 
+-        // 💡 1. LocalDateTime 처리를 위한 ObjectMapper 설정
+-        ObjectMapper objectMapper = new ObjectMapper();
+-        // Java 8 날짜/시간 모듈 등록 (이게 핵심!)
+-        objectMapper.registerModule(new JavaTimeModule()); 
+-        // 날짜를 [2026,3,25...] 같은 숫자 배열이 아닌 "2026-03-25T..." 문자열로 저장
+-        objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS); 
++        ObjectMapper mapper = new ObjectMapper();
++        mapper.registerModule(new JavaTimeModule());
++        mapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+ 
+-        // 💡 2. 설정된 ObjectMapper를 사용하는 Serializer 생성
+-        GenericJackson2JsonRedisSerializer jsonSerializer = new GenericJackson2JsonRedisSerializer(objectMapper);
+-
+-        // Key는 문자열로, Value는 위에서 만든 JSON Serializer로 설정
++        // 핵심: Key와 Value를 외계어가 아닌 일반 문자열과 JSON으로 변환(직렬화)해서 저장
+         template.setKeySerializer(new StringRedisSerializer());
+-        template.setValueSerializer(jsonSerializer); 
+-        
+-        // Hash 구조를 쓸 때를 대비한 설정
+-        template.setHashKeySerializer(new StringRedisSerializer());
+-        template.setHashValueSerializer(jsonSerializer);
++        template.setValueSerializer(new GenericJackson2JsonRedisSerializer(mapper)); // 객체를 JSON으로
+ 
+         template.afterPropertiesSet();
+         return template;
+diff --git a/fe/package-lock.json b/fe/package-lock.json
+index 987d822..be87c29 100644
+--- a/fe/package-lock.json
++++ b/fe/package-lock.json
+@@ -8,6 +8,9 @@
+       "name": "fe",
+       "version": "0.0.0",
+       "dependencies": {
++        "@dnd-kit/core": "^6.3.1",
++        "@dnd-kit/sortable": "^10.0.0",
++        "@dnd-kit/utilities": "^3.2.2",
+         "@react-three/drei": "^9.122.0",
+         "@react-three/fiber": "^8.18.0",
+         "@tanstack/react-query": "^5.95.2",
+@@ -94,6 +97,7 @@
+       "integrity": "sha512-CGOfOJqWjg2qW/Mb6zNsDm+u5vFQ8DxXfbM09z69p5Z6+mE1ikP2jUXw+j42Pf1XTYED2Rni5f95npYeuwMDQA==",
+       "dev": true,
+       "license": "MIT",
++      "peer": true,
+       "dependencies": {
+         "@babel/code-frame": "^7.29.0",
+         "@babel/generator": "^7.29.0",
+@@ -360,6 +364,60 @@
+       "integrity": "sha512-uekIGetywIgopfD97oDL5PfeezkFpNhwlzlaEYNOA0N6ghdsOvh/HYjSMek5Q2O1PYvRSDFcqFVJl4r4ZBwOow==",
+       "license": "Apache-2.0"
+     },
++    "node_modules/@dnd-kit/accessibility": {
++      "version": "3.1.1",
++      "resolved": "https://registry.npmjs.org/@dnd-kit/accessibility/-/accessibility-3.1.1.tgz",
++      "integrity": "sha512-2P+YgaXF+gRsIihwwY1gCsQSYnu9Zyj2py8kY5fFvUM1qm2WA2u639R6YNVfU4GWr+ZM5mqEsfHZZLoRONbemw==",
++      "license": "MIT",
++      "dependencies": {
++        "tslib": "^2.0.0"
++      },
++      "peerDependencies": {
++        "react": ">=16.8.0"
++      }
++    },
++    "node_modules/@dnd-kit/core": {
++      "version": "6.3.1",
++      "resolved": "https://registry.npmjs.org/@dnd-kit/core/-/core-6.3.1.tgz",
++      "integrity": "sha512-xkGBRQQab4RLwgXxoqETICr6S5JlogafbhNsidmrkVv2YRs5MLwpjoF2qpiGjQt8S9AoxtIV603s0GIUpY5eYQ==",
++      "license": "MIT",
++      "peer": true,
++      "dependencies": {
++        "@dnd-kit/accessibility": "^3.1.1",
++        "@dnd-kit/utilities": "^3.2.2",
++        "tslib": "^2.0.0"
++      },
++      "peerDependencies": {
++        "react": ">=16.8.0",
++        "react-dom": ">=16.8.0"
++      }
++    },
++    "node_modules/@dnd-kit/sortable": {
++      "version": "10.0.0",
++      "resolved": "https://registry.npmjs.org/@dnd-kit/sortable/-/sortable-10.0.0.tgz",
++      "integrity": "sha512-+xqhmIIzvAYMGfBYYnbKuNicfSsk4RksY2XdmJhT+HAC01nix6fHCztU68jooFiMUB01Ky3F0FyOvhG/BZrWkg==",
++      "license": "MIT",
++      "dependencies": {
++        "@dnd-kit/utilities": "^3.2.2",
++        "tslib": "^2.0.0"
++      },
++      "peerDependencies": {
++        "@dnd-kit/core": "^6.3.0",
++        "react": ">=16.8.0"
++      }
++    },
++    "node_modules/@dnd-kit/utilities": {
++      "version": "3.2.2",
++      "resolved": "https://registry.npmjs.org/@dnd-kit/utilities/-/utilities-3.2.2.tgz",
++      "integrity": "sha512-+MKAJEOfaBe5SmV6t34p80MMKhjvUz0vRrvVJbPT0WElzaOJ/1xs+D+KDv+tD/NE5ujfrChEcshd4fLn0wpiqg==",
++      "license": "MIT",
++      "dependencies": {
++        "tslib": "^2.0.0"
++      },
++      "peerDependencies": {
++        "react": ">=16.8.0"
++      }
++    },
+     "node_modules/@emotion/hash": {
+       "version": "0.8.0",
+       "resolved": "https://registry.npmjs.org/@emotion/hash/-/hash-0.8.0.tgz",
+@@ -975,17 +1033,6 @@
+         "@floating-ui/utils": "^0.2.11"
+       }
+     },
+-    "node_modules/@floating-ui/dom": {
+-      "version": "1.7.6",
+-      "resolved": "https://registry.npmjs.org/@floating-ui/dom/-/dom-1.7.6.tgz",
+-      "integrity": "sha512-9gZSAI5XM36880PPMm//9dfiEngYoC6Am2izES1FF406YFsjvyBMmeJ2g4SAju3xWwtuynNRFL2s9hgxpLI5SQ==",
+-      "license": "MIT",
+-      "optional": true,
+-      "dependencies": {
+-        "@floating-ui/core": "^1.7.5",
+-        "@floating-ui/utils": "^0.2.11"
+-      }
+-    },
+     "node_modules/@floating-ui/utils": {
+       "version": "0.2.11",
+       "resolved": "https://registry.npmjs.org/@floating-ui/utils/-/utils-0.2.11.tgz",
+@@ -1403,6 +1450,7 @@
+       "resolved": "https://registry.npmjs.org/@react-three/fiber/-/fiber-8.18.0.tgz",
+       "integrity": "sha512-FYZZqD0UUHUswKz3LQl2Z7H24AhD14XGTsIRw3SJaXUxyfVMi+1yiZGmqTcPt/CkPpdU7rrxqcyQ1zJE5DjvIQ==",
+       "license": "MIT",
++      "peer": true,
+       "dependencies": {
+         "@babel/runtime": "^7.17.8",
+         "@types/react-reconciler": "^0.26.7",
+@@ -2153,6 +2201,7 @@
+       "resolved": "https://registry.npmjs.org/@tiptap/core/-/core-3.20.4.tgz",
+       "integrity": "sha512-3i/DG89TFY/b34T5P+j35UcjYuB5d3+9K8u6qID+iUqNPiza015HPIZLuPfE5elNwVdV3EXIoPo0LLeBLgXXAg==",
+       "license": "MIT",
++      "peer": true,
+       "funding": {
+         "type": "github",
+         "url": "https://github.com/sponsors/ueberdosis"
+@@ -2375,6 +2424,7 @@
+       "resolved": "https://registry.npmjs.org/@tiptap/extension-list/-/extension-list-3.20.4.tgz",
+       "integrity": "sha512-X+5plTKhOioNcQ4KsAFJJSb/3+zR8Xhdpow4HzXtoV1KcbdDey1fhZdpsfkbrzCL0s6/wAgwZuAchCK7HujurQ==",
+       "license": "MIT",
++      "peer": true,
+       "funding": {
+         "type": "github",
+         "url": "https://github.com/sponsors/ueberdosis"
+@@ -2519,6 +2569,7 @@
+       "resolved": "https://registry.npmjs.org/@tiptap/extensions/-/extensions-3.20.4.tgz",
+       "integrity": "sha512-8p6hVT65DjuQjtEdlH6ewX9SOJHlVQAOee3sWIJQmeJNRnZNvqPIBLleebUqDiljNTpxBv6s6QWkSTKgf3btwg==",
+       "license": "MIT",
++      "peer": true,
+       "funding": {
+         "type": "github",
+         "url": "https://github.com/sponsors/ueberdosis"
+@@ -2533,6 +2584,7 @@
+       "resolved": "https://registry.npmjs.org/@tiptap/pm/-/pm-3.20.4.tgz",
+       "integrity": "sha512-rCHYSBToilBEuI6PtjziHDdRkABH/XqwJ7dG4Amn/SD3yGiZKYCiEApQlTUS2zZeo8DsLeuqqqB4vEOeD4OEPg==",
+       "license": "MIT",
++      "peer": true,
+       "dependencies": {
+         "prosemirror-changeset": "^2.3.0",
+         "prosemirror-collab": "^1.3.1",
+@@ -2979,6 +3031,7 @@
+       "integrity": "sha512-GYDxsZi3ChgmckRT9HPU0WEhKLP08ev/Yfcq2AstjrDASOYCSXeyjDsHg4v5t4jOj7cyDX3vmprafKlWIG9MXQ==",
+       "dev": true,
+       "license": "MIT",
++      "peer": true,
+       "dependencies": {
+         "undici-types": "~7.16.0"
+       }
+@@ -3000,6 +3053,7 @@
+       "resolved": "https://registry.npmjs.org/@types/react/-/react-18.3.28.tgz",
+       "integrity": "sha512-z9VXpC7MWrhfWipitjNdgCauoMLRdIILQsAEV+ZesIzBq/oUlxk0m3ApZuMFCXdnS4U7KrI+l3WRUEGQ8K1QKw==",
+       "license": "MIT",
++      "peer": true,
+       "dependencies": {
+         "@types/prop-types": "*",
+         "csstype": "^3.2.2"
+@@ -3010,6 +3064,7 @@
+       "resolved": "https://registry.npmjs.org/@types/react-dom/-/react-dom-18.3.7.tgz",
+       "integrity": "sha512-MEe3UeoENYVFXzoXEWsvcpg6ZvlrFNlOQ7EOsvhI3CfAXwzPfO8Qwuxd40nepsYKqyyVQnTdEfv68q91yLcKrQ==",
+       "license": "MIT",
++      "peer": true,
+       "peerDependencies": {
+         "@types/react": "^18.0.0"
+       }
+@@ -3043,6 +3098,7 @@
+       "resolved": "https://registry.npmjs.org/@types/three/-/three-0.183.1.tgz",
+       "integrity": "sha512-f2Pu5Hrepfgavttdye3PsH5RWyY/AvdZQwIVhrc4uNtvF7nOWJacQKcoVJn0S4f0yYbmAE6AR+ve7xDcuYtMGw==",
+       "license": "MIT",
++      "peer": true,
+       "dependencies": {
+         "@dimforge/rapier3d-compat": "~0.12.0",
+         "@tweenjs/tween.js": "~23.1.3",
+@@ -3110,6 +3166,7 @@
+       "integrity": "sha512-XZzOmihLIr8AD1b9hL9ccNMzEMWt/dE2u7NyTY9jJG6YNiNthaD5XtUHVF2uCXZ15ng+z2hT3MVuxnUYhq6k1g==",
+       "dev": true,
+       "license": "MIT",
++      "peer": true,
+       "dependencies": {
+         "@typescript-eslint/scope-manager": "8.57.0",
+         "@typescript-eslint/types": "8.57.0",
+@@ -3411,6 +3468,7 @@
+       "integrity": "sha512-UVJyE9MttOsBQIDKw1skb9nAwQuR5wuGD3+82K6JgJlm/Y+KI92oNsMNGZCYdDsVtRHSak0pcV5Dno5+4jh9sw==",
+       "dev": true,
+       "license": "MIT",
++      "peer": true,
+       "bin": {
+         "acorn": "bin/acorn"
+       },
+@@ -3584,6 +3642,7 @@
+         }
+       ],
+       "license": "MIT",
++      "peer": true,
+       "dependencies": {
+         "baseline-browser-mapping": "^2.9.0",
+         "caniuse-lite": "^1.0.30001759",
+@@ -4115,6 +4174,7 @@
+       "resolved": "https://registry.npmjs.org/d3-selection/-/d3-selection-3.0.0.tgz",
+       "integrity": "sha512-fmTRWbNMmsmWq6xJV8D19U/gw/bwrHfNXxrIN+HfZgnzqTHp9jOmKMhsTUjXOJnZOdZY9Q28y4yebKzqDKlxlQ==",
+       "license": "ISC",
++      "peer": true,
+       "engines": {
+         "node": ">=12"
+       }
+@@ -4371,6 +4431,7 @@
+       "integrity": "sha512-XoMjdBOwe/esVgEvLmNsD3IRHkm7fbKIUGvrleloJXUZgDHig2IPWNniv+GwjyJXzuNqVjlr5+4yVUZjycJwfQ==",
+       "dev": true,
+       "license": "MIT",
++      "peer": true,
+       "dependencies": {
+         "@eslint-community/eslint-utils": "^4.8.0",
+         "@eslint-community/regexpp": "^4.12.1",
+@@ -5673,6 +5734,7 @@
+       "integrity": "sha512-5gTmgEY/sqK6gFXLIsQNH19lWb4ebPDLA4SdLP7dsWkIXHWlG66oPuVvXSGFPppYZz8ZDZq0dYYrbHfBCVUb1Q==",
+       "dev": true,
+       "license": "MIT",
++      "peer": true,
+       "engines": {
+         "node": ">=12"
+       },
+@@ -5706,6 +5768,7 @@
+         }
+       ],
+       "license": "MIT",
++      "peer": true,
+       "dependencies": {
+         "nanoid": "^3.3.11",
+         "picocolors": "^1.1.1",
+@@ -5871,6 +5934,7 @@
+       "resolved": "https://registry.npmjs.org/prosemirror-model/-/prosemirror-model-1.25.4.tgz",
+       "integrity": "sha512-PIM7E43PBxKce8OQeezAs9j4TP+5yDpZVbuurd1h5phUxEKIu+G2a+EUZzIC5nS1mJktDJWzbqS23n1tsAf5QA==",
+       "license": "MIT",
++      "peer": true,
+       "dependencies": {
+         "orderedmap": "^2.0.0"
+       }
+@@ -5900,6 +5964,7 @@
+       "resolved": "https://registry.npmjs.org/prosemirror-state/-/prosemirror-state-1.4.4.tgz",
+       "integrity": "sha512-6jiYHH2CIGbCfnxdHbXZ12gySFY/fz/ulZE333G6bPqIZ4F+TXo9ifiR86nAHpWnfoNjOb3o5ESi7J8Uz1jXHw==",
+       "license": "MIT",
++      "peer": true,
+       "dependencies": {
+         "prosemirror-model": "^1.0.0",
+         "prosemirror-transform": "^1.0.0",
+@@ -5948,6 +6013,7 @@
+       "resolved": "https://registry.npmjs.org/prosemirror-view/-/prosemirror-view-1.41.7.tgz",
+       "integrity": "sha512-jUwKNCEIGiqdvhlS91/2QAg21e4dfU5bH2iwmSDQeosXJgKF7smG0YSplOWK0cjSNgIqXe7VXqo7EIfUFJdt3w==",
+       "license": "MIT",
++      "peer": true,
+       "dependencies": {
+         "prosemirror-model": "^1.20.0",
+         "prosemirror-state": "^1.0.0",
+@@ -5978,6 +6044,7 @@
+       "resolved": "https://registry.npmjs.org/react/-/react-18.3.1.tgz",
+       "integrity": "sha512-wS+hAgJShR0KhEvPJArfuPVN1+Hz1t0Y6n5jLrGQbkb4urgPE/0Rve+1kMB1v/oWgHgm4WIcV+i7F2pTVj+2iQ==",
+       "license": "MIT",
++      "peer": true,
+       "dependencies": {
+         "loose-envify": "^1.1.0"
+       },
+@@ -6002,6 +6069,7 @@
+       "resolved": "https://registry.npmjs.org/react-dom/-/react-dom-18.3.1.tgz",
+       "integrity": "sha512-5m4nQKp+rZRb09LNH59GM4BxTh9251/ylbKIbpe7TpGxfJ+9kv6BLkLBXIjjspbgbnIBNqlI23tRnTWT0snUIw==",
+       "license": "MIT",
++      "peer": true,
+       "dependencies": {
+         "loose-envify": "^1.1.0",
+         "scheduler": "^0.23.2"
+@@ -6410,7 +6478,8 @@
+       "version": "0.183.2",
+       "resolved": "https://registry.npmjs.org/three/-/three-0.183.2.tgz",
+       "integrity": "sha512-di3BsL2FEQ1PA7Hcvn4fyJOlxRRgFYBpMTcyOgkwJIaDOdJMebEFPA+t98EvjuljDx4hNulAGwF6KIjtwI5jgQ==",
+-      "license": "MIT"
++      "license": "MIT",
++      "peer": true
+     },
+     "node_modules/three-mesh-bvh": {
+       "version": "0.7.8",
+@@ -6551,6 +6620,12 @@
+         "typescript": ">=4.8.4"
+       }
+     },
++    "node_modules/tslib": {
++      "version": "2.8.1",
++      "resolved": "https://registry.npmjs.org/tslib/-/tslib-2.8.1.tgz",
++      "integrity": "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w==",
++      "license": "0BSD"
++    },
+     "node_modules/tunnel-rat": {
+       "version": "0.1.2",
+       "resolved": "https://registry.npmjs.org/tunnel-rat/-/tunnel-rat-0.1.2.tgz",
+@@ -6607,6 +6682,7 @@
+       "integrity": "sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==",
+       "dev": true,
+       "license": "Apache-2.0",
++      "peer": true,
+       "bin": {
+         "tsc": "bin/tsc",
+         "tsserver": "bin/tsserver"
+@@ -6730,6 +6806,7 @@
+       "integrity": "sha512-w+N7Hifpc3gRjZ63vYBXA56dvvRlNWRczTdmCBBa+CotUzAPf5b7YMdMR/8CQoeYE5LX3W4wj6RYTgonm1b9DA==",
+       "dev": true,
+       "license": "MIT",
++      "peer": true,
+       "dependencies": {
+         "esbuild": "^0.27.0",
+         "fdir": "^6.5.0",
+@@ -6867,6 +6944,7 @@
+       "integrity": "sha512-rftlrkhHZOcjDwkGlnUtZZkvaPHCsDATp4pGpuOOMDaTdDDXF91wuVDJoWoPsKX/3YPQ5fHuF3STjcYyKr+Qhg==",
+       "dev": true,
+       "license": "MIT",
++      "peer": true,
+       "funding": {
+         "url": "https://github.com/sponsors/colinhacks"
+       }
+diff --git a/fe/package.json b/fe/package.json
+index fecf09e..afac81f 100644
+--- a/fe/package.json
++++ b/fe/package.json
+@@ -10,6 +10,9 @@
+     "preview": "vite preview"
+   },
+   "dependencies": {
++    "@dnd-kit/core": "^6.3.1",
++    "@dnd-kit/sortable": "^10.0.0",
++    "@dnd-kit/utilities": "^3.2.2",
+     "@react-three/drei": "^9.122.0",
+     "@react-three/fiber": "^8.18.0",
+     "@tanstack/react-query": "^5.95.2",
+diff --git a/fe/src/pages/LandingPage.tsx b/fe/src/pages/LandingPage.tsx
+index 34eacb9..b5c34ed 100644
+--- a/fe/src/pages/LandingPage.tsx
++++ b/fe/src/pages/LandingPage.tsx
+@@ -1,6 +1,6 @@
+ import { useState } from 'react';
+ import { useNavigate } from 'react-router-dom';
+-import { signUp, logIn, resetPasswordRequest, type ApiResponse } from '../shared/api/auth';
++import { signUp, logIn, resetPasswordRequest, checkEmail, type ApiResponse } from '../shared/api/auth';
+ import { useAuthStore } from '../shared/store/authStore';
+ import { useAlertStore } from '../shared/store/alertStore';
+ import { TelescopeSvg } from '../components/TelescopeSvg';
+@@ -42,6 +42,9 @@ const LandingPage = () => {
+   const [passwordConfirm, setPasswordConfirm] = useState('');
+   const [nickname, setNickname] = useState('');
+   const [error, setError] = useState('');
++  const [isEmailAvailable, setIsEmailAvailable] = useState<boolean | null>(null);
++  const [checkedEmail, setCheckedEmail] = useState('');
++  const [isCheckingEmail, setIsCheckingEmail] = useState(false);
+ 
+   const handleLogin = async (e: React.FormEvent) => {
+     e.preventDefault();
+@@ -88,10 +91,46 @@ const LandingPage = () => {
+     }
+   };
+ 
++  const handleCheckEmail = async () => {
++    if (!email) {
++      setError('이메일을 입력해주세요.');
++      return;
++    }
++    // simple email regex check
++    if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,64}$/.test(email)) {
++      setError('올바른 이메일 형식이 아닙니다.');
++      return;
++    }
++    
++    setError('');
++    setIsCheckingEmail(true);
++    try {
++      const response = await checkEmail(email);
++      const isAvailable = response.data;
++      setIsEmailAvailable(isAvailable);
++      setCheckedEmail(email);
++      if (!isAvailable) {
++        setError('이미 사용 중인 이메일입니다.');
++      } else {
++        setError('');
++      }
++    } catch (err: any) {
++      const errorResult = err as ApiResponse<any>;
++      setError(errorResult.message || '이메일 중복 확인 중 오류가 발생했습니다.');
++    } finally {
++      setIsCheckingEmail(false);
++    }
++  };
++
+   const handleSignUp = async (e: React.FormEvent) => {
+     e.preventDefault();
+     setError('');
+ 
++    if (email !== checkedEmail || !isEmailAvailable) {
++      setError('이메일 중복 확인을 진행해주세요.');
++      return;
++    }
++
+     if (password !== passwordConfirm) {
+       setError('비밀번호가 일치하지 않습니다.');
+       return;
+@@ -437,14 +476,32 @@ const LandingPage = () => {
+               <form onSubmit={handleSignUp} className="space-y-3">
+                 <div>
+                   <label className="block text-[10px] font-bold text-blue-300 tracking-widest uppercase mb-1">Email</label>
+-                  <input
+-                    type="email"
+-                    value={email}
+-                    onChange={(e) => setEmail(e.target.value)}
+-                    placeholder="name@example.com"
+-                    className="w-full bg-[#0a0f18]/80 border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600 backdrop-blur-sm"
+-                    required
+-                  />
++                  <div className="flex gap-2">
++                    <input
++                      type="email"
++                      value={email}
++                      onChange={(e) => {
++                        setEmail(e.target.value);
++                        if (isEmailAvailable !== null) setIsEmailAvailable(null);
++                      }}
++                      placeholder="name@example.com"
++                      className="flex-1 bg-[#0a0f18]/80 border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600 backdrop-blur-sm"
++                      required
++                    />
++                    <button
++                      type="button"
++                      onClick={handleCheckEmail}
++                      disabled={isCheckingEmail || !email}
++                      className="bg-blue-600/90 text-white rounded px-3 py-2 text-xs font-bold tracking-widest hover:bg-blue-500 transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] backdrop-blur-sm disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
++                    >
++                      {isCheckingEmail ? 'CHECKING...' : 'CHECK'}
++                    </button>
++                  </div>
++                  {isEmailAvailable !== null && email === checkedEmail && (
++                    <div className={`mt-1 text-[10px] font-medium ${isEmailAvailable ? 'text-green-400' : 'text-red-400'}`}>
++                      {isEmailAvailable ? '사용 가능한 이메일입니다.' : '이미 사용 중이거나 사용할 수 없는 이메일입니다.'}
++                    </div>
++                  )}
+                 </div>
+                 <div>
+                   <label className="block text-[10px] font-bold text-blue-300 tracking-widest uppercase mb-1">Nickname</label>
+diff --git a/fe/src/pages/WorkspacePage.tsx b/fe/src/pages/WorkspacePage.tsx
+index 3c988e4..7f0083d 100644
+--- a/fe/src/pages/WorkspacePage.tsx
++++ b/fe/src/pages/WorkspacePage.tsx
+@@ -26,7 +26,6 @@ const WorkspacePage = () => {
+   const [openNoteIds, setOpenNoteIds] = useState<string[]>([]);
+   const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number } | null>(null);
+   const [flashingNodeId, setFlashingNodeId] = useState<string | null>(null);
+-  const [expandedNotesData, setExpandedNotesData] = useState<{ core?: any, publicNotes?: any[] } | null>(null);
+ 
+   const [openNotesData, setOpenNotesData] = useState<Record<string, NoteResponse>>({});
+ 
+@@ -50,22 +49,6 @@ const WorkspacePage = () => {
+   // Prepare nodes for GraphView
+   const nodesForGraph: { id: string, noteId: string | null, title: string, isCore?: boolean }[] = [];
+   
+-  // Custom sidebar categories for Expand view
+-  const sidebarCategories = relatedNodeState && expandedNotesData
+-    ? [
+-        {
+-          categoryId: -1,
+-          categoryName: 'Core Note',
+-          notes: expandedNotesData.core ? [expandedNotesData.core] : []
+-        },
+-        {
+-          categoryId: -2,
+-          categoryName: 'Discovered Notes',
+-          notes: expandedNotesData.publicNotes || []
+-        }
+-      ]
+-    : categories;
+-  
+   // First map all nodes from personalGraph API (which have nodeId and maybe noteId)
+   graphNodes.forEach((gn: any) => {
+     nodesForGraph.push({
+@@ -275,7 +258,11 @@ const WorkspacePage = () => {
+   // Manual Connection handling
+   const manualConnectMutation = useMutation({
+     mutationFn: (variables: { source: number, target: number }) => 
+-      connectNotes(userId!, { sourceNodeId: variables.source, targetNodeId: variables.target }),
++      connectNotes(userId!, {
++        noteId1: variables.source,
++        noteId2: variables.target,
++        type: 'CONNECT'
++      }),
+     onSuccess: () => {
+       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
+       showAlert('노트가 수동으로 연결되었습니다.', 'success');
+@@ -333,8 +320,7 @@ const WorkspacePage = () => {
+       <WorkspaceSidebar
+         isOpen={isSidebarOpen}
+         onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
+-        categories={sidebarCategories as any}
+-        isExpandedView={!!relatedNodeState}
++        categories={categories}
+         onNoteSelect={handleNoteSelect}
+         onRefresh={() => queryClient.invalidateQueries({ queryKey: ['categories'] })}
+         onCreateNoteInCategory={handleCreateNoteInCategory}
+@@ -362,12 +348,7 @@ const WorkspacePage = () => {
+                   nodeId={relatedNodeState.id}
+                   originX={relatedNodeState.x}
+                   originY={relatedNodeState.y}
+-                  onBack={() => {
+-                    setRelatedNodeState(null);
+-                    setExpandedNotesData(null);
+-                  }}
+-                  onDataLoaded={(core, publicNotes) => setExpandedNotesData({ core, publicNotes })}
+-                  onNoteSelect={handleNoteSelect}
++                  onBack={() => setRelatedNodeState(null)}
+                 />
+               ) : (
+                 <WorkspaceGraphView
+diff --git a/fe/src/shared/api/auth.ts b/fe/src/shared/api/auth.ts
+index 11adf80..87a09f1 100644
+--- a/fe/src/shared/api/auth.ts
++++ b/fe/src/shared/api/auth.ts
+@@ -34,6 +34,14 @@ const handleResponse = async <T>(response: Response): Promise<ApiResponse<T>> =>
+   return result;
+ };
+ 
++export const checkEmail = async (email: string) => {
++  const response = await fetch(`/api/auth/check-email?email=${encodeURIComponent(email)}`, {
++    method: 'GET',
++    headers: { 'Content-Type': 'application/json' },
++  });
++  return handleResponse<boolean>(response);
++};
++
+ export const signUp = async (data: SignUpRequest) => {
+   const response = await fetch('/api/auth/signup', {
+     method: 'POST',
+diff --git a/fe/src/shared/api/graph.ts b/fe/src/shared/api/graph.ts
+index 86e7fe5..ad91b07 100644
+--- a/fe/src/shared/api/graph.ts
++++ b/fe/src/shared/api/graph.ts
+@@ -1,8 +1,9 @@
+ import { apiClient } from './apiClient';
+ 
+ export interface ManualEdgeRequest {
+-  sourceNodeId: number;
+-  targetNodeId: number;
++  noteId1: number;
++  noteId2: number;
++  type: 'CONNECT' | 'DISCONNECT';
+ }
+ 
+ export interface NodeResponse {
+@@ -40,48 +41,3 @@ export const disconnectNotes = async (userId: number, request: ManualEdgeRequest
+     body: JSON.stringify(request),
+   });
+ };
+-
+-/* MVP 2: Expand Feature API */
+-
+-export interface ExpandRequest {
+-  baseNoteId: number;
+-  threshold?: number;
+-}
+-
+-export interface ExpandNodeDto {
+-  noteId: number;
+-  title: string;
+-  similarity: number;
+-  authorId: number | null;
+-}
+-
+-export interface GraphEdgeDto {
+-  sourceNodeId: number;
+-  targetNodeId: number;
+-  similarity: number;
+-}
+-
+-export interface ExpandResponse {
+-  baseNoteId: number;
+-  nodes: ExpandNodeDto[];
+-  edges: GraphEdgeDto[];
+-}
+-
+-export interface ExpandAppendRequest {
+-  baseNoteId: number;
+-  targetNoteIds: number[];
+-}
+-
+-export const expandGraph = async (request: ExpandRequest) => {
+-  return apiClient<ExpandResponse>(`/api/expand`, {
+-    method: 'POST',
+-    body: JSON.stringify(request),
+-  });
+-};
+-
+-export const appendExpandedNotes = async (request: ExpandAppendRequest) => {
+-  return apiClient<void>(`/api/expand/append`, {
+-    method: 'POST',
+-    body: JSON.stringify(request),
+-  });
+-};
+diff --git a/fe/src/widgets/layout/Sidebar.tsx b/fe/src/widgets/layout/Sidebar.tsx
+index c358a81..23b6bbc 100644
+--- a/fe/src/widgets/layout/Sidebar.tsx
++++ b/fe/src/widgets/layout/Sidebar.tsx
+@@ -14,9 +14,9 @@ const Sidebar = () => {
+ 
+       {/* Search */}
+       <div className="p-4">
+-        <input 
+-          type="text" 
+-          placeholder="Search..." 
++        <input
++          type="text"
++          placeholder="Search..."
+           className="w-full bg-black/30 border border-white/20 rounded px-3 py-1.5 text-sm focus:outline-none focus:border-stellar-blue transition-colors"
+         />
+       </div>
+@@ -24,7 +24,7 @@ const Sidebar = () => {
+       {/* Explorer Tree */}
+       <div className="flex-1 overflow-y-auto px-4 py-2 space-y-1">
+         <div className="text-xs text-gray-400 font-semibold mb-2 uppercase tracking-wider">Notes</div>
+-        
++
+         {/* Mock Folders */}
+         <div className="py-1">
+           <div className="flex items-center space-x-2 text-gray-300 hover:text-white cursor-pointer px-2 py-1 rounded hover:bg-white/5 transition-colors">
+@@ -32,14 +32,14 @@ const Sidebar = () => {
+             <span className="text-sm">Folder 1</span>
+           </div>
+           <div className="ml-4 border-l border-white/10 pl-2 space-y-1 mt-1">
+-             <div className="flex items-center space-x-2 text-gray-400 hover:text-white cursor-pointer px-2 py-1 rounded hover:bg-white/5 transition-colors">
+-               <FiFileText className="w-3.5 h-3.5" />
+-               <span className="text-sm">note1</span>
+-             </div>
+-             <div className="flex items-center space-x-2 text-gray-400 hover:text-white cursor-pointer px-2 py-1 rounded hover:bg-white/5 transition-colors">
+-               <FiFileText className="w-3.5 h-3.5" />
+-               <span className="text-sm">note2</span>
+-             </div>
++            <div className="flex items-center space-x-2 text-gray-400 hover:text-white cursor-pointer px-2 py-1 rounded hover:bg-white/5 transition-colors">
++              <FiFileText className="w-3.5 h-3.5" />
++              <span className="text-sm">note1</span>
++            </div>
++            <div className="flex items-center space-x-2 text-gray-400 hover:text-white cursor-pointer px-2 py-1 rounded hover:bg-white/5 transition-colors">
++              <FiFileText className="w-3.5 h-3.5" />
++              <span className="text-sm">note2</span>
++            </div>
+           </div>
+         </div>
+ 
+diff --git a/fe/src/widgets/workspace/RelatedNotesGraphView.tsx b/fe/src/widgets/workspace/RelatedNotesGraphView.tsx
+index 521e4f7..d8bd8b5 100644
+--- a/fe/src/widgets/workspace/RelatedNotesGraphView.tsx
++++ b/fe/src/widgets/workspace/RelatedNotesGraphView.tsx
+@@ -1,16 +1,13 @@
+-import React, { useEffect, useRef, useState } from 'react';
++import React, { useEffect, useRef } from 'react';
+ import * as d3 from 'd3';
+-import { Planet } from 'react-planet';
++import { DUMMY_NOTES } from '../../shared/mocks/workspaceData';
+ import StarryBackground from '../../shared/components/StarryBackground';
+-import { expandGraph, appendExpandedNotes } from '../../shared/api/graph';
+ 
+ interface RelatedNotesGraphViewProps {
+   nodeId: string;
+   originX?: number;
+   originY?: number;
+   onBack: () => void;
+-  onDataLoaded?: (core: any, publicNotes: any[]) => void;
+-  onNoteSelect?: (noteId: string) => void;
+ }
+ 
+ interface GraphNode extends d3.SimulationNodeDatum {
+@@ -25,283 +22,204 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
+   target: string | GraphNode;
+ }
+ 
+-const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, originX, originY, onBack, onDataLoaded, onNoteSelect }) => {
++const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, originX, originY, onBack }) => {
+   const containerRef = useRef<HTMLDivElement>(null);
+-  const planetWrapperRef = useRef<HTMLDivElement>(null);
+-
+-  const [loading, setLoading] = useState<boolean>(true);
+-  const [selectedNodeIds, setSelectedNodeIds] = useState<number[]>([]);
+-  const [isAppending, setIsAppending] = useState<boolean>(false);
+-
+-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+-  const [isMultiSelectMode, setIsMultiSelectMode] = useState<boolean>(false);
+-
+-  // Refs for D3 tracking without stale closures
+-  const isMultiSelectModeRef = useRef<boolean>(isMultiSelectMode);
+-  const selectedNodeRef = useRef<GraphNode | null>(null);
+-  const transformRef = useRef<d3.ZoomTransform>(d3.zoomIdentity);
+-  const svgSelectionRef = useRef<any>(null);
+-
+-  useEffect(() => {
+-    isMultiSelectModeRef.current = isMultiSelectMode;
+-  }, [isMultiSelectMode]);
+ 
+   useEffect(() => {
+     if (!containerRef.current) return;
+ 
+-    let simulation: d3.Simulation<GraphNode, undefined> | null = null;
++    const width = containerRef.current.clientWidth;
++    const height = containerRef.current.clientHeight;
++
++    const cx = originX !== undefined ? originX : (width / 2);
++    const cy = originY !== undefined ? originY : (height / 2);
++
++    d3.select(containerRef.current).select("svg").remove();
++
++    // Generate dummy data
++    const centerNote = DUMMY_NOTES.find(n => n.id === nodeId);
++    const centerTitle = centerNote ? centerNote.title : 'SELECTED CORE';
++    const nodes: GraphNode[] = [{ 
++      id: nodeId, 
++      isCenter: true, 
++      title: centerTitle,
++      fx: cx,
++      fy: cy
++    }];
++    for (let i = 1; i <= 25; i++) {
++       nodes.push({ id: `rel-${i}`, isCenter: false, title: `Public Note ${i}`, colorType: i % 2 === 0 ? 'cyan' : 'orange' });
++    }
++
++    const links: GraphLink[] = [];
+     
+-    setLoading(true);
+-    expandGraph({ baseNoteId: Number(nodeId) })
+-      .then(res => {
+-        const responseData = res.data;
+-        if (!responseData || !responseData.nodes || responseData.nodes.length === 0) {
+-           console.error("No node data returned");
+-           setLoading(false);
+-           return;
+-        }
+-
+-        if (onDataLoaded) {
+-          const coreNode = responseData.nodes.find((n: any) => n.noteId.toString() === nodeId);
+-          const pubNodes = responseData.nodes.filter((n: any) => n.noteId.toString() !== nodeId);
+-          onDataLoaded(coreNode, pubNodes);
+-        }
+-
+-        const width = containerRef.current!.clientWidth;
+-        const height = containerRef.current!.clientHeight;
+-
+-        const cx = originX !== undefined ? originX : (width / 2);
+-        const cy = originY !== undefined ? originY : (height / 2);
+-
+-        d3.select(containerRef.current!).select("svg").remove();
+-
+-        const nodes: GraphNode[] = responseData.nodes.map((n, i) => ({
+-          id: n.noteId.toString(),
+-          isCenter: n.noteId.toString() === nodeId,
+-          title: n.title,
+-          colorType: i % 2 === 0 ? 'cyan' : 'orange',
+-          ...(n.noteId.toString() === nodeId && { fx: cx, fy: cy })
+-        }));
+-
+-        const links: GraphLink[] = responseData.edges.map((e) => ({
+-          source: e.sourceNodeId.toString(),
+-          target: e.targetNodeId.toString()
+-        }));
+-
+-        const svg = d3.select(containerRef.current!)
+-          .append('svg')
+-          .attr('width', '100%')
+-          .attr('height', '100%')
+-          .attr('viewBox', [0, 0, width, height]);
+-
+-        svgSelectionRef.current = svg;
+-
+-        const defs = svg.append("defs");
+-        const createGlow = (id: string, stdDeviation: string = "8") => {
+-          const filter = defs.append("filter").attr("id", id).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
+-          filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
+-          const feMerge = filter.append("feMerge");
+-          feMerge.append("feMergeNode").attr("in", "coloredBlur");
+-          feMerge.append("feMergeNode").attr("in", "SourceGraphic");
+-        };
+-        
+-        createGlow("glow-core", "15");
+-        createGlow("glow-cyan", "8");
+-        createGlow("glow-orange", "8");
+-        createGlow("glow-selected", "12");
+-
+-        const g = svg.append('g');
+-
+-        const zoom = d3.zoom<SVGSVGElement, unknown>()
+-          .scaleExtent([0.1, 200])
+-          .on('zoom', (event) => {
+-            g.attr('transform', event.transform);
+-            transformRef.current = event.transform;
+-            if (planetWrapperRef.current && selectedNodeRef.current) {
+-              const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
+-              const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
+-              planetWrapperRef.current.style.left = `${sx - 25}px`;
+-              planetWrapperRef.current.style.top = `${sy - 25}px`;
+-              planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+-            }
+-          });
+-          
+-        svg.call(zoom as any);
+-
+-        const targetScale = 0.45;
+-        const targetTx = (width / 2) - targetScale * cx;
+-        const targetTy = (height / 2) - targetScale * cy;
+-
+-        if (originX !== undefined && originY !== undefined) {
+-          const startScale = 150;
+-          const startTx = originX - startScale * cx;
+-          const startTy = originY - startScale * cy;
+-
+-          svg.call(zoom.transform as any, d3.zoomIdentity.translate(startTx, startTy).scale(startScale));
+-          svg.transition()
+-             .duration(1200)
+-             .ease(d3.easeExpOut)
+-             .call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale));
+-        } else {
+-          svg.call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale));
+-        }
+-
+-        simulation = d3.forceSimulation<GraphNode>(nodes)
+-          .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(220))
+-          .force('charge', d3.forceManyBody().strength(-400))
+-          .force('collide', d3.forceCollide().radius(d => (d as GraphNode).isCenter ? 75 : 40));
+-
+-        const link = g.append('g')
+-          .attr('stroke', '#475569')
+-          .attr('stroke-opacity', 0.6)
+-          .selectAll('line')
+-          .data(links)
+-          .join('line')
+-          .attr('stroke-width', 1.5);
+-
+-        const node = g.append('g')
+-          .selectAll('g')
+-          .data(nodes)
+-          .join('g')
+-            .attr('class', 'cursor-pointer node-group')
+-            .call(drag(simulation) as any)
+-            .on('mouseover', function(_event, d) {
+-              if (!d.isCenter) d3.select(this).select('.public-title').style('opacity', 1);
+-            })
+-            .on('mouseout', function(_event, d) {
+-              if (!d.isCenter) d3.select(this).select('.public-title').style('opacity', 0);
+-            })
+-            .on('click', function(event, d) {
+-              if (d.isCenter) return;
+-              event.stopPropagation();
+-              
+-              const numId = Number(d.id);
+-              if (isMultiSelectModeRef.current) {
+-                setSelectedNodeIds(prev => {
+-                  const isSelected = prev.includes(numId);
+-                  const next = isSelected ? prev.filter(id => id !== numId) : [...prev, numId];
+-                  return next;
+-                });
+-              } else {
+-                selectedNodeRef.current = d;
+-                setSelectedNodeId(d.id);
+-                // Also set this node as multiSelect if they toggle mode
+-                setSelectedNodeIds([numId]);
+-                
+-                setTimeout(() => {
+-                  if (planetWrapperRef.current) {
+-                    const sx = transformRef.current.applyX(d.x!);
+-                    const sy = transformRef.current.applyY(d.y!);
+-                    planetWrapperRef.current.style.left = `${sx - 25}px`;
+-                    planetWrapperRef.current.style.top = `${sy - 25}px`;
+-                    planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+-                  }
+-                }, 0);
+-              }
+-            });
+-
+-        // Click outside to clear menu
+-        svg.on('click', () => {
+-          selectedNodeRef.current = null;
+-          setSelectedNodeId(null);
+-          setIsMultiSelectMode(false);
+-          setSelectedNodeIds([]);
+-        });
++    // 1. Nodes 1~15: Directly connected to the center
++    for (let i = 1; i <= 15; i++) {
++      links.push({ source: `rel-${i}`, target: nodeId });
++    }
++    
++    // 2. Cross links between direct neighbors
++    links.push({ source: 'rel-1', target: 'rel-2' });
++    links.push({ source: 'rel-3', target: 'rel-4' });
++    links.push({ source: 'rel-5', target: 'rel-6' });
++    
++    // 3. Nodes 16~25: Indirectly connected (center -> A -> B)
++    links.push({ source: 'rel-16', target: 'rel-1' });
++    links.push({ source: 'rel-17', target: 'rel-2' });
++    links.push({ source: 'rel-18', target: 'rel-5' });
++    links.push({ source: 'rel-19', target: 'rel-7' });
++    links.push({ source: 'rel-20', target: 'rel-19' }); // 3 depth
++    links.push({ source: 'rel-21', target: 'rel-10' });
++    links.push({ source: 'rel-22', target: 'rel-11' });
++    links.push({ source: 'rel-23', target: 'rel-12' });
++    links.push({ source: 'rel-24', target: 'rel-16' });
++    links.push({ source: 'rel-25', target: 'rel-24' });
++
++    const svg = d3.select(containerRef.current)
++      .append('svg')
++      .attr('width', '100%')
++      .attr('height', '100%')
++      .attr('viewBox', [0, 0, width, height]);
++
++    // Define Glow Filters
++    const defs = svg.append("defs");
++    
++    const createGlow = (id: string, stdDeviation: string = "8") => {
++      const filter = defs.append("filter").attr("id", id).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
++      filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
++      const feMerge = filter.append("feMerge");
++      feMerge.append("feMergeNode").attr("in", "coloredBlur");
++      feMerge.append("feMergeNode").attr("in", "SourceGraphic");
++    };
++    
++    createGlow("glow-core", "15");
++    createGlow("glow-cyan", "8");
++    createGlow("glow-orange", "8");
+ 
+-        const centerGroup = node.filter(d => d.isCenter);
+-        centerGroup.append('circle')
+-          .attr('r', 45)
+-          .attr('fill', '#ffffff')
+-          .attr('filter', 'url(#glow-core)')
+-          .attr('stroke', 'rgba(255,255,255,0.8)')
+-          .attr('stroke-width', 0);
+-
+-        centerGroup.append('text')
+-          .attr('dy', 70)
+-          .attr('text-anchor', 'middle')
+-          .text(d => d.title)
+-          .attr('fill', '#ffffff')
+-          .attr('font-size', '15px')
+-          .attr('font-weight', '700')
+-          .attr('letter-spacing', '1px');
+-
+-        const publicGroup = node.filter(d => !d.isCenter);
+-        
+-        publicGroup.append('circle')
+-          .attr('class', d => `selection-ring selection-ring-${d.id}`)
+-          .attr('r', 24)
+-          .attr('fill', 'rgba(56, 189, 248, 0.15)')
+-          .attr('stroke', '#38bdf8')
+-          .attr('stroke-width', 3)
+-          .attr('filter', 'url(#glow-selected)')
+-          .style('opacity', 0)
+-          .style('pointer-events', 'none');
+-
+-        publicGroup.append('circle')
+-          .attr('r', 16)
+-          .attr('fill', d => d.colorType === 'cyan' ? '#67e8f9' : '#fdba74')
+-          .attr('filter', d => d.colorType === 'cyan' ? 'url(#glow-cyan)' : 'url(#glow-orange)')
+-          .attr('stroke', '#ffffff')
+-          .attr('stroke-width', 1.5);
+-
+-        publicGroup.append('text')
+-          .attr('class', 'public-title')
+-          .attr('dy', 35)
+-          .attr('text-anchor', 'middle')
+-          .text(d => d.title.length > 20 ? d.title.substring(0, 20) + '...' : d.title)
+-          .attr('fill', '#cbd5e1')
+-          .attr('font-size', '12px')
+-          .attr('font-weight', '600')
+-          .attr('letter-spacing', '0.5px')
+-          .style('opacity', 0)
+-          .style('transition', 'opacity 0.2s ease-in-out');
+-
+-        simulation.on('tick', () => {
+-          link
+-            .attr('x1', d => ((d.source as unknown) as GraphNode).x!)
+-            .attr('y1', d => ((d.source as unknown) as GraphNode).y!)
+-            .attr('x2', d => ((d.target as unknown) as GraphNode).x!)
+-            .attr('y2', d => ((d.target as unknown) as GraphNode).y!);
+-
+-          node.attr('transform', d => `translate(${d.x},${d.y})`);
+-          
+-          if (selectedNodeRef.current && planetWrapperRef.current) {
+-             const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
+-             const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
+-             planetWrapperRef.current.style.left = `${sx - 25}px`;
+-             planetWrapperRef.current.style.top = `${sy - 25}px`;
+-             planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
++    const g = svg.append('g');
++
++    // Setup Zoom
++    const zoom = d3.zoom<SVGSVGElement, unknown>()
++      .scaleExtent([0.1, 200])
++      .on('zoom', (event) => {
++        g.attr('transform', event.transform);
++      });
++      
++    svg.call(zoom as any);
++
++    const targetScale = 0.45; // final zoom level
++    const targetTx = (width / 2) - targetScale * cx;
++    const targetTy = (height / 2) - targetScale * cy;
++
++    if (originX !== undefined && originY !== undefined) {
++      // Start extremely zoomed in at the exact screen coordinates of the flash
++      const startScale = 150;
++      const startTx = originX - startScale * cx;
++      const startTy = originY - startScale * cy;
++
++      svg.call(zoom.transform as any, d3.zoomIdentity.translate(startTx, startTy).scale(startScale));
++
++      // Dramatic zoom OUT synced with the fading white flash (1200ms duration)
++      svg.transition()
++         .duration(1200)
++         .ease(d3.easeExpOut)
++         .call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale));
++    } else {
++      // Standard mount (navigated from elsewhere)
++      svg.call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale));
++    }
++
++    // Setup Simulation Setup
++    // Use larger link distance and stronger repulsive charge to spread nodes out
++    const simulation = d3.forceSimulation<GraphNode>(nodes)
++      .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(220))
++      .force('charge', d3.forceManyBody().strength(-400))
++      // Removed forceCenter to prevent tug-of-war with fixed core node
++      .force('collide', d3.forceCollide().radius(d => (d as GraphNode).isCenter ? 75 : 40));
++
++    // Draw Links
++    const link = g.append('g')
++      .attr('stroke', '#475569') // slate-600
++      .attr('stroke-opacity', 0.6)
++      .selectAll('line')
++      .data(links)
++      .join('line')
++      .attr('stroke-width', 1.5);
++
++    // Draw Nodes
++    const node = g.append('g')
++      .selectAll('g')
++      .data(nodes)
++      .join('g')
++        .attr('class', 'cursor-pointer node-group')
++        .call(drag(simulation) as any)
++        .on('mouseover', function(_event, d) {
++          if (!d.isCenter) {
++            d3.select(this).select('.public-title').style('opacity', 1);
++          }
++        })
++        .on('mouseout', function(_event, d) {
++          if (!d.isCenter) {
++            d3.select(this).select('.public-title').style('opacity', 0);
+           }
+         });
+ 
+-        setLoading(false);
+-      })
+-      .catch(err => {
+-        console.error("Expand graph error:", err);
+-        setLoading(false);
+-      });
++    // ===== Center Node Elements =====
++    const centerGroup = node.filter(d => d.isCenter);
++    centerGroup.append('circle')
++      .attr('r', 45)
++      .attr('fill', '#ffffff')
++      .attr('filter', 'url(#glow-core)')
++      .attr('stroke', 'rgba(255,255,255,0.8)')
++      .attr('stroke-width', 0);
++
++    centerGroup.append('text')
++      .attr('dy', 70) // below the circle
++      .attr('text-anchor', 'middle')
++      .text(d => d.title)
++      .attr('fill', '#ffffff')
++      .attr('font-size', '15px')
++      .attr('font-weight', '700')
++      .attr('letter-spacing', '1px');
++
++    // ===== Public Node Elements (Circles) =====
++    const publicGroup = node.filter(d => !d.isCenter);
++    
++    publicGroup.append('circle')
++      .attr('r', 16)
++      .attr('fill', d => d.colorType === 'cyan' ? '#67e8f9' : '#fdba74')
++      .attr('filter', d => d.colorType === 'cyan' ? 'url(#glow-cyan)' : 'url(#glow-orange)')
++      .attr('stroke', '#ffffff')
++      .attr('stroke-width', 1.5);
++
++    // Public node titles (shown on hover)
++    publicGroup.append('text')
++      .attr('class', 'public-title')
++      .attr('dy', 35) // Below the circle
++      .attr('text-anchor', 'middle')
++      .text(d => d.title.length > 20 ? d.title.substring(0, 20) + '...' : d.title)
++      .attr('fill', '#cbd5e1') // slate-300
++      .attr('font-size', '12px')
++      .attr('font-weight', '600')
++      .attr('letter-spacing', '0.5px')
++      .style('opacity', 0)
++      .style('transition', 'opacity 0.2s ease-in-out');
++
++    // Tick update
++    simulation.on('tick', () => {
++      link
++        .attr('x1', d => (d.source as GraphNode).x!)
++        .attr('y1', d => (d.source as GraphNode).y!)
++        .attr('x2', d => (d.target as GraphNode).x!)
++        .attr('y2', d => (d.target as GraphNode).y!);
++
++      node
++        .attr('transform', d => `translate(${d.x},${d.y})`);
++    });
+ 
+     return () => {
+-      if (simulation) simulation.stop();
++      simulation.stop();
+     };
+-  }, [nodeId, originX, originY]);
+-
+-  // Sync D3 visual selection smoothly
+-  useEffect(() => {
+-    if (!containerRef.current) return;
+-    d3.select(containerRef.current)
+-      .selectAll('.selection-ring')
+-      .transition()
+-      .duration(200)
+-      .style('opacity', (d: any) => {
+-        if (!d || d.isCenter) return 0;
+-        const numId = Number(d.id);
+-        const isSelected = isMultiSelectMode 
+-          ? selectedNodeIds.includes(numId)
+-          : selectedNodeId === d.id;
+-        return isSelected ? 1 : 0;
+-      });
+-  }, [isMultiSelectMode, selectedNodeIds, selectedNodeId]);
++  }, [nodeId]);
+ 
+   function drag(simulation: d3.Simulation<GraphNode, undefined>) {
+     return d3.drag<SVGGElement, GraphNode>()
+@@ -313,13 +231,6 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
+       .on('drag', (event) => {
+         event.subject.fx = event.x;
+         event.subject.fy = event.y;
+-        if (selectedNodeRef.current && selectedNodeRef.current.id === event.subject.id && planetWrapperRef.current) {
+-           const sx = transformRef.current.applyX(event.x);
+-           const sy = transformRef.current.applyY(event.y);
+-           planetWrapperRef.current.style.left = `${sx - 25}px`;
+-           planetWrapperRef.current.style.top = `${sy - 25}px`;
+-           planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+-        }
+       })
+       .on('end', (event) => {
+         if (!event.active) simulation.alphaTarget(0);
+@@ -328,113 +239,25 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
+       });
+   }
+ 
+-  const handleAppend = async () => {
+-    if (selectedNodeIds.length === 0) return;
+-    setIsAppending(true);
+-    try {
+-      await appendExpandedNotes({ baseNoteId: Number(nodeId), targetNoteIds: selectedNodeIds });
+-      onBack();
+-    } catch (e) {
+-      console.error(e);
+-      alert('편입 중 오류가 발생했습니다.');
+-    } finally {
+-      setIsAppending(false);
+-    }
+-  };
+-
+   return (
+-    <div className="w-full h-full relative overflow-hidden bg-transparent flex flex-col items-center">
++    <div className="w-full h-full relative overflow-hidden bg-transparent">
++      {/* Dynamic Starry Canvas Background */}
+       <StarryBackground />
+ 
++      {/* Container for SVG */}
+       <div ref={containerRef} className="w-full h-full absolute inset-0 z-10"></div>
+       
+-      {/* Planet Menu for the active selected node */}
+-      {selectedNodeId && !isMultiSelectMode && (
+-         <div 
+-           key={selectedNodeId}
+-           ref={planetWrapperRef}
+-           className="absolute pointer-events-auto origin-center z-20"
+-           style={{
+-             width: '50px',
+-             height: '50px',
+-             transform: `scale(${transformRef.current.k})`,
+-           }}
+-         >
+-           <Planet
+-              centerContent={<div className="w-[50px] h-[50px] rounded-full opacity-0" />}
+-              open={true}
+-              hideOrbit={false}
+-              orbitRadius={60}
+-              bounceOnClose
+-              rotation={105}
+-              bounceDirection="BOTTOM"
+-           >
+-              <button 
+-                className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
+-                title="노트 상세보기"
+-                onClick={() => {
+-                  if (onNoteSelect) onNoteSelect(selectedNodeId);
+-                }}
+-              >
+-                <span className="text-[16px]">📝</span>
+-              </button>
+-              <button 
+-                className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
+-                title="다중 선택"
+-                onClick={() => setIsMultiSelectMode(true)}
+-              >
+-                <span className="text-[16px]">☑️</span>
+-              </button>
+-           </Planet>
+-         </div>
+-      )}
+-
+-      {loading && (
+-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0f172a]/80 backdrop-blur-sm">
+-          <div className="text-cyan-400 text-xl font-bold animate-pulse tracking-widest">
+-            CALCULATING BIGBANG...
+-          </div>
+-        </div>
+-      )}
+-
+-      <div className="absolute top-6 left-6 z-20 pointer-events-auto flex items-center gap-3">
++      {/* Sci-Fi Back Button */}
++      <div className="absolute top-6 left-6 z-20 pointer-events-auto">
+         <button 
+           onClick={onBack}
+           className="w-12 h-12 rounded-full border border-cyan-400/50 bg-[#0f172a]/80 shadow-[0_0_15px_rgba(34,211,238,0.3)] flex items-center justify-center hover:bg-[#1e293b] hover:shadow-[0_0_25px_rgba(34,211,238,0.5)] transition-all hover:scale-105 group"
+-          title="돌아가기"
+         >
+           <svg className="w-6 h-6 text-cyan-400 group-hover:text-cyan-200 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
+             <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+           </svg>
+         </button>
+-
+-        {isMultiSelectMode && (
+-          <button 
+-            onClick={() => {
+-               setIsMultiSelectMode(false);
+-               setSelectedNodeIds([]);
+-               setSelectedNodeId(null);
+-               selectedNodeRef.current = null;
+-            }}
+-            className="w-auto h-12 px-4 rounded-full border border-slate-400/50 bg-[#0f172a]/80 flex items-center justify-center hover:bg-[#1e293b] transition-all group"
+-            title="선택 해제"
+-          >
+-            <span className="text-slate-300 font-bold text-sm">CANCEL MULTIPLE SELECT</span>
+-          </button>
+-        )}
+       </div>
+-
+-      {isMultiSelectMode && selectedNodeIds.length > 0 && !loading && (
+-        <div className="absolute bottom-10 z-20 pointer-events-auto animate-bounce-in">
+-          <button 
+-            onClick={handleAppend}
+-            disabled={isAppending}
+-            className={`px-8 py-3 rounded-full border ${isAppending ? 'bg-slate-700 border-slate-500' : 'bg-[#0f172a]/90 border-cyan-400 shadow-[0_0_15px_rgba(34,211,238,0.4)] hover:bg-[#1e293b] hover:shadow-[0_0_25px_rgba(34,211,238,0.6)]'} text-cyan-300 font-bold tracking-wide transition-all`}
+-          >
+-            {isAppending ? 'APPENDING...' : `APPEND ${selectedNodeIds.length} NOTES TO WORKSPACE`}
+-          </button>
+-        </div>
+-      )}
+     </div>
+   );
+ };
+diff --git a/fe/src/widgets/workspace/UserProfileModal.tsx b/fe/src/widgets/workspace/UserProfileModal.tsx
+index ad3a590..0757929 100644
+--- a/fe/src/widgets/workspace/UserProfileModal.tsx
++++ b/fe/src/widgets/workspace/UserProfileModal.tsx
+@@ -1,4 +1,5 @@
+ import React, { useState, useEffect } from 'react';
++import { createPortal } from 'react-dom';
+ import { useAuthStore } from '../../shared/store/authStore';
+ import { useAlertStore } from '../../shared/store/alertStore';
+ import { getUserInfo, updateUserInfo, changePassword, type UserResponse } from '../../shared/api/user';
+@@ -121,16 +122,16 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose })
+ 
+   if (!isOpen) return null;
+ 
+-  return (
++  return createPortal(
+     <div className="fixed inset-0 z-[5000] flex items-center justify-center p-4">
+-      {/* Backdrop */}
++      {/* Backdrop (Transparent for full visibility) */}
+       <div
+-        className="absolute inset-0 bg-[#030712]/80 backdrop-blur-sm transition-opacity"
++        className="absolute inset-0 bg-transparent transition-opacity"
+         onClick={onClose}
+       />
+ 
+       {/* Modal Box */}
+-      <div className="relative w-full max-w-md bg-slate-900/80 backdrop-blur-xl border border-white/10 rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.6)] overflow-hidden flex flex-col transform transition-all">
++      <div className="relative w-full max-w-xl bg-slate-900/80 backdrop-blur-xl border border-white/10 rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.6)] overflow-hidden flex flex-col transform transition-all">
+ 
+         {/* Glow Accents */}
+         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[60%] h-[1px] opacity-80" style={{ background: 'linear-gradient(90deg, transparent, #3b82f6, transparent)' }} />
+@@ -293,7 +294,8 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose })
+           animation: fadeIn 0.3s ease-out forwards;
+         }
+       `}</style>
+-    </div>
++    </div>,
++    document.body
+   );
+ };
+ 
+diff --git a/fe/src/widgets/workspace/WorkspaceGraphView.tsx b/fe/src/widgets/workspace/WorkspaceGraphView.tsx
+index 94444f4..38225e7 100644
+--- a/fe/src/widgets/workspace/WorkspaceGraphView.tsx
++++ b/fe/src/widgets/workspace/WorkspaceGraphView.tsx
+@@ -64,7 +64,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
+ 
+   const [bigBangState, setBigBangState] = useState<{ active: boolean, x?: number, y?: number, localX?: number, localY?: number, nodeId?: string }>({ active: false });
+ 
+-  const handleShowRelatedClick = (graphNodeId: string, dbNoteId: string) => {
++  const handleShowRelatedClick = (nodeId: string) => {
+     if (selectedNodeRef.current && transformRef.current && containerRef.current && svgSelectionRef.current && zoomBehaviorRef.current) {
+       const width = containerRef.current.clientWidth;
+       const height = containerRef.current.clientHeight;
+@@ -103,7 +103,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
+ 
+           // Only transition the color to white so it seamlessly blends with the next core node.
+           d3.select(containerRef.current)
+-            .select(`.node-circle-${graphNodeId}`)
++            .select(`.node-circle-${nodeId}`)
+             .transition()
+             .duration(1900)
+             .ease(d3.easeExpIn)
+@@ -112,7 +112,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
+ 
+           // Fade out the node's title text so the camera doesn't zoom into giant text
+           d3.select(containerRef.current)
+-            .select(`.node-text-${graphNodeId}`)
++            .select(`.node-text-${nodeId}`)
+             .transition()
+             .duration(1200)
+             .style('opacity', 0);
+@@ -124,7 +124,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
+              y: rect.top + centerY, 
+              localX: centerX, 
+              localY: centerY, 
+-             nodeId: dbNoteId
++             nodeId 
+           });
+         });
+     }
+@@ -426,7 +426,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
+       .selectAll('.selection-bubble')
+       .transition()
+       .duration(300)
+-      .ease(d3.easeCubicOut) // Removed overshoot to prevent negative radius error
++      .ease(d3.easeBackOut.overshoot(1.5)) // Bouncy pop-out effect
+       .style('opacity', (d: any) => {
+         if (d.isCore) return 0;
+         const isSelected = isMultiSelectMode 
+@@ -490,7 +490,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
+       });
+   }
+ 
+-  // Map graph IDs to valid RDBMS noteIds for LLM and Manual connections
++  // Map selected graph node IDs to note IDs expected by business APIs.
+   const validNoteIdsForBusiness = multiSelectedNodeIds
+     .map(graphId => nodesData.find(n => n.id === graphId)?.noteId)
+     .filter(Boolean) as string[];
+@@ -553,11 +553,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
+               <button 
+                 className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
+                 title="View Related Notes"
+-                onClick={() => {
+-                  if (selectedNodeRef.current && selectedNodeRef.current.noteId) {
+-                    handleShowRelatedClick(selectedNodeId, selectedNodeRef.current.noteId);
+-                  }
+-                }}
++                onClick={() => handleShowRelatedClick(selectedNodeId)}
+               >
+                 <span className="text-[16px]">🌐</span>
+               </button>
+diff --git a/fe/src/widgets/workspace/WorkspaceSidebar.tsx b/fe/src/widgets/workspace/WorkspaceSidebar.tsx
+index aaab714..a48353a 100644
+--- a/fe/src/widgets/workspace/WorkspaceSidebar.tsx
++++ b/fe/src/widgets/workspace/WorkspaceSidebar.tsx
+@@ -3,9 +3,62 @@ import { useNavigate } from 'react-router-dom';
+ import { useAuthStore } from '../../shared/store/authStore';
+ import { logOut } from '../../shared/api/auth';
+ import { createCategory, updateCategory, deleteCategory, type CategoryNoteResponse } from '../../shared/api/category';
++import { updateNote } from '../../shared/api/note';
+ import { useAlertStore } from '../../shared/store/alertStore';
+ import { useConfirmStore } from '../../shared/store/confirmStore';
+ import UserProfileModal from './UserProfileModal';
++import { DndContext, type DragEndEvent, useDraggable, useDroppable, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
++
++// dnd-kit을 위해 분리된 컴포넌트
++const DroppableFolder = ({ categoryId, children, isUncategorized }: { categoryId: number | null, children: React.ReactNode, isUncategorized?: boolean }) => {
++  const { isOver, setNodeRef } = useDroppable({
++    id: `folder-${categoryId === null ? 'null' : categoryId}`,
++    data: { categoryId }
++  });
++  return (
++    <div ref={setNodeRef} className={`rounded transition-colors ${isOver ? 'bg-blue-500/20 ring-1 ring-blue-500/50' : ''} ${isUncategorized ? 'mt-2 border-t border-white/5 pt-3 mb-4 pl-1' : 'mb-1'}`}>
++      {children}
++    </div>
++  );
++};
++
++const DraggableNote = ({ note, onSelect, onDelete }: { note: any, onSelect: () => void, onDelete: () => void }) => {
++  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
++    id: `note-${note.noteId}`,
++    data: { note }
++  });
++
++  const style = transform ? {
++    transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
++    zIndex: 50,
++    opacity: 0.8,
++  } : undefined;
++
++  return (
++    <div
++      ref={setNodeRef}
++      style={style}
++      {...attributes}
++      {...listeners}
++      className={`group/note flex items-center justify-between cursor-grab hover:bg-white/5 px-2 py-1.5 rounded transition-colors ${isDragging ? 'bg-white/10 shadow-lg cursor-grabbing' : ''}`}
++      onClick={onSelect}
++    >
++      <div className="flex items-center truncate min-w-0 pr-2">
++        <svg className="w-3.5 h-3.5 mr-2 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
++        <span className="truncate text-xs font-light" title={note.title}>
++          {note.title.length > 15 ? note.title.substring(0, 15) + '...' : note.title}
++        </span>
++      </div>
++      <button
++        onPointerDown={(e) => { e.stopPropagation(); onDelete(); }}
++        className="hidden group-hover/note:flex items-center text-slate-500 hover:text-red-400 hover:bg-white/10 rounded p-1 transition-colors"
++        title="노트 삭제"
++      >
++        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
++      </button>
++    </div>
++  );
++};
+ 
+ interface WorkspaceSidebarProps {
+   isOpen: boolean;
+@@ -15,10 +68,9 @@ interface WorkspaceSidebarProps {
+   onRefresh: () => void;
+   onCreateNoteInCategory: (categoryId: number | null) => void;
+   onDeleteNote: (noteId: number, noteTitle: string) => void;
+-  isExpandedView?: boolean;
+ }
+ 
+-const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote, isExpandedView }) => {
++const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote }) => {
+   const navigate = useNavigate();
+   const logoutStore = useAuthStore(state => state.logout);
+ 
+@@ -36,11 +88,29 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
+   const [editingId, setEditingId] = useState<number | null>(null);
+   const [editName, setEditName] = useState('');
+   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
++  const [searchTerm, setSearchTerm] = useState('');
+ 
+   const folders = [...categories].filter(c => c.categoryId !== null).sort((a, b) => (a.categoryName || '').localeCompare(b.categoryName || ''));
+   const uncategorizedCategory = categories.find(c => c.categoryId === null);
+   const uncategorizedNotes = uncategorizedCategory ? uncategorizedCategory.notes : [];
+ 
++  // 검색어에 따른 필터링 적용
++  const filteredFolders = folders.map(folder => {
++    if (!searchTerm) return folder;
++    // 폴더 이름이 포함되거나, 노트 제목이 포함된 경우
++    const isFolderMatch = folder.categoryName?.toLowerCase().includes(searchTerm.toLowerCase());
++    const matchedNotes = folder.notes.filter(note => note.title.toLowerCase().includes(searchTerm.toLowerCase()));
++
++    if (isFolderMatch || matchedNotes.length > 0) {
++      return { ...folder, notes: isFolderMatch && !searchTerm ? folder.notes : matchedNotes };
++    }
++    return null;
++  }).filter(Boolean) as CategoryNoteResponse[];
++
++  const filteredUncategorizedNotes = uncategorizedNotes.filter(note =>
++    !searchTerm || note.title.toLowerCase().includes(searchTerm.toLowerCase())
++  );
++
+   const handleCreateCategory = async () => {
+     if (!newCategoryName.trim()) {
+       setIsAdding(false);
+@@ -99,10 +169,44 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
+     }
+   };
+ 
++  const sensors = useSensors(
++    useSensor(PointerSensor, {
++      activationConstraint: {
++        distance: 8, // 드래그 취급 전 최소 이동 거리 (클릭 이벤트와 분리)
++      },
++    })
++  );
++
++  const handleDragEnd = async (event: DragEndEvent) => {
++    const { active, over } = event;
++    if (!over) return;
++
++    const note = active.data.current?.note;
++    const dropFolderId = over.data.current?.categoryId;
++
++    // 만약 드래그한 노트가 이미 드롭된 폴더에 있다면 무시
++    if (note && note.categoryId !== dropFolderId) {
++      try {
++        await updateNote(note.noteId, {
++          title: note.title, // 업데이트 api 스펙에 맞게
++          content: note.content, // 백엔드가 content를 빈문자열로 넘겨도 되는지 확인 필요하지만 지금은 기존꺼 없으므로 스킵?
++          // 주의: Dnd 에서는 content가 없으면 기존 값을 유지해야 하므로 서버 스펙상 title, content를 필수요청한다면
++          // 노트 상세정보를 가져와야 할 수도 있습니다. 하지만 현 API 스펙에서 단순히 변경가능하다면 이렇게 넘김
++          categoryId: dropFolderId
++        });
++        onRefresh();
++      } catch (e) {
++        console.error('Failed to move note category', e);
++        // 만약 실패하면 UI Alert 표시
++        useAlertStore.getState().showAlert('노트 이동에 실패했습니다.', 'error');
++      }
++    }
++  };
++
+   return (
+-    <div className={`h-full bg-[#0d121f]/95 backdrop-blur-md flex flex-col transition-all duration-300 text-slate-300 shrink-0 relative border-r border-white/5 shadow-[2px_0_10px_rgba(0,0,0,0.5)] ${isOpen ? 'w-64' : 'w-12'}`}>
++    <div className={`select-none h-full bg-[#0d121f]/95 backdrop-blur-md flex flex-col transition-all duration-300 text-slate-300 shrink-0 relative border-r border-white/5 shadow-[2px_0_10px_rgba(0,0,0,0.5)] ${isOpen ? 'w-64' : 'w-12'}`}>
++
+ 
+-      
+       {/* Toggle Button for Closed State */}
+       <div className={`absolute top-4 left-0 w-12 flex justify-center transition-opacity duration-300 ${isOpen ? 'opacity-0 pointer-events-none' : 'opacity-100 delay-150'}`}>
+         <button onClick={onToggle} className="text-slate-400 hover:text-white mt-2 bg-white/5 hover:bg-white/10 p-2 rounded w-8 h-8 flex items-center justify-center transition-colors">
+@@ -116,199 +220,180 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
+         <div className="p-4 pt-6 shrink-0">
+           <div className="flex items-center justify-between mb-4">
+             {/* Profile Circle (with subtle inner shadow) */}
+-            <div 
++            <div
+               className="w-10 h-10 rounded-full bg-slate-700 shadow-[inset_0_2px_4px_rgba(0,0,0,0.6)] flex items-center justify-center cursor-pointer hover:bg-slate-600 transition-colors ring-1 ring-white/10"
+               onClick={() => setIsProfileModalOpen(true)}
+               title="User Profile Settings"
+             >
+               <svg className="w-6 h-6 text-slate-400" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" /></svg>
+             </div>
+-            
++
+             <button onClick={onToggle} className="text-slate-400 hover:text-white transition-colors bg-white/5 hover:bg-white/10 p-1.5 rounded" title="Collapse Sidebar">
+-               <svg className="w-5 h-5 pr-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7m8 14l-7-7 7-7" /></svg>
++              <svg className="w-5 h-5 pr-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7m8 14l-7-7 7-7" /></svg>
+             </button>
+           </div>
+           <div className="bg-[#1a2133] rounded-md px-3 py-2 flex items-center border border-white/5 shadow-inner">
+             <svg className="w-4 h-4 text-slate-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+-            <input 
+-              type="text" 
+-              placeholder="Search" 
++            <input
++              type="text"
++              placeholder="Search keys..."
++              value={searchTerm}
++              onChange={(e) => setSearchTerm(e.target.value)}
+               className="w-full bg-transparent text-sm placeholder-slate-500 focus:outline-none text-slate-200"
+             />
+           </div>
+         </div>
+ 
+-      {/* Notes Header */}
+-      <div className="px-5 py-2 text-[11px] uppercase tracking-wider font-semibold text-slate-400 bg-[#141b2b] border-y border-white/5 flex justify-between items-center shadow-sm">
+-        <span>{isExpandedView ? 'Expanded Notes' : 'Notes'}</span>
+-        {!isExpandedView && (
+-          <button 
++        {/* Notes Header */}
++        <div className="px-5 py-2 text-[11px] uppercase tracking-wider font-semibold text-slate-400 bg-[#141b2b] border-y border-white/5 flex justify-between items-center shadow-sm">
++          <span>Notes</span>
++          <button
+             onClick={() => setIsAdding(true)}
+-            className="hover:text-white hover:bg-white/10 rounded px-1 transition-colors text-slate-500"
++            className="flex items-center space-x-1 hover:text-white hover:bg-white/10 rounded px-1.5 py-0.5 transition-colors text-slate-500"
+             title="새 폴더 추가"
+           >
+-            ➕
++            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" /></svg>
+           </button>
+-        )}
+-      </div>
+-
+-      {/* Notes List */}
+-      <div className="flex-1 overflow-y-auto p-3 space-y-1 custom-scrollbar">
+-        {isAdding && (
+-          <div className="flex flex-col space-y-1 px-2 mb-2">
+-            <input 
+-              autoFocus
+-              className="text-sm px-2 py-1.5 bg-[#1a2133] border border-slate-600 text-slate-200 rounded outline-none w-full focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all font-light"
+-              placeholder="폴더 이름"
+-              value={newCategoryName}
+-              onChange={(e) => setNewCategoryName(e.target.value)}
+-              onKeyDown={(e) => {
+-                if (e.key === 'Enter') handleCreateCategory();
+-                if (e.key === 'Escape') setIsAdding(false);
+-              }}
+-              onBlur={() => setIsAdding(false)}
+-            />
+-          </div>
+-        )}
++        </div>
+ 
+-        {folders.map(category => (
+-          <div key={category.categoryId} className="group/folder mb-1">
+-            <div className="flex items-center space-x-2 text-[13px] text-slate-300 cursor-pointer hover:bg-white/5 hover:text-white px-2 py-1.5 rounded transition-all group/item" title={category.categoryName || '미분류'}>
+-              <svg className="w-4 h-4 text-slate-400 group-hover/item:text-slate-300" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" /></svg>
+-              
+-              <div className="flex-1 min-w-0">
+-                {editingId === category.categoryId ? (
+-                  <input 
+-                    autoFocus
+-                    className="text-[13px] px-1.5 py-0.5 bg-[#1a2133] border border-slate-600 rounded outline-none w-full focus:border-blue-500 font-light text-slate-200"
+-                    value={editName}
+-                    onChange={e => setEditName(e.target.value)}
+-                    onKeyDown={e => {
+-                      if (e.key === 'Enter') handleUpdateCategory(category.categoryId!);
+-                      if (e.key === 'Escape') setEditingId(null);
+-                    }}
+-                    onBlur={() => setEditingId(null)}
+-                  />
+-                ) : (
+-                  <span className="font-light tracking-wide truncate block">
+-                    {category.categoryName}
+-                  </span>
+-                )}
++        {/* Notes List */}
++        <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
++          <div className="flex-1 overflow-y-auto p-3 space-y-1 custom-scrollbar">
++            {isAdding && (
++              <div className="flex flex-col space-y-1 px-2 mb-2">
++                <input
++                  autoFocus
++                  className="text-sm px-2 py-1.5 bg-[#1a2133] border border-slate-600 text-slate-200 rounded outline-none w-full focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all font-light"
++                  placeholder="폴더 이름"
++                  value={newCategoryName}
++                  onChange={(e) => setNewCategoryName(e.target.value)}
++                  onKeyDown={(e) => {
++                    if (e.key === 'Enter') handleCreateCategory();
++                    if (e.key === 'Escape') setIsAdding(false);
++                  }}
++                  onBlur={() => setIsAdding(false)}
++                />
+               </div>
+-              
+-              {/* Hover Actions */}
+-              {!isExpandedView && (
+-                <div className="hidden group-hover/item:flex items-center shrink-0 text-slate-400">
+-                  <button 
+-                    onClick={(e) => { e.stopPropagation(); onCreateNoteInCategory(category.categoryId); }}
+-                    className="hover:text-white hover:bg-white/10 p-1 rounded transition-colors"
+-                    title="이 폴더에 새 노트 만들기"
+-                  >
+-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+-                  </button>
+-                  {editingId !== category.categoryId && (
+-                    <>
+-                      <button 
+-                        onClick={(e) => { e.stopPropagation(); setEditName(category.categoryName || ''); setEditingId(category.categoryId!); }}
+-                        className="hover:text-amber-300 hover:bg-white/10 p-1 rounded transition-colors"
+-                        title="이름 변경"
+-                      >
+-                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+-                      </button>
+-                      <button 
+-                        onClick={(e) => { e.stopPropagation(); handleDeleteCategory(category.categoryId!, category.categoryName!); }}
+-                        className="hover:text-red-400 hover:bg-white/10 p-1 rounded transition-colors ml-0.5"
+-                        title="삭제"
+-                      >
+-                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+-                      </button>
+-                    </>
+-                  )}
+-                </div>
+-              )}
+-            </div>
+-            
+-            <div className="ml-5 flex flex-col pl-2 border-l border-white/10 space-y-0.5 text-slate-400">
+-              {category.notes.map(note => (
+-                <div 
+-                  key={note.noteId}
+-                  className="group/note flex items-center justify-between cursor-pointer hover:bg-white/5 px-2 py-1.5 rounded transition-colors"
+-                  onClick={() => onNoteSelect(note.noteId.toString())}
+-                >
+-                  <div className="flex items-center truncate min-w-0 pr-2">
+-                    <svg className="w-3.5 h-3.5 mr-2 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+-                    <span className="truncate text-xs font-light" title={note.title}>
+-                      {note.title.length > 15 ? note.title.substring(0, 15) + '...' : note.title}
+-                    </span>
++            )}
++
++            {filteredFolders.map(category => (
++              <DroppableFolder key={category.categoryId} categoryId={category.categoryId}>
++                <div className="flex items-center space-x-2 text-[13px] text-slate-300 cursor-pointer hover:bg-white/5 hover:text-white px-2 py-1.5 rounded transition-colors group/item" title={category.categoryName || '미분류'}>
++                  <svg className="w-4 h-4 text-slate-400 group-hover/item:text-slate-300" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" /></svg>
++
++                  <div className="flex-1 min-w-0">
++                    {editingId === category.categoryId ? (
++                      <input
++                        autoFocus
++                        className="text-[13px] px-1.5 py-0.5 bg-[#1a2133] border border-slate-600 rounded outline-none w-full focus:border-blue-500 font-light text-slate-200"
++                        value={editName}
++                        onChange={e => setEditName(e.target.value)}
++                        onKeyDown={e => {
++                          if (e.key === 'Enter') handleUpdateCategory(category.categoryId!);
++                          if (e.key === 'Escape') setEditingId(null);
++                        }}
++                        onBlur={() => setEditingId(null)}
++                      />
++                    ) : (
++                      <span className="font-light tracking-wide truncate block">
++                        {category.categoryName}
++                      </span>
++                    )}
+                   </div>
+-                  {!isExpandedView && (
+-                    <button 
+-                      onClick={(e) => { e.stopPropagation(); onDeleteNote(note.noteId, note.title); }}
+-                      className="hidden group-hover/note:flex items-center text-slate-500 hover:text-red-400 hover:bg-white/10 rounded p-1 transition-colors"
+-                      title="노트 삭제"
++
++                  {/* Hover Actions */}
++                  <div className="hidden group-hover/item:flex items-center shrink-0 text-slate-400">
++                    <button
++                      onClick={(e) => { e.stopPropagation(); onCreateNoteInCategory(category.categoryId); }}
++                      className="hover:text-white hover:bg-white/10 p-1 rounded transition-colors"
++                      title="이 폴더에 새 노트 만들기"
+                     >
+-                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
++                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+                     </button>
+-                  )}
++                    {editingId !== category.categoryId && (
++                      <>
++                        <button
++                          onClick={(e) => { e.stopPropagation(); setEditName(category.categoryName || ''); setEditingId(category.categoryId!); }}
++                          className="hover:text-amber-300 hover:bg-white/10 p-1 rounded transition-colors"
++                          title="이름 변경"
++                        >
++                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
++                        </button>
++                        <button
++                          onClick={(e) => { e.stopPropagation(); handleDeleteCategory(category.categoryId!, category.categoryName!); }}
++                          className="hover:text-red-400 hover:bg-white/10 p-1 rounded transition-colors ml-0.5"
++                          title="삭제"
++                        >
++                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
++                        </button>
++                      </>
++                    )}
++                  </div>
+                 </div>
+-              ))}
+-            </div>
+-          </div>
+-        ))}
+-
+-        {/* Uncategorized Notes (rendered at root level without folder wrap) */}
+-        {uncategorizedNotes.length > 0 && (
+-          <div className="mt-2 flex flex-col space-y-0.5 text-slate-400 border-t border-white/5 pt-3 mb-4 pl-1">
+-            <span className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-2 px-3">Uncategorized</span>
+-            {uncategorizedNotes.map(note => (
+-              <div 
+-                key={note.noteId}
+-                className="group/note flex items-center justify-between cursor-pointer hover:bg-white/5 px-3 py-1.5 mx-1 rounded transition-colors"
+-                onClick={() => onNoteSelect(note.noteId.toString())}
+-              >
+-                <div className="flex items-center truncate min-w-0 pr-2">
+-                  <svg className="w-3.5 h-3.5 mr-2 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+-                  <span className="truncate text-xs font-light text-slate-300" title={note.title}>
+-                    {note.title.length > 15 ? note.title.substring(0, 15) + '...' : note.title}
+-                  </span>
++
++                <div className="ml-5 flex flex-col pl-2 border-l border-white/10 space-y-0.5 text-slate-400">
++                  {category.notes.map(note => (
++                    <DraggableNote
++                      key={note.noteId}
++                      note={note}
++                      onSelect={() => onNoteSelect(note.noteId.toString())}
++                      onDelete={() => onDeleteNote(note.noteId, note.title)}
++                    />
++                  ))}
+                 </div>
+-                {!isExpandedView && (
+-                  <button 
+-                    onClick={(e) => { e.stopPropagation(); onDeleteNote(note.noteId, note.title); }}
+-                    className="hidden group-hover/note:flex items-center text-slate-500 hover:text-red-400 hover:bg-white/10 p-1 rounded transition-colors"
+-                    title="노트 삭제"
+-                  >
+-                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+-                  </button>
+-                )}
+-              </div>
++              </DroppableFolder>
+             ))}
++
++            {/* Uncategorized Notes */}
++            {filteredUncategorizedNotes.length > 0 && (
++              <DroppableFolder categoryId={null} isUncategorized={true}>
++                <span className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-2 px-3 block">Uncategorized</span>
++                {filteredUncategorizedNotes.map(note => (
++                  <DraggableNote
++                    key={note.noteId}
++                    note={note}
++                    onSelect={() => onNoteSelect(note.noteId.toString())}
++                    onDelete={() => onDeleteNote(note.noteId, note.title)}
++                  />
++                ))}
++              </DroppableFolder>
++            )}
+           </div>
+-        )}
++        </DndContext>
++
+       </div>
+ 
+-      {/* Footer / Settings Pin */}
+-      <div className="p-4 flex items-center justify-between border-t border-white/5 mt-auto bg-[#0a0f18]/50">
+-        <button className="text-slate-500 hover:text-white hover:bg-white/10 p-2 rounded transition-colors" title="Settings">
+-           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+-        </button>
++      {/* Footer moved strictly to the bottom of the outer container so it persists when closed */}
++      <div className="mt-auto px-2 py-4 flex items-center justify-between border-t border-white/10 bg-[#0a0f18]/50 w-full">
+         {isOpen && (
+-          <button 
++          <button className="text-slate-500 hover:text-white hover:bg-white/10 p-2 rounded transition-colors" title="Settings">
++            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
++          </button>
++        )}
++        {isOpen ? (
++          <button
+             onClick={handleLogoutClick}
+-            className="text-slate-500 hover:text-red-400 transition-colors text-xs tracking-wide font-medium px-3 py-1.5 rounded hover:bg-red-500/10 flex items-center" 
++            className="text-slate-500 hover:text-red-400 transition-colors text-xs tracking-wide font-medium px-3 py-1.5 rounded hover:bg-red-500/10 flex items-center"
+             title="Log out"
+           >
+-             <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+-             Logout
++            <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
++            Logout
++          </button>
++        ) : (
++          <button
++            onClick={handleLogoutClick}
++            className="w-8 h-8 flex items-center justify-center rounded text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
++            title="Log out"
++          >
++            <svg className="w-5 h-5 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+           </button>
+         )}
+       </div>
+-      </div>
+ 
+       {/* User Profile Modal */}
+-      <UserProfileModal 
+-        isOpen={isProfileModalOpen} 
+-        onClose={() => setIsProfileModalOpen(false)} 
++      <UserProfileModal
++        isOpen={isProfileModalOpen}
++        onClose={() => setIsProfileModalOpen(false)}
+       />
+     </div>
+   );

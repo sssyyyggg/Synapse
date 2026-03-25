@@ -1,0 +1,1542 @@
+diff --git a/fe/src/pages/LandingPage.tsx b/fe/src/pages/LandingPage.tsx
+index 34eacb9..b5c34ed 100644
+--- a/fe/src/pages/LandingPage.tsx
++++ b/fe/src/pages/LandingPage.tsx
+@@ -1,6 +1,6 @@
+ import { useState } from 'react';
+ import { useNavigate } from 'react-router-dom';
+-import { signUp, logIn, resetPasswordRequest, type ApiResponse } from '../shared/api/auth';
++import { signUp, logIn, resetPasswordRequest, checkEmail, type ApiResponse } from '../shared/api/auth';
+ import { useAuthStore } from '../shared/store/authStore';
+ import { useAlertStore } from '../shared/store/alertStore';
+ import { TelescopeSvg } from '../components/TelescopeSvg';
+@@ -42,6 +42,9 @@ const LandingPage = () => {
+   const [passwordConfirm, setPasswordConfirm] = useState('');
+   const [nickname, setNickname] = useState('');
+   const [error, setError] = useState('');
++  const [isEmailAvailable, setIsEmailAvailable] = useState<boolean | null>(null);
++  const [checkedEmail, setCheckedEmail] = useState('');
++  const [isCheckingEmail, setIsCheckingEmail] = useState(false);
+ 
+   const handleLogin = async (e: React.FormEvent) => {
+     e.preventDefault();
+@@ -88,10 +91,46 @@ const LandingPage = () => {
+     }
+   };
+ 
++  const handleCheckEmail = async () => {
++    if (!email) {
++      setError('이메일을 입력해주세요.');
++      return;
++    }
++    // simple email regex check
++    if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,64}$/.test(email)) {
++      setError('올바른 이메일 형식이 아닙니다.');
++      return;
++    }
++    
++    setError('');
++    setIsCheckingEmail(true);
++    try {
++      const response = await checkEmail(email);
++      const isAvailable = response.data;
++      setIsEmailAvailable(isAvailable);
++      setCheckedEmail(email);
++      if (!isAvailable) {
++        setError('이미 사용 중인 이메일입니다.');
++      } else {
++        setError('');
++      }
++    } catch (err: any) {
++      const errorResult = err as ApiResponse<any>;
++      setError(errorResult.message || '이메일 중복 확인 중 오류가 발생했습니다.');
++    } finally {
++      setIsCheckingEmail(false);
++    }
++  };
++
+   const handleSignUp = async (e: React.FormEvent) => {
+     e.preventDefault();
+     setError('');
+ 
++    if (email !== checkedEmail || !isEmailAvailable) {
++      setError('이메일 중복 확인을 진행해주세요.');
++      return;
++    }
++
+     if (password !== passwordConfirm) {
+       setError('비밀번호가 일치하지 않습니다.');
+       return;
+@@ -437,14 +476,32 @@ const LandingPage = () => {
+               <form onSubmit={handleSignUp} className="space-y-3">
+                 <div>
+                   <label className="block text-[10px] font-bold text-blue-300 tracking-widest uppercase mb-1">Email</label>
+-                  <input
+-                    type="email"
+-                    value={email}
+-                    onChange={(e) => setEmail(e.target.value)}
+-                    placeholder="name@example.com"
+-                    className="w-full bg-[#0a0f18]/80 border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600 backdrop-blur-sm"
+-                    required
+-                  />
++                  <div className="flex gap-2">
++                    <input
++                      type="email"
++                      value={email}
++                      onChange={(e) => {
++                        setEmail(e.target.value);
++                        if (isEmailAvailable !== null) setIsEmailAvailable(null);
++                      }}
++                      placeholder="name@example.com"
++                      className="flex-1 bg-[#0a0f18]/80 border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600 backdrop-blur-sm"
++                      required
++                    />
++                    <button
++                      type="button"
++                      onClick={handleCheckEmail}
++                      disabled={isCheckingEmail || !email}
++                      className="bg-blue-600/90 text-white rounded px-3 py-2 text-xs font-bold tracking-widest hover:bg-blue-500 transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] backdrop-blur-sm disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
++                    >
++                      {isCheckingEmail ? 'CHECKING...' : 'CHECK'}
++                    </button>
++                  </div>
++                  {isEmailAvailable !== null && email === checkedEmail && (
++                    <div className={`mt-1 text-[10px] font-medium ${isEmailAvailable ? 'text-green-400' : 'text-red-400'}`}>
++                      {isEmailAvailable ? '사용 가능한 이메일입니다.' : '이미 사용 중이거나 사용할 수 없는 이메일입니다.'}
++                    </div>
++                  )}
+                 </div>
+                 <div>
+                   <label className="block text-[10px] font-bold text-blue-300 tracking-widest uppercase mb-1">Nickname</label>
+diff --git a/fe/src/pages/WorkspacePage.tsx b/fe/src/pages/WorkspacePage.tsx
+index 3c988e4..7f0083d 100644
+--- a/fe/src/pages/WorkspacePage.tsx
++++ b/fe/src/pages/WorkspacePage.tsx
+@@ -26,7 +26,6 @@ const WorkspacePage = () => {
+   const [openNoteIds, setOpenNoteIds] = useState<string[]>([]);
+   const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number } | null>(null);
+   const [flashingNodeId, setFlashingNodeId] = useState<string | null>(null);
+-  const [expandedNotesData, setExpandedNotesData] = useState<{ core?: any, publicNotes?: any[] } | null>(null);
+ 
+   const [openNotesData, setOpenNotesData] = useState<Record<string, NoteResponse>>({});
+ 
+@@ -50,22 +49,6 @@ const WorkspacePage = () => {
+   // Prepare nodes for GraphView
+   const nodesForGraph: { id: string, noteId: string | null, title: string, isCore?: boolean }[] = [];
+   
+-  // Custom sidebar categories for Expand view
+-  const sidebarCategories = relatedNodeState && expandedNotesData
+-    ? [
+-        {
+-          categoryId: -1,
+-          categoryName: 'Core Note',
+-          notes: expandedNotesData.core ? [expandedNotesData.core] : []
+-        },
+-        {
+-          categoryId: -2,
+-          categoryName: 'Discovered Notes',
+-          notes: expandedNotesData.publicNotes || []
+-        }
+-      ]
+-    : categories;
+-  
+   // First map all nodes from personalGraph API (which have nodeId and maybe noteId)
+   graphNodes.forEach((gn: any) => {
+     nodesForGraph.push({
+@@ -275,7 +258,11 @@ const WorkspacePage = () => {
+   // Manual Connection handling
+   const manualConnectMutation = useMutation({
+     mutationFn: (variables: { source: number, target: number }) => 
+-      connectNotes(userId!, { sourceNodeId: variables.source, targetNodeId: variables.target }),
++      connectNotes(userId!, {
++        noteId1: variables.source,
++        noteId2: variables.target,
++        type: 'CONNECT'
++      }),
+     onSuccess: () => {
+       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
+       showAlert('노트가 수동으로 연결되었습니다.', 'success');
+@@ -333,8 +320,7 @@ const WorkspacePage = () => {
+       <WorkspaceSidebar
+         isOpen={isSidebarOpen}
+         onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
+-        categories={sidebarCategories as any}
+-        isExpandedView={!!relatedNodeState}
++        categories={categories}
+         onNoteSelect={handleNoteSelect}
+         onRefresh={() => queryClient.invalidateQueries({ queryKey: ['categories'] })}
+         onCreateNoteInCategory={handleCreateNoteInCategory}
+@@ -362,12 +348,7 @@ const WorkspacePage = () => {
+                   nodeId={relatedNodeState.id}
+                   originX={relatedNodeState.x}
+                   originY={relatedNodeState.y}
+-                  onBack={() => {
+-                    setRelatedNodeState(null);
+-                    setExpandedNotesData(null);
+-                  }}
+-                  onDataLoaded={(core, publicNotes) => setExpandedNotesData({ core, publicNotes })}
+-                  onNoteSelect={handleNoteSelect}
++                  onBack={() => setRelatedNodeState(null)}
+                 />
+               ) : (
+                 <WorkspaceGraphView
+diff --git a/fe/src/shared/api/auth.ts b/fe/src/shared/api/auth.ts
+index 11adf80..87a09f1 100644
+--- a/fe/src/shared/api/auth.ts
++++ b/fe/src/shared/api/auth.ts
+@@ -34,6 +34,14 @@ const handleResponse = async <T>(response: Response): Promise<ApiResponse<T>> =>
+   return result;
+ };
+ 
++export const checkEmail = async (email: string) => {
++  const response = await fetch(`/api/auth/check-email?email=${encodeURIComponent(email)}`, {
++    method: 'GET',
++    headers: { 'Content-Type': 'application/json' },
++  });
++  return handleResponse<boolean>(response);
++};
++
+ export const signUp = async (data: SignUpRequest) => {
+   const response = await fetch('/api/auth/signup', {
+     method: 'POST',
+diff --git a/fe/src/shared/api/graph.ts b/fe/src/shared/api/graph.ts
+index 86e7fe5..ad91b07 100644
+--- a/fe/src/shared/api/graph.ts
++++ b/fe/src/shared/api/graph.ts
+@@ -1,8 +1,9 @@
+ import { apiClient } from './apiClient';
+ 
+ export interface ManualEdgeRequest {
+-  sourceNodeId: number;
+-  targetNodeId: number;
++  noteId1: number;
++  noteId2: number;
++  type: 'CONNECT' | 'DISCONNECT';
+ }
+ 
+ export interface NodeResponse {
+@@ -40,48 +41,3 @@ export const disconnectNotes = async (userId: number, request: ManualEdgeRequest
+     body: JSON.stringify(request),
+   });
+ };
+-
+-/* MVP 2: Expand Feature API */
+-
+-export interface ExpandRequest {
+-  baseNoteId: number;
+-  threshold?: number;
+-}
+-
+-export interface ExpandNodeDto {
+-  noteId: number;
+-  title: string;
+-  similarity: number;
+-  authorId: number | null;
+-}
+-
+-export interface GraphEdgeDto {
+-  sourceNodeId: number;
+-  targetNodeId: number;
+-  similarity: number;
+-}
+-
+-export interface ExpandResponse {
+-  baseNoteId: number;
+-  nodes: ExpandNodeDto[];
+-  edges: GraphEdgeDto[];
+-}
+-
+-export interface ExpandAppendRequest {
+-  baseNoteId: number;
+-  targetNoteIds: number[];
+-}
+-
+-export const expandGraph = async (request: ExpandRequest) => {
+-  return apiClient<ExpandResponse>(`/api/expand`, {
+-    method: 'POST',
+-    body: JSON.stringify(request),
+-  });
+-};
+-
+-export const appendExpandedNotes = async (request: ExpandAppendRequest) => {
+-  return apiClient<void>(`/api/expand/append`, {
+-    method: 'POST',
+-    body: JSON.stringify(request),
+-  });
+-};
+diff --git a/fe/src/widgets/layout/Sidebar.tsx b/fe/src/widgets/layout/Sidebar.tsx
+index c358a81..23b6bbc 100644
+--- a/fe/src/widgets/layout/Sidebar.tsx
++++ b/fe/src/widgets/layout/Sidebar.tsx
+@@ -14,9 +14,9 @@ const Sidebar = () => {
+ 
+       {/* Search */}
+       <div className="p-4">
+-        <input 
+-          type="text" 
+-          placeholder="Search..." 
++        <input
++          type="text"
++          placeholder="Search..."
+           className="w-full bg-black/30 border border-white/20 rounded px-3 py-1.5 text-sm focus:outline-none focus:border-stellar-blue transition-colors"
+         />
+       </div>
+@@ -24,7 +24,7 @@ const Sidebar = () => {
+       {/* Explorer Tree */}
+       <div className="flex-1 overflow-y-auto px-4 py-2 space-y-1">
+         <div className="text-xs text-gray-400 font-semibold mb-2 uppercase tracking-wider">Notes</div>
+-        
++
+         {/* Mock Folders */}
+         <div className="py-1">
+           <div className="flex items-center space-x-2 text-gray-300 hover:text-white cursor-pointer px-2 py-1 rounded hover:bg-white/5 transition-colors">
+@@ -32,14 +32,14 @@ const Sidebar = () => {
+             <span className="text-sm">Folder 1</span>
+           </div>
+           <div className="ml-4 border-l border-white/10 pl-2 space-y-1 mt-1">
+-             <div className="flex items-center space-x-2 text-gray-400 hover:text-white cursor-pointer px-2 py-1 rounded hover:bg-white/5 transition-colors">
+-               <FiFileText className="w-3.5 h-3.5" />
+-               <span className="text-sm">note1</span>
+-             </div>
+-             <div className="flex items-center space-x-2 text-gray-400 hover:text-white cursor-pointer px-2 py-1 rounded hover:bg-white/5 transition-colors">
+-               <FiFileText className="w-3.5 h-3.5" />
+-               <span className="text-sm">note2</span>
+-             </div>
++            <div className="flex items-center space-x-2 text-gray-400 hover:text-white cursor-pointer px-2 py-1 rounded hover:bg-white/5 transition-colors">
++              <FiFileText className="w-3.5 h-3.5" />
++              <span className="text-sm">note1</span>
++            </div>
++            <div className="flex items-center space-x-2 text-gray-400 hover:text-white cursor-pointer px-2 py-1 rounded hover:bg-white/5 transition-colors">
++              <FiFileText className="w-3.5 h-3.5" />
++              <span className="text-sm">note2</span>
++            </div>
+           </div>
+         </div>
+ 
+diff --git a/fe/src/widgets/workspace/RelatedNotesGraphView.tsx b/fe/src/widgets/workspace/RelatedNotesGraphView.tsx
+index 521e4f7..d8bd8b5 100644
+--- a/fe/src/widgets/workspace/RelatedNotesGraphView.tsx
++++ b/fe/src/widgets/workspace/RelatedNotesGraphView.tsx
+@@ -1,16 +1,13 @@
+-import React, { useEffect, useRef, useState } from 'react';
++import React, { useEffect, useRef } from 'react';
+ import * as d3 from 'd3';
+-import { Planet } from 'react-planet';
++import { DUMMY_NOTES } from '../../shared/mocks/workspaceData';
+ import StarryBackground from '../../shared/components/StarryBackground';
+-import { expandGraph, appendExpandedNotes } from '../../shared/api/graph';
+ 
+ interface RelatedNotesGraphViewProps {
+   nodeId: string;
+   originX?: number;
+   originY?: number;
+   onBack: () => void;
+-  onDataLoaded?: (core: any, publicNotes: any[]) => void;
+-  onNoteSelect?: (noteId: string) => void;
+ }
+ 
+ interface GraphNode extends d3.SimulationNodeDatum {
+@@ -25,283 +22,204 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
+   target: string | GraphNode;
+ }
+ 
+-const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, originX, originY, onBack, onDataLoaded, onNoteSelect }) => {
++const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, originX, originY, onBack }) => {
+   const containerRef = useRef<HTMLDivElement>(null);
+-  const planetWrapperRef = useRef<HTMLDivElement>(null);
+-
+-  const [loading, setLoading] = useState<boolean>(true);
+-  const [selectedNodeIds, setSelectedNodeIds] = useState<number[]>([]);
+-  const [isAppending, setIsAppending] = useState<boolean>(false);
+-
+-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+-  const [isMultiSelectMode, setIsMultiSelectMode] = useState<boolean>(false);
+-
+-  // Refs for D3 tracking without stale closures
+-  const isMultiSelectModeRef = useRef<boolean>(isMultiSelectMode);
+-  const selectedNodeRef = useRef<GraphNode | null>(null);
+-  const transformRef = useRef<d3.ZoomTransform>(d3.zoomIdentity);
+-  const svgSelectionRef = useRef<any>(null);
+-
+-  useEffect(() => {
+-    isMultiSelectModeRef.current = isMultiSelectMode;
+-  }, [isMultiSelectMode]);
+ 
+   useEffect(() => {
+     if (!containerRef.current) return;
+ 
+-    let simulation: d3.Simulation<GraphNode, undefined> | null = null;
++    const width = containerRef.current.clientWidth;
++    const height = containerRef.current.clientHeight;
++
++    const cx = originX !== undefined ? originX : (width / 2);
++    const cy = originY !== undefined ? originY : (height / 2);
++
++    d3.select(containerRef.current).select("svg").remove();
++
++    // Generate dummy data
++    const centerNote = DUMMY_NOTES.find(n => n.id === nodeId);
++    const centerTitle = centerNote ? centerNote.title : 'SELECTED CORE';
++    const nodes: GraphNode[] = [{ 
++      id: nodeId, 
++      isCenter: true, 
++      title: centerTitle,
++      fx: cx,
++      fy: cy
++    }];
++    for (let i = 1; i <= 25; i++) {
++       nodes.push({ id: `rel-${i}`, isCenter: false, title: `Public Note ${i}`, colorType: i % 2 === 0 ? 'cyan' : 'orange' });
++    }
++
++    const links: GraphLink[] = [];
+     
+-    setLoading(true);
+-    expandGraph({ baseNoteId: Number(nodeId) })
+-      .then(res => {
+-        const responseData = res.data;
+-        if (!responseData || !responseData.nodes || responseData.nodes.length === 0) {
+-           console.error("No node data returned");
+-           setLoading(false);
+-           return;
+-        }
+-
+-        if (onDataLoaded) {
+-          const coreNode = responseData.nodes.find((n: any) => n.noteId.toString() === nodeId);
+-          const pubNodes = responseData.nodes.filter((n: any) => n.noteId.toString() !== nodeId);
+-          onDataLoaded(coreNode, pubNodes);
+-        }
+-
+-        const width = containerRef.current!.clientWidth;
+-        const height = containerRef.current!.clientHeight;
+-
+-        const cx = originX !== undefined ? originX : (width / 2);
+-        const cy = originY !== undefined ? originY : (height / 2);
+-
+-        d3.select(containerRef.current!).select("svg").remove();
+-
+-        const nodes: GraphNode[] = responseData.nodes.map((n, i) => ({
+-          id: n.noteId.toString(),
+-          isCenter: n.noteId.toString() === nodeId,
+-          title: n.title,
+-          colorType: i % 2 === 0 ? 'cyan' : 'orange',
+-          ...(n.noteId.toString() === nodeId && { fx: cx, fy: cy })
+-        }));
+-
+-        const links: GraphLink[] = responseData.edges.map((e) => ({
+-          source: e.sourceNodeId.toString(),
+-          target: e.targetNodeId.toString()
+-        }));
+-
+-        const svg = d3.select(containerRef.current!)
+-          .append('svg')
+-          .attr('width', '100%')
+-          .attr('height', '100%')
+-          .attr('viewBox', [0, 0, width, height]);
+-
+-        svgSelectionRef.current = svg;
+-
+-        const defs = svg.append("defs");
+-        const createGlow = (id: string, stdDeviation: string = "8") => {
+-          const filter = defs.append("filter").attr("id", id).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
+-          filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
+-          const feMerge = filter.append("feMerge");
+-          feMerge.append("feMergeNode").attr("in", "coloredBlur");
+-          feMerge.append("feMergeNode").attr("in", "SourceGraphic");
+-        };
+-        
+-        createGlow("glow-core", "15");
+-        createGlow("glow-cyan", "8");
+-        createGlow("glow-orange", "8");
+-        createGlow("glow-selected", "12");
+-
+-        const g = svg.append('g');
+-
+-        const zoom = d3.zoom<SVGSVGElement, unknown>()
+-          .scaleExtent([0.1, 200])
+-          .on('zoom', (event) => {
+-            g.attr('transform', event.transform);
+-            transformRef.current = event.transform;
+-            if (planetWrapperRef.current && selectedNodeRef.current) {
+-              const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
+-              const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
+-              planetWrapperRef.current.style.left = `${sx - 25}px`;
+-              planetWrapperRef.current.style.top = `${sy - 25}px`;
+-              planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+-            }
+-          });
+-          
+-        svg.call(zoom as any);
+-
+-        const targetScale = 0.45;
+-        const targetTx = (width / 2) - targetScale * cx;
+-        const targetTy = (height / 2) - targetScale * cy;
+-
+-        if (originX !== undefined && originY !== undefined) {
+-          const startScale = 150;
+-          const startTx = originX - startScale * cx;
+-          const startTy = originY - startScale * cy;
+-
+-          svg.call(zoom.transform as any, d3.zoomIdentity.translate(startTx, startTy).scale(startScale));
+-          svg.transition()
+-             .duration(1200)
+-             .ease(d3.easeExpOut)
+-             .call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale));
+-        } else {
+-          svg.call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale));
+-        }
+-
+-        simulation = d3.forceSimulation<GraphNode>(nodes)
+-          .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(220))
+-          .force('charge', d3.forceManyBody().strength(-400))
+-          .force('collide', d3.forceCollide().radius(d => (d as GraphNode).isCenter ? 75 : 40));
+-
+-        const link = g.append('g')
+-          .attr('stroke', '#475569')
+-          .attr('stroke-opacity', 0.6)
+-          .selectAll('line')
+-          .data(links)
+-          .join('line')
+-          .attr('stroke-width', 1.5);
+-
+-        const node = g.append('g')
+-          .selectAll('g')
+-          .data(nodes)
+-          .join('g')
+-            .attr('class', 'cursor-pointer node-group')
+-            .call(drag(simulation) as any)
+-            .on('mouseover', function(_event, d) {
+-              if (!d.isCenter) d3.select(this).select('.public-title').style('opacity', 1);
+-            })
+-            .on('mouseout', function(_event, d) {
+-              if (!d.isCenter) d3.select(this).select('.public-title').style('opacity', 0);
+-            })
+-            .on('click', function(event, d) {
+-              if (d.isCenter) return;
+-              event.stopPropagation();
+-              
+-              const numId = Number(d.id);
+-              if (isMultiSelectModeRef.current) {
+-                setSelectedNodeIds(prev => {
+-                  const isSelected = prev.includes(numId);
+-                  const next = isSelected ? prev.filter(id => id !== numId) : [...prev, numId];
+-                  return next;
+-                });
+-              } else {
+-                selectedNodeRef.current = d;
+-                setSelectedNodeId(d.id);
+-                // Also set this node as multiSelect if they toggle mode
+-                setSelectedNodeIds([numId]);
+-                
+-                setTimeout(() => {
+-                  if (planetWrapperRef.current) {
+-                    const sx = transformRef.current.applyX(d.x!);
+-                    const sy = transformRef.current.applyY(d.y!);
+-                    planetWrapperRef.current.style.left = `${sx - 25}px`;
+-                    planetWrapperRef.current.style.top = `${sy - 25}px`;
+-                    planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+-                  }
+-                }, 0);
+-              }
+-            });
+-
+-        // Click outside to clear menu
+-        svg.on('click', () => {
+-          selectedNodeRef.current = null;
+-          setSelectedNodeId(null);
+-          setIsMultiSelectMode(false);
+-          setSelectedNodeIds([]);
+-        });
++    // 1. Nodes 1~15: Directly connected to the center
++    for (let i = 1; i <= 15; i++) {
++      links.push({ source: `rel-${i}`, target: nodeId });
++    }
++    
++    // 2. Cross links between direct neighbors
++    links.push({ source: 'rel-1', target: 'rel-2' });
++    links.push({ source: 'rel-3', target: 'rel-4' });
++    links.push({ source: 'rel-5', target: 'rel-6' });
++    
++    // 3. Nodes 16~25: Indirectly connected (center -> A -> B)
++    links.push({ source: 'rel-16', target: 'rel-1' });
++    links.push({ source: 'rel-17', target: 'rel-2' });
++    links.push({ source: 'rel-18', target: 'rel-5' });
++    links.push({ source: 'rel-19', target: 'rel-7' });
++    links.push({ source: 'rel-20', target: 'rel-19' }); // 3 depth
++    links.push({ source: 'rel-21', target: 'rel-10' });
++    links.push({ source: 'rel-22', target: 'rel-11' });
++    links.push({ source: 'rel-23', target: 'rel-12' });
++    links.push({ source: 'rel-24', target: 'rel-16' });
++    links.push({ source: 'rel-25', target: 'rel-24' });
++
++    const svg = d3.select(containerRef.current)
++      .append('svg')
++      .attr('width', '100%')
++      .attr('height', '100%')
++      .attr('viewBox', [0, 0, width, height]);
++
++    // Define Glow Filters
++    const defs = svg.append("defs");
++    
++    const createGlow = (id: string, stdDeviation: string = "8") => {
++      const filter = defs.append("filter").attr("id", id).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
++      filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
++      const feMerge = filter.append("feMerge");
++      feMerge.append("feMergeNode").attr("in", "coloredBlur");
++      feMerge.append("feMergeNode").attr("in", "SourceGraphic");
++    };
++    
++    createGlow("glow-core", "15");
++    createGlow("glow-cyan", "8");
++    createGlow("glow-orange", "8");
+ 
+-        const centerGroup = node.filter(d => d.isCenter);
+-        centerGroup.append('circle')
+-          .attr('r', 45)
+-          .attr('fill', '#ffffff')
+-          .attr('filter', 'url(#glow-core)')
+-          .attr('stroke', 'rgba(255,255,255,0.8)')
+-          .attr('stroke-width', 0);
+-
+-        centerGroup.append('text')
+-          .attr('dy', 70)
+-          .attr('text-anchor', 'middle')
+-          .text(d => d.title)
+-          .attr('fill', '#ffffff')
+-          .attr('font-size', '15px')
+-          .attr('font-weight', '700')
+-          .attr('letter-spacing', '1px');
+-
+-        const publicGroup = node.filter(d => !d.isCenter);
+-        
+-        publicGroup.append('circle')
+-          .attr('class', d => `selection-ring selection-ring-${d.id}`)
+-          .attr('r', 24)
+-          .attr('fill', 'rgba(56, 189, 248, 0.15)')
+-          .attr('stroke', '#38bdf8')
+-          .attr('stroke-width', 3)
+-          .attr('filter', 'url(#glow-selected)')
+-          .style('opacity', 0)
+-          .style('pointer-events', 'none');
+-
+-        publicGroup.append('circle')
+-          .attr('r', 16)
+-          .attr('fill', d => d.colorType === 'cyan' ? '#67e8f9' : '#fdba74')
+-          .attr('filter', d => d.colorType === 'cyan' ? 'url(#glow-cyan)' : 'url(#glow-orange)')
+-          .attr('stroke', '#ffffff')
+-          .attr('stroke-width', 1.5);
+-
+-        publicGroup.append('text')
+-          .attr('class', 'public-title')
+-          .attr('dy', 35)
+-          .attr('text-anchor', 'middle')
+-          .text(d => d.title.length > 20 ? d.title.substring(0, 20) + '...' : d.title)
+-          .attr('fill', '#cbd5e1')
+-          .attr('font-size', '12px')
+-          .attr('font-weight', '600')
+-          .attr('letter-spacing', '0.5px')
+-          .style('opacity', 0)
+-          .style('transition', 'opacity 0.2s ease-in-out');
+-
+-        simulation.on('tick', () => {
+-          link
+-            .attr('x1', d => ((d.source as unknown) as GraphNode).x!)
+-            .attr('y1', d => ((d.source as unknown) as GraphNode).y!)
+-            .attr('x2', d => ((d.target as unknown) as GraphNode).x!)
+-            .attr('y2', d => ((d.target as unknown) as GraphNode).y!);
+-
+-          node.attr('transform', d => `translate(${d.x},${d.y})`);
+-          
+-          if (selectedNodeRef.current && planetWrapperRef.current) {
+-             const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
+-             const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
+-             planetWrapperRef.current.style.left = `${sx - 25}px`;
+-             planetWrapperRef.current.style.top = `${sy - 25}px`;
+-             planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
++    const g = svg.append('g');
++
++    // Setup Zoom
++    const zoom = d3.zoom<SVGSVGElement, unknown>()
++      .scaleExtent([0.1, 200])
++      .on('zoom', (event) => {
++        g.attr('transform', event.transform);
++      });
++      
++    svg.call(zoom as any);
++
++    const targetScale = 0.45; // final zoom level
++    const targetTx = (width / 2) - targetScale * cx;
++    const targetTy = (height / 2) - targetScale * cy;
++
++    if (originX !== undefined && originY !== undefined) {
++      // Start extremely zoomed in at the exact screen coordinates of the flash
++      const startScale = 150;
++      const startTx = originX - startScale * cx;
++      const startTy = originY - startScale * cy;
++
++      svg.call(zoom.transform as any, d3.zoomIdentity.translate(startTx, startTy).scale(startScale));
++
++      // Dramatic zoom OUT synced with the fading white flash (1200ms duration)
++      svg.transition()
++         .duration(1200)
++         .ease(d3.easeExpOut)
++         .call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale));
++    } else {
++      // Standard mount (navigated from elsewhere)
++      svg.call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale));
++    }
++
++    // Setup Simulation Setup
++    // Use larger link distance and stronger repulsive charge to spread nodes out
++    const simulation = d3.forceSimulation<GraphNode>(nodes)
++      .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(220))
++      .force('charge', d3.forceManyBody().strength(-400))
++      // Removed forceCenter to prevent tug-of-war with fixed core node
++      .force('collide', d3.forceCollide().radius(d => (d as GraphNode).isCenter ? 75 : 40));
++
++    // Draw Links
++    const link = g.append('g')
++      .attr('stroke', '#475569') // slate-600
++      .attr('stroke-opacity', 0.6)
++      .selectAll('line')
++      .data(links)
++      .join('line')
++      .attr('stroke-width', 1.5);
++
++    // Draw Nodes
++    const node = g.append('g')
++      .selectAll('g')
++      .data(nodes)
++      .join('g')
++        .attr('class', 'cursor-pointer node-group')
++        .call(drag(simulation) as any)
++        .on('mouseover', function(_event, d) {
++          if (!d.isCenter) {
++            d3.select(this).select('.public-title').style('opacity', 1);
++          }
++        })
++        .on('mouseout', function(_event, d) {
++          if (!d.isCenter) {
++            d3.select(this).select('.public-title').style('opacity', 0);
+           }
+         });
+ 
+-        setLoading(false);
+-      })
+-      .catch(err => {
+-        console.error("Expand graph error:", err);
+-        setLoading(false);
+-      });
++    // ===== Center Node Elements =====
++    const centerGroup = node.filter(d => d.isCenter);
++    centerGroup.append('circle')
++      .attr('r', 45)
++      .attr('fill', '#ffffff')
++      .attr('filter', 'url(#glow-core)')
++      .attr('stroke', 'rgba(255,255,255,0.8)')
++      .attr('stroke-width', 0);
++
++    centerGroup.append('text')
++      .attr('dy', 70) // below the circle
++      .attr('text-anchor', 'middle')
++      .text(d => d.title)
++      .attr('fill', '#ffffff')
++      .attr('font-size', '15px')
++      .attr('font-weight', '700')
++      .attr('letter-spacing', '1px');
++
++    // ===== Public Node Elements (Circles) =====
++    const publicGroup = node.filter(d => !d.isCenter);
++    
++    publicGroup.append('circle')
++      .attr('r', 16)
++      .attr('fill', d => d.colorType === 'cyan' ? '#67e8f9' : '#fdba74')
++      .attr('filter', d => d.colorType === 'cyan' ? 'url(#glow-cyan)' : 'url(#glow-orange)')
++      .attr('stroke', '#ffffff')
++      .attr('stroke-width', 1.5);
++
++    // Public node titles (shown on hover)
++    publicGroup.append('text')
++      .attr('class', 'public-title')
++      .attr('dy', 35) // Below the circle
++      .attr('text-anchor', 'middle')
++      .text(d => d.title.length > 20 ? d.title.substring(0, 20) + '...' : d.title)
++      .attr('fill', '#cbd5e1') // slate-300
++      .attr('font-size', '12px')
++      .attr('font-weight', '600')
++      .attr('letter-spacing', '0.5px')
++      .style('opacity', 0)
++      .style('transition', 'opacity 0.2s ease-in-out');
++
++    // Tick update
++    simulation.on('tick', () => {
++      link
++        .attr('x1', d => (d.source as GraphNode).x!)
++        .attr('y1', d => (d.source as GraphNode).y!)
++        .attr('x2', d => (d.target as GraphNode).x!)
++        .attr('y2', d => (d.target as GraphNode).y!);
++
++      node
++        .attr('transform', d => `translate(${d.x},${d.y})`);
++    });
+ 
+     return () => {
+-      if (simulation) simulation.stop();
++      simulation.stop();
+     };
+-  }, [nodeId, originX, originY]);
+-
+-  // Sync D3 visual selection smoothly
+-  useEffect(() => {
+-    if (!containerRef.current) return;
+-    d3.select(containerRef.current)
+-      .selectAll('.selection-ring')
+-      .transition()
+-      .duration(200)
+-      .style('opacity', (d: any) => {
+-        if (!d || d.isCenter) return 0;
+-        const numId = Number(d.id);
+-        const isSelected = isMultiSelectMode 
+-          ? selectedNodeIds.includes(numId)
+-          : selectedNodeId === d.id;
+-        return isSelected ? 1 : 0;
+-      });
+-  }, [isMultiSelectMode, selectedNodeIds, selectedNodeId]);
++  }, [nodeId]);
+ 
+   function drag(simulation: d3.Simulation<GraphNode, undefined>) {
+     return d3.drag<SVGGElement, GraphNode>()
+@@ -313,13 +231,6 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
+       .on('drag', (event) => {
+         event.subject.fx = event.x;
+         event.subject.fy = event.y;
+-        if (selectedNodeRef.current && selectedNodeRef.current.id === event.subject.id && planetWrapperRef.current) {
+-           const sx = transformRef.current.applyX(event.x);
+-           const sy = transformRef.current.applyY(event.y);
+-           planetWrapperRef.current.style.left = `${sx - 25}px`;
+-           planetWrapperRef.current.style.top = `${sy - 25}px`;
+-           planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+-        }
+       })
+       .on('end', (event) => {
+         if (!event.active) simulation.alphaTarget(0);
+@@ -328,113 +239,25 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
+       });
+   }
+ 
+-  const handleAppend = async () => {
+-    if (selectedNodeIds.length === 0) return;
+-    setIsAppending(true);
+-    try {
+-      await appendExpandedNotes({ baseNoteId: Number(nodeId), targetNoteIds: selectedNodeIds });
+-      onBack();
+-    } catch (e) {
+-      console.error(e);
+-      alert('편입 중 오류가 발생했습니다.');
+-    } finally {
+-      setIsAppending(false);
+-    }
+-  };
+-
+   return (
+-    <div className="w-full h-full relative overflow-hidden bg-transparent flex flex-col items-center">
++    <div className="w-full h-full relative overflow-hidden bg-transparent">
++      {/* Dynamic Starry Canvas Background */}
+       <StarryBackground />
+ 
++      {/* Container for SVG */}
+       <div ref={containerRef} className="w-full h-full absolute inset-0 z-10"></div>
+       
+-      {/* Planet Menu for the active selected node */}
+-      {selectedNodeId && !isMultiSelectMode && (
+-         <div 
+-           key={selectedNodeId}
+-           ref={planetWrapperRef}
+-           className="absolute pointer-events-auto origin-center z-20"
+-           style={{
+-             width: '50px',
+-             height: '50px',
+-             transform: `scale(${transformRef.current.k})`,
+-           }}
+-         >
+-           <Planet
+-              centerContent={<div className="w-[50px] h-[50px] rounded-full opacity-0" />}
+-              open={true}
+-              hideOrbit={false}
+-              orbitRadius={60}
+-              bounceOnClose
+-              rotation={105}
+-              bounceDirection="BOTTOM"
+-           >
+-              <button 
+-                className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
+-                title="노트 상세보기"
+-                onClick={() => {
+-                  if (onNoteSelect) onNoteSelect(selectedNodeId);
+-                }}
+-              >
+-                <span className="text-[16px]">📝</span>
+-              </button>
+-              <button 
+-                className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
+-                title="다중 선택"
+-                onClick={() => setIsMultiSelectMode(true)}
+-              >
+-                <span className="text-[16px]">☑️</span>
+-              </button>
+-           </Planet>
+-         </div>
+-      )}
+-
+-      {loading && (
+-        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0f172a]/80 backdrop-blur-sm">
+-          <div className="text-cyan-400 text-xl font-bold animate-pulse tracking-widest">
+-            CALCULATING BIGBANG...
+-          </div>
+-        </div>
+-      )}
+-
+-      <div className="absolute top-6 left-6 z-20 pointer-events-auto flex items-center gap-3">
++      {/* Sci-Fi Back Button */}
++      <div className="absolute top-6 left-6 z-20 pointer-events-auto">
+         <button 
+           onClick={onBack}
+           className="w-12 h-12 rounded-full border border-cyan-400/50 bg-[#0f172a]/80 shadow-[0_0_15px_rgba(34,211,238,0.3)] flex items-center justify-center hover:bg-[#1e293b] hover:shadow-[0_0_25px_rgba(34,211,238,0.5)] transition-all hover:scale-105 group"
+-          title="돌아가기"
+         >
+           <svg className="w-6 h-6 text-cyan-400 group-hover:text-cyan-200 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
+             <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+           </svg>
+         </button>
+-
+-        {isMultiSelectMode && (
+-          <button 
+-            onClick={() => {
+-               setIsMultiSelectMode(false);
+-               setSelectedNodeIds([]);
+-               setSelectedNodeId(null);
+-               selectedNodeRef.current = null;
+-            }}
+-            className="w-auto h-12 px-4 rounded-full border border-slate-400/50 bg-[#0f172a]/80 flex items-center justify-center hover:bg-[#1e293b] transition-all group"
+-            title="선택 해제"
+-          >
+-            <span className="text-slate-300 font-bold text-sm">CANCEL MULTIPLE SELECT</span>
+-          </button>
+-        )}
+       </div>
+-
+-      {isMultiSelectMode && selectedNodeIds.length > 0 && !loading && (
+-        <div className="absolute bottom-10 z-20 pointer-events-auto animate-bounce-in">
+-          <button 
+-            onClick={handleAppend}
+-            disabled={isAppending}
+-            className={`px-8 py-3 rounded-full border ${isAppending ? 'bg-slate-700 border-slate-500' : 'bg-[#0f172a]/90 border-cyan-400 shadow-[0_0_15px_rgba(34,211,238,0.4)] hover:bg-[#1e293b] hover:shadow-[0_0_25px_rgba(34,211,238,0.6)]'} text-cyan-300 font-bold tracking-wide transition-all`}
+-          >
+-            {isAppending ? 'APPENDING...' : `APPEND ${selectedNodeIds.length} NOTES TO WORKSPACE`}
+-          </button>
+-        </div>
+-      )}
+     </div>
+   );
+ };
+diff --git a/fe/src/widgets/workspace/UserProfileModal.tsx b/fe/src/widgets/workspace/UserProfileModal.tsx
+index ad3a590..0757929 100644
+--- a/fe/src/widgets/workspace/UserProfileModal.tsx
++++ b/fe/src/widgets/workspace/UserProfileModal.tsx
+@@ -1,4 +1,5 @@
+ import React, { useState, useEffect } from 'react';
++import { createPortal } from 'react-dom';
+ import { useAuthStore } from '../../shared/store/authStore';
+ import { useAlertStore } from '../../shared/store/alertStore';
+ import { getUserInfo, updateUserInfo, changePassword, type UserResponse } from '../../shared/api/user';
+@@ -121,16 +122,16 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose })
+ 
+   if (!isOpen) return null;
+ 
+-  return (
++  return createPortal(
+     <div className="fixed inset-0 z-[5000] flex items-center justify-center p-4">
+-      {/* Backdrop */}
++      {/* Backdrop (Transparent for full visibility) */}
+       <div
+-        className="absolute inset-0 bg-[#030712]/80 backdrop-blur-sm transition-opacity"
++        className="absolute inset-0 bg-transparent transition-opacity"
+         onClick={onClose}
+       />
+ 
+       {/* Modal Box */}
+-      <div className="relative w-full max-w-md bg-slate-900/80 backdrop-blur-xl border border-white/10 rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.6)] overflow-hidden flex flex-col transform transition-all">
++      <div className="relative w-full max-w-xl bg-slate-900/80 backdrop-blur-xl border border-white/10 rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.6)] overflow-hidden flex flex-col transform transition-all">
+ 
+         {/* Glow Accents */}
+         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[60%] h-[1px] opacity-80" style={{ background: 'linear-gradient(90deg, transparent, #3b82f6, transparent)' }} />
+@@ -293,7 +294,8 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose })
+           animation: fadeIn 0.3s ease-out forwards;
+         }
+       `}</style>
+-    </div>
++    </div>,
++    document.body
+   );
+ };
+ 
+diff --git a/fe/src/widgets/workspace/WorkspaceGraphView.tsx b/fe/src/widgets/workspace/WorkspaceGraphView.tsx
+index 94444f4..38225e7 100644
+--- a/fe/src/widgets/workspace/WorkspaceGraphView.tsx
++++ b/fe/src/widgets/workspace/WorkspaceGraphView.tsx
+@@ -64,7 +64,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
+ 
+   const [bigBangState, setBigBangState] = useState<{ active: boolean, x?: number, y?: number, localX?: number, localY?: number, nodeId?: string }>({ active: false });
+ 
+-  const handleShowRelatedClick = (graphNodeId: string, dbNoteId: string) => {
++  const handleShowRelatedClick = (nodeId: string) => {
+     if (selectedNodeRef.current && transformRef.current && containerRef.current && svgSelectionRef.current && zoomBehaviorRef.current) {
+       const width = containerRef.current.clientWidth;
+       const height = containerRef.current.clientHeight;
+@@ -103,7 +103,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
+ 
+           // Only transition the color to white so it seamlessly blends with the next core node.
+           d3.select(containerRef.current)
+-            .select(`.node-circle-${graphNodeId}`)
++            .select(`.node-circle-${nodeId}`)
+             .transition()
+             .duration(1900)
+             .ease(d3.easeExpIn)
+@@ -112,7 +112,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
+ 
+           // Fade out the node's title text so the camera doesn't zoom into giant text
+           d3.select(containerRef.current)
+-            .select(`.node-text-${graphNodeId}`)
++            .select(`.node-text-${nodeId}`)
+             .transition()
+             .duration(1200)
+             .style('opacity', 0);
+@@ -124,7 +124,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
+              y: rect.top + centerY, 
+              localX: centerX, 
+              localY: centerY, 
+-             nodeId: dbNoteId
++             nodeId 
+           });
+         });
+     }
+@@ -426,7 +426,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
+       .selectAll('.selection-bubble')
+       .transition()
+       .duration(300)
+-      .ease(d3.easeCubicOut) // Removed overshoot to prevent negative radius error
++      .ease(d3.easeBackOut.overshoot(1.5)) // Bouncy pop-out effect
+       .style('opacity', (d: any) => {
+         if (d.isCore) return 0;
+         const isSelected = isMultiSelectMode 
+@@ -490,7 +490,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
+       });
+   }
+ 
+-  // Map graph IDs to valid RDBMS noteIds for LLM and Manual connections
++  // Map selected graph node IDs to note IDs expected by business APIs.
+   const validNoteIdsForBusiness = multiSelectedNodeIds
+     .map(graphId => nodesData.find(n => n.id === graphId)?.noteId)
+     .filter(Boolean) as string[];
+@@ -553,11 +553,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
+               <button 
+                 className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
+                 title="View Related Notes"
+-                onClick={() => {
+-                  if (selectedNodeRef.current && selectedNodeRef.current.noteId) {
+-                    handleShowRelatedClick(selectedNodeId, selectedNodeRef.current.noteId);
+-                  }
+-                }}
++                onClick={() => handleShowRelatedClick(selectedNodeId)}
+               >
+                 <span className="text-[16px]">🌐</span>
+               </button>
+diff --git a/fe/src/widgets/workspace/WorkspaceSidebar.tsx b/fe/src/widgets/workspace/WorkspaceSidebar.tsx
+index aaab714..a48353a 100644
+--- a/fe/src/widgets/workspace/WorkspaceSidebar.tsx
++++ b/fe/src/widgets/workspace/WorkspaceSidebar.tsx
+@@ -3,9 +3,62 @@ import { useNavigate } from 'react-router-dom';
+ import { useAuthStore } from '../../shared/store/authStore';
+ import { logOut } from '../../shared/api/auth';
+ import { createCategory, updateCategory, deleteCategory, type CategoryNoteResponse } from '../../shared/api/category';
++import { updateNote } from '../../shared/api/note';
+ import { useAlertStore } from '../../shared/store/alertStore';
+ import { useConfirmStore } from '../../shared/store/confirmStore';
+ import UserProfileModal from './UserProfileModal';
++import { DndContext, type DragEndEvent, useDraggable, useDroppable, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
++
++// dnd-kit을 위해 분리된 컴포넌트
++const DroppableFolder = ({ categoryId, children, isUncategorized }: { categoryId: number | null, children: React.ReactNode, isUncategorized?: boolean }) => {
++  const { isOver, setNodeRef } = useDroppable({
++    id: `folder-${categoryId === null ? 'null' : categoryId}`,
++    data: { categoryId }
++  });
++  return (
++    <div ref={setNodeRef} className={`rounded transition-colors ${isOver ? 'bg-blue-500/20 ring-1 ring-blue-500/50' : ''} ${isUncategorized ? 'mt-2 border-t border-white/5 pt-3 mb-4 pl-1' : 'mb-1'}`}>
++      {children}
++    </div>
++  );
++};
++
++const DraggableNote = ({ note, onSelect, onDelete }: { note: any, onSelect: () => void, onDelete: () => void }) => {
++  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
++    id: `note-${note.noteId}`,
++    data: { note }
++  });
++
++  const style = transform ? {
++    transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
++    zIndex: 50,
++    opacity: 0.8,
++  } : undefined;
++
++  return (
++    <div
++      ref={setNodeRef}
++      style={style}
++      {...attributes}
++      {...listeners}
++      className={`group/note flex items-center justify-between cursor-grab hover:bg-white/5 px-2 py-1.5 rounded transition-colors ${isDragging ? 'bg-white/10 shadow-lg cursor-grabbing' : ''}`}
++      onClick={onSelect}
++    >
++      <div className="flex items-center truncate min-w-0 pr-2">
++        <svg className="w-3.5 h-3.5 mr-2 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
++        <span className="truncate text-xs font-light" title={note.title}>
++          {note.title.length > 15 ? note.title.substring(0, 15) + '...' : note.title}
++        </span>
++      </div>
++      <button
++        onPointerDown={(e) => { e.stopPropagation(); onDelete(); }}
++        className="hidden group-hover/note:flex items-center text-slate-500 hover:text-red-400 hover:bg-white/10 rounded p-1 transition-colors"
++        title="노트 삭제"
++      >
++        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
++      </button>
++    </div>
++  );
++};
+ 
+ interface WorkspaceSidebarProps {
+   isOpen: boolean;
+@@ -15,10 +68,9 @@ interface WorkspaceSidebarProps {
+   onRefresh: () => void;
+   onCreateNoteInCategory: (categoryId: number | null) => void;
+   onDeleteNote: (noteId: number, noteTitle: string) => void;
+-  isExpandedView?: boolean;
+ }
+ 
+-const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote, isExpandedView }) => {
++const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote }) => {
+   const navigate = useNavigate();
+   const logoutStore = useAuthStore(state => state.logout);
+ 
+@@ -36,11 +88,29 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
+   const [editingId, setEditingId] = useState<number | null>(null);
+   const [editName, setEditName] = useState('');
+   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
++  const [searchTerm, setSearchTerm] = useState('');
+ 
+   const folders = [...categories].filter(c => c.categoryId !== null).sort((a, b) => (a.categoryName || '').localeCompare(b.categoryName || ''));
+   const uncategorizedCategory = categories.find(c => c.categoryId === null);
+   const uncategorizedNotes = uncategorizedCategory ? uncategorizedCategory.notes : [];
+ 
++  // 검색어에 따른 필터링 적용
++  const filteredFolders = folders.map(folder => {
++    if (!searchTerm) return folder;
++    // 폴더 이름이 포함되거나, 노트 제목이 포함된 경우
++    const isFolderMatch = folder.categoryName?.toLowerCase().includes(searchTerm.toLowerCase());
++    const matchedNotes = folder.notes.filter(note => note.title.toLowerCase().includes(searchTerm.toLowerCase()));
++
++    if (isFolderMatch || matchedNotes.length > 0) {
++      return { ...folder, notes: isFolderMatch && !searchTerm ? folder.notes : matchedNotes };
++    }
++    return null;
++  }).filter(Boolean) as CategoryNoteResponse[];
++
++  const filteredUncategorizedNotes = uncategorizedNotes.filter(note =>
++    !searchTerm || note.title.toLowerCase().includes(searchTerm.toLowerCase())
++  );
++
+   const handleCreateCategory = async () => {
+     if (!newCategoryName.trim()) {
+       setIsAdding(false);
+@@ -99,10 +169,44 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
+     }
+   };
+ 
++  const sensors = useSensors(
++    useSensor(PointerSensor, {
++      activationConstraint: {
++        distance: 8, // 드래그 취급 전 최소 이동 거리 (클릭 이벤트와 분리)
++      },
++    })
++  );
++
++  const handleDragEnd = async (event: DragEndEvent) => {
++    const { active, over } = event;
++    if (!over) return;
++
++    const note = active.data.current?.note;
++    const dropFolderId = over.data.current?.categoryId;
++
++    // 만약 드래그한 노트가 이미 드롭된 폴더에 있다면 무시
++    if (note && note.categoryId !== dropFolderId) {
++      try {
++        await updateNote(note.noteId, {
++          title: note.title, // 업데이트 api 스펙에 맞게
++          content: note.content, // 백엔드가 content를 빈문자열로 넘겨도 되는지 확인 필요하지만 지금은 기존꺼 없으므로 스킵?
++          // 주의: Dnd 에서는 content가 없으면 기존 값을 유지해야 하므로 서버 스펙상 title, content를 필수요청한다면
++          // 노트 상세정보를 가져와야 할 수도 있습니다. 하지만 현 API 스펙에서 단순히 변경가능하다면 이렇게 넘김
++          categoryId: dropFolderId
++        });
++        onRefresh();
++      } catch (e) {
++        console.error('Failed to move note category', e);
++        // 만약 실패하면 UI Alert 표시
++        useAlertStore.getState().showAlert('노트 이동에 실패했습니다.', 'error');
++      }
++    }
++  };
++
+   return (
+-    <div className={`h-full bg-[#0d121f]/95 backdrop-blur-md flex flex-col transition-all duration-300 text-slate-300 shrink-0 relative border-r border-white/5 shadow-[2px_0_10px_rgba(0,0,0,0.5)] ${isOpen ? 'w-64' : 'w-12'}`}>
++    <div className={`select-none h-full bg-[#0d121f]/95 backdrop-blur-md flex flex-col transition-all duration-300 text-slate-300 shrink-0 relative border-r border-white/5 shadow-[2px_0_10px_rgba(0,0,0,0.5)] ${isOpen ? 'w-64' : 'w-12'}`}>
++
+ 
+-      
+       {/* Toggle Button for Closed State */}
+       <div className={`absolute top-4 left-0 w-12 flex justify-center transition-opacity duration-300 ${isOpen ? 'opacity-0 pointer-events-none' : 'opacity-100 delay-150'}`}>
+         <button onClick={onToggle} className="text-slate-400 hover:text-white mt-2 bg-white/5 hover:bg-white/10 p-2 rounded w-8 h-8 flex items-center justify-center transition-colors">
+@@ -116,199 +220,180 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
+         <div className="p-4 pt-6 shrink-0">
+           <div className="flex items-center justify-between mb-4">
+             {/* Profile Circle (with subtle inner shadow) */}
+-            <div 
++            <div
+               className="w-10 h-10 rounded-full bg-slate-700 shadow-[inset_0_2px_4px_rgba(0,0,0,0.6)] flex items-center justify-center cursor-pointer hover:bg-slate-600 transition-colors ring-1 ring-white/10"
+               onClick={() => setIsProfileModalOpen(true)}
+               title="User Profile Settings"
+             >
+               <svg className="w-6 h-6 text-slate-400" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" /></svg>
+             </div>
+-            
++
+             <button onClick={onToggle} className="text-slate-400 hover:text-white transition-colors bg-white/5 hover:bg-white/10 p-1.5 rounded" title="Collapse Sidebar">
+-               <svg className="w-5 h-5 pr-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7m8 14l-7-7 7-7" /></svg>
++              <svg className="w-5 h-5 pr-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 19l-7-7 7-7m8 14l-7-7 7-7" /></svg>
+             </button>
+           </div>
+           <div className="bg-[#1a2133] rounded-md px-3 py-2 flex items-center border border-white/5 shadow-inner">
+             <svg className="w-4 h-4 text-slate-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+-            <input 
+-              type="text" 
+-              placeholder="Search" 
++            <input
++              type="text"
++              placeholder="Search keys..."
++              value={searchTerm}
++              onChange={(e) => setSearchTerm(e.target.value)}
+               className="w-full bg-transparent text-sm placeholder-slate-500 focus:outline-none text-slate-200"
+             />
+           </div>
+         </div>
+ 
+-      {/* Notes Header */}
+-      <div className="px-5 py-2 text-[11px] uppercase tracking-wider font-semibold text-slate-400 bg-[#141b2b] border-y border-white/5 flex justify-between items-center shadow-sm">
+-        <span>{isExpandedView ? 'Expanded Notes' : 'Notes'}</span>
+-        {!isExpandedView && (
+-          <button 
++        {/* Notes Header */}
++        <div className="px-5 py-2 text-[11px] uppercase tracking-wider font-semibold text-slate-400 bg-[#141b2b] border-y border-white/5 flex justify-between items-center shadow-sm">
++          <span>Notes</span>
++          <button
+             onClick={() => setIsAdding(true)}
+-            className="hover:text-white hover:bg-white/10 rounded px-1 transition-colors text-slate-500"
++            className="flex items-center space-x-1 hover:text-white hover:bg-white/10 rounded px-1.5 py-0.5 transition-colors text-slate-500"
+             title="새 폴더 추가"
+           >
+-            ➕
++            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" /></svg>
+           </button>
+-        )}
+-      </div>
+-
+-      {/* Notes List */}
+-      <div className="flex-1 overflow-y-auto p-3 space-y-1 custom-scrollbar">
+-        {isAdding && (
+-          <div className="flex flex-col space-y-1 px-2 mb-2">
+-            <input 
+-              autoFocus
+-              className="text-sm px-2 py-1.5 bg-[#1a2133] border border-slate-600 text-slate-200 rounded outline-none w-full focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all font-light"
+-              placeholder="폴더 이름"
+-              value={newCategoryName}
+-              onChange={(e) => setNewCategoryName(e.target.value)}
+-              onKeyDown={(e) => {
+-                if (e.key === 'Enter') handleCreateCategory();
+-                if (e.key === 'Escape') setIsAdding(false);
+-              }}
+-              onBlur={() => setIsAdding(false)}
+-            />
+-          </div>
+-        )}
++        </div>
+ 
+-        {folders.map(category => (
+-          <div key={category.categoryId} className="group/folder mb-1">
+-            <div className="flex items-center space-x-2 text-[13px] text-slate-300 cursor-pointer hover:bg-white/5 hover:text-white px-2 py-1.5 rounded transition-all group/item" title={category.categoryName || '미분류'}>
+-              <svg className="w-4 h-4 text-slate-400 group-hover/item:text-slate-300" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" /></svg>
+-              
+-              <div className="flex-1 min-w-0">
+-                {editingId === category.categoryId ? (
+-                  <input 
+-                    autoFocus
+-                    className="text-[13px] px-1.5 py-0.5 bg-[#1a2133] border border-slate-600 rounded outline-none w-full focus:border-blue-500 font-light text-slate-200"
+-                    value={editName}
+-                    onChange={e => setEditName(e.target.value)}
+-                    onKeyDown={e => {
+-                      if (e.key === 'Enter') handleUpdateCategory(category.categoryId!);
+-                      if (e.key === 'Escape') setEditingId(null);
+-                    }}
+-                    onBlur={() => setEditingId(null)}
+-                  />
+-                ) : (
+-                  <span className="font-light tracking-wide truncate block">
+-                    {category.categoryName}
+-                  </span>
+-                )}
++        {/* Notes List */}
++        <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
++          <div className="flex-1 overflow-y-auto p-3 space-y-1 custom-scrollbar">
++            {isAdding && (
++              <div className="flex flex-col space-y-1 px-2 mb-2">
++                <input
++                  autoFocus
++                  className="text-sm px-2 py-1.5 bg-[#1a2133] border border-slate-600 text-slate-200 rounded outline-none w-full focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all font-light"
++                  placeholder="폴더 이름"
++                  value={newCategoryName}
++                  onChange={(e) => setNewCategoryName(e.target.value)}
++                  onKeyDown={(e) => {
++                    if (e.key === 'Enter') handleCreateCategory();
++                    if (e.key === 'Escape') setIsAdding(false);
++                  }}
++                  onBlur={() => setIsAdding(false)}
++                />
+               </div>
+-              
+-              {/* Hover Actions */}
+-              {!isExpandedView && (
+-                <div className="hidden group-hover/item:flex items-center shrink-0 text-slate-400">
+-                  <button 
+-                    onClick={(e) => { e.stopPropagation(); onCreateNoteInCategory(category.categoryId); }}
+-                    className="hover:text-white hover:bg-white/10 p-1 rounded transition-colors"
+-                    title="이 폴더에 새 노트 만들기"
+-                  >
+-                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+-                  </button>
+-                  {editingId !== category.categoryId && (
+-                    <>
+-                      <button 
+-                        onClick={(e) => { e.stopPropagation(); setEditName(category.categoryName || ''); setEditingId(category.categoryId!); }}
+-                        className="hover:text-amber-300 hover:bg-white/10 p-1 rounded transition-colors"
+-                        title="이름 변경"
+-                      >
+-                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+-                      </button>
+-                      <button 
+-                        onClick={(e) => { e.stopPropagation(); handleDeleteCategory(category.categoryId!, category.categoryName!); }}
+-                        className="hover:text-red-400 hover:bg-white/10 p-1 rounded transition-colors ml-0.5"
+-                        title="삭제"
+-                      >
+-                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+-                      </button>
+-                    </>
+-                  )}
+-                </div>
+-              )}
+-            </div>
+-            
+-            <div className="ml-5 flex flex-col pl-2 border-l border-white/10 space-y-0.5 text-slate-400">
+-              {category.notes.map(note => (
+-                <div 
+-                  key={note.noteId}
+-                  className="group/note flex items-center justify-between cursor-pointer hover:bg-white/5 px-2 py-1.5 rounded transition-colors"
+-                  onClick={() => onNoteSelect(note.noteId.toString())}
+-                >
+-                  <div className="flex items-center truncate min-w-0 pr-2">
+-                    <svg className="w-3.5 h-3.5 mr-2 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+-                    <span className="truncate text-xs font-light" title={note.title}>
+-                      {note.title.length > 15 ? note.title.substring(0, 15) + '...' : note.title}
+-                    </span>
++            )}
++
++            {filteredFolders.map(category => (
++              <DroppableFolder key={category.categoryId} categoryId={category.categoryId}>
++                <div className="flex items-center space-x-2 text-[13px] text-slate-300 cursor-pointer hover:bg-white/5 hover:text-white px-2 py-1.5 rounded transition-colors group/item" title={category.categoryName || '미분류'}>
++                  <svg className="w-4 h-4 text-slate-400 group-hover/item:text-slate-300" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" /></svg>
++
++                  <div className="flex-1 min-w-0">
++                    {editingId === category.categoryId ? (
++                      <input
++                        autoFocus
++                        className="text-[13px] px-1.5 py-0.5 bg-[#1a2133] border border-slate-600 rounded outline-none w-full focus:border-blue-500 font-light text-slate-200"
++                        value={editName}
++                        onChange={e => setEditName(e.target.value)}
++                        onKeyDown={e => {
++                          if (e.key === 'Enter') handleUpdateCategory(category.categoryId!);
++                          if (e.key === 'Escape') setEditingId(null);
++                        }}
++                        onBlur={() => setEditingId(null)}
++                      />
++                    ) : (
++                      <span className="font-light tracking-wide truncate block">
++                        {category.categoryName}
++                      </span>
++                    )}
+                   </div>
+-                  {!isExpandedView && (
+-                    <button 
+-                      onClick={(e) => { e.stopPropagation(); onDeleteNote(note.noteId, note.title); }}
+-                      className="hidden group-hover/note:flex items-center text-slate-500 hover:text-red-400 hover:bg-white/10 rounded p-1 transition-colors"
+-                      title="노트 삭제"
++
++                  {/* Hover Actions */}
++                  <div className="hidden group-hover/item:flex items-center shrink-0 text-slate-400">
++                    <button
++                      onClick={(e) => { e.stopPropagation(); onCreateNoteInCategory(category.categoryId); }}
++                      className="hover:text-white hover:bg-white/10 p-1 rounded transition-colors"
++                      title="이 폴더에 새 노트 만들기"
+                     >
+-                      <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
++                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+                     </button>
+-                  )}
++                    {editingId !== category.categoryId && (
++                      <>
++                        <button
++                          onClick={(e) => { e.stopPropagation(); setEditName(category.categoryName || ''); setEditingId(category.categoryId!); }}
++                          className="hover:text-amber-300 hover:bg-white/10 p-1 rounded transition-colors"
++                          title="이름 변경"
++                        >
++                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
++                        </button>
++                        <button
++                          onClick={(e) => { e.stopPropagation(); handleDeleteCategory(category.categoryId!, category.categoryName!); }}
++                          className="hover:text-red-400 hover:bg-white/10 p-1 rounded transition-colors ml-0.5"
++                          title="삭제"
++                        >
++                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
++                        </button>
++                      </>
++                    )}
++                  </div>
+                 </div>
+-              ))}
+-            </div>
+-          </div>
+-        ))}
+-
+-        {/* Uncategorized Notes (rendered at root level without folder wrap) */}
+-        {uncategorizedNotes.length > 0 && (
+-          <div className="mt-2 flex flex-col space-y-0.5 text-slate-400 border-t border-white/5 pt-3 mb-4 pl-1">
+-            <span className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-2 px-3">Uncategorized</span>
+-            {uncategorizedNotes.map(note => (
+-              <div 
+-                key={note.noteId}
+-                className="group/note flex items-center justify-between cursor-pointer hover:bg-white/5 px-3 py-1.5 mx-1 rounded transition-colors"
+-                onClick={() => onNoteSelect(note.noteId.toString())}
+-              >
+-                <div className="flex items-center truncate min-w-0 pr-2">
+-                  <svg className="w-3.5 h-3.5 mr-2 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+-                  <span className="truncate text-xs font-light text-slate-300" title={note.title}>
+-                    {note.title.length > 15 ? note.title.substring(0, 15) + '...' : note.title}
+-                  </span>
++
++                <div className="ml-5 flex flex-col pl-2 border-l border-white/10 space-y-0.5 text-slate-400">
++                  {category.notes.map(note => (
++                    <DraggableNote
++                      key={note.noteId}
++                      note={note}
++                      onSelect={() => onNoteSelect(note.noteId.toString())}
++                      onDelete={() => onDeleteNote(note.noteId, note.title)}
++                    />
++                  ))}
+                 </div>
+-                {!isExpandedView && (
+-                  <button 
+-                    onClick={(e) => { e.stopPropagation(); onDeleteNote(note.noteId, note.title); }}
+-                    className="hidden group-hover/note:flex items-center text-slate-500 hover:text-red-400 hover:bg-white/10 p-1 rounded transition-colors"
+-                    title="노트 삭제"
+-                  >
+-                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+-                  </button>
+-                )}
+-              </div>
++              </DroppableFolder>
+             ))}
++
++            {/* Uncategorized Notes */}
++            {filteredUncategorizedNotes.length > 0 && (
++              <DroppableFolder categoryId={null} isUncategorized={true}>
++                <span className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold mb-2 px-3 block">Uncategorized</span>
++                {filteredUncategorizedNotes.map(note => (
++                  <DraggableNote
++                    key={note.noteId}
++                    note={note}
++                    onSelect={() => onNoteSelect(note.noteId.toString())}
++                    onDelete={() => onDeleteNote(note.noteId, note.title)}
++                  />
++                ))}
++              </DroppableFolder>
++            )}
+           </div>
+-        )}
++        </DndContext>
++
+       </div>
+ 
+-      {/* Footer / Settings Pin */}
+-      <div className="p-4 flex items-center justify-between border-t border-white/5 mt-auto bg-[#0a0f18]/50">
+-        <button className="text-slate-500 hover:text-white hover:bg-white/10 p-2 rounded transition-colors" title="Settings">
+-           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+-        </button>
++      {/* Footer moved strictly to the bottom of the outer container so it persists when closed */}
++      <div className="mt-auto px-2 py-4 flex items-center justify-between border-t border-white/10 bg-[#0a0f18]/50 w-full">
+         {isOpen && (
+-          <button 
++          <button className="text-slate-500 hover:text-white hover:bg-white/10 p-2 rounded transition-colors" title="Settings">
++            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
++          </button>
++        )}
++        {isOpen ? (
++          <button
+             onClick={handleLogoutClick}
+-            className="text-slate-500 hover:text-red-400 transition-colors text-xs tracking-wide font-medium px-3 py-1.5 rounded hover:bg-red-500/10 flex items-center" 
++            className="text-slate-500 hover:text-red-400 transition-colors text-xs tracking-wide font-medium px-3 py-1.5 rounded hover:bg-red-500/10 flex items-center"
+             title="Log out"
+           >
+-             <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+-             Logout
++            <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
++            Logout
++          </button>
++        ) : (
++          <button
++            onClick={handleLogoutClick}
++            className="w-8 h-8 flex items-center justify-center rounded text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
++            title="Log out"
++          >
++            <svg className="w-5 h-5 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>
+           </button>
+         )}
+       </div>
+-      </div>
+ 
+       {/* User Profile Modal */}
+-      <UserProfileModal 
+-        isOpen={isProfileModalOpen} 
+-        onClose={() => setIsProfileModalOpen(false)} 
++      <UserProfileModal
++        isOpen={isProfileModalOpen}
++        onClose={() => setIsProfileModalOpen(false)}
+       />
+     </div>
+   );
