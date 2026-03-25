@@ -20,7 +20,7 @@ class UserPrivateThresholdRepository:
 
     def exists_by_user_id(self, db: Session, user_id: int) -> bool:
         stmt = (
-            select(UserPrivateThreshold.user_id)
+            select(UserPrivateThreshold.id)
             .where(UserPrivateThreshold.user_id == user_id)
             .limit(1)
         )
