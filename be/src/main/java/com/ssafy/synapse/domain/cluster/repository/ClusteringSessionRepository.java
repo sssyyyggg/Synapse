@@ -15,4 +15,7 @@ public interface ClusteringSessionRepository extends JpaRepository<ClusteringSes
     @Modifying(clearAutomatically = true)
     @Query("UPDATE ClusteringSession c SET c.isActive = false WHERE c.user IS NULL AND c.isActive = true")
     void deactivateAllPublicSessions();
+
+    // 유저ID가 null인 활성 세션 중 가장 최근 세션 정보 조회
+    Optional<ClusteringSession> findTopByUserUserIdIsNullAndIsActiveTrueOrderByCreatedAtDesc();
 }
