@@ -25,7 +25,7 @@ const WorkspacePage = () => {
   const [editorMode, setEditorMode] = useState<'hidden' | 'side' | 'full'>('hidden');
   const [openNoteIds, setOpenNoteIds] = useState<string[]>([]);
   const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number } | null>(null);
-  const [flashingNodeId, setFlashingNodeId] = useState<string | null>(null);
+
 
   const [openNotesData, setOpenNotesData] = useState<Record<string, NoteResponse>>({});
 
@@ -42,13 +42,13 @@ const WorkspacePage = () => {
     queryFn: () => getPersonalGraph(userId!),
     enabled: !!userId,
   });
-  
+
   const graphNodes = graphData?.success ? graphData.data.nodes : [];
   const graphEdges = graphData?.success ? graphData.data.edges : [];
 
   // Prepare nodes for GraphView using backend note IDs as stable graph IDs.
   const nodesForGraph: { id: string, noteId: string | null, title: string, isCore?: boolean }[] = [];
-  
+
   graphNodes.forEach((gn) => {
     nodesForGraph.push({
       id: gn.noteId.toString(),
@@ -119,7 +119,7 @@ const WorkspacePage = () => {
 
   const handleTabClose = (tabId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    
+
     // 임시 노트(Draft)인 상태에서 탭을 닫으면 메모리에서도 삭제
     const isDraft = openNotesData[tabId] && openNotesData[tabId].noteId < 0;
     if (isDraft) {
@@ -168,7 +168,7 @@ const WorkspacePage = () => {
   });
 
   const updateNoteMutation = useMutation({
-    mutationFn: (variables: { noteId: number, title: string, content: string }) => 
+    mutationFn: (variables: { noteId: number, title: string, content: string }) =>
       updateNote(variables.noteId, { title: variables.title, content: variables.content }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['categories'] });
@@ -193,31 +193,27 @@ const WorkspacePage = () => {
           content,
           categoryId: draftNote.categoryId
         });
-        
+
         if (res.success) {
           const newIdStr = res.data.noteId.toString();
-          
+
           setOpenNotesData(prev => {
             const newData = { ...prev };
             delete newData[noteId.toString()];
             newData[newIdStr] = res.data;
             return newData;
           });
-          
+
           setOpenNoteIds(prev => prev.map(id => id === noteId.toString() ? newIdStr : id));
           if (activeTab === noteId.toString()) {
             setActiveTab(newIdStr);
           }
-          
-          setFlashingNodeId(newIdStr);
-          setTimeout(() => setFlashingNodeId(null), 1000);
+
         }
       } else {
         const res = await updateNoteMutation.mutateAsync({ noteId, title, content });
         if (res.success) {
           setOpenNotesData(prev => ({ ...prev, [noteId]: res.data }));
-          setFlashingNodeId(noteId.toString());
-          setTimeout(() => setFlashingNodeId(null), 1000);
         }
       }
     } catch (e) {
@@ -248,7 +244,7 @@ const WorkspacePage = () => {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
-    
+
     setOpenNotesData(prev => ({ ...prev, [tempId.toString()]: tempNote }));
     setOpenNoteIds(prev => [...prev, tempId.toString()]);
     handleTabSelect(tempId.toString());
@@ -256,7 +252,7 @@ const WorkspacePage = () => {
 
   // Manual Connection handling
   const manualConnectMutation = useMutation({
-    mutationFn: (variables: { source: number, target: number }) => 
+    mutationFn: (variables: { source: number, target: number }) =>
       connectNotes(userId!, {
         noteId1: variables.source,
         noteId2: variables.target,
@@ -279,10 +275,10 @@ const WorkspacePage = () => {
     // Connect the first node to the rest sequentially or pairwise
     const source = Number(selectedNodeIds[0]);
     for (let i = 1; i < selectedNodeIds.length; i++) {
-        const target = Number(selectedNodeIds[i]);
-        if (!isNaN(source) && !isNaN(target)) {
-           manualConnectMutation.mutate({ source, target });
-        }
+      const target = Number(selectedNodeIds[i]);
+      if (!isNaN(source) && !isNaN(target)) {
+        manualConnectMutation.mutate({ source, target });
+      }
     }
   };
 
@@ -297,13 +293,14 @@ const WorkspacePage = () => {
         const newNoteIdStr = res.data.noteId.toString();
         showAlert('AI 답변을 바탕으로 새 노트가 생성되었습니다.', 'success');
         
+
         // Auto connect with sources
         if (sourceNodeIds.length > 0 && userId) {
           sourceNodeIds.forEach(sourceIdStr => {
             const source = Number(sourceIdStr);
             const target = Number(newNoteIdStr);
             if (!isNaN(source) && !isNaN(target)) {
-               manualConnectMutation.mutate({ source, target });
+              manualConnectMutation.mutate({ source, target });
             }
           });
         }
@@ -355,7 +352,6 @@ const WorkspacePage = () => {
                   edgesData={graphEdges}
                   onNoteSelect={handleNoteSelect}
                   onShowRelated={(nodeId, x, y) => setRelatedNodeState({ id: nodeId, x, y })}
-                  flashingNodeId={flashingNodeId}
                   onManualConnect={handleManualConnect}
                   onLLMComplete={handleLLMComplete}
                 />

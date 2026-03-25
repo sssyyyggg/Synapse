@@ -27,16 +27,16 @@
 /* Telescope SVG 2D Zoom Animation */
 .telescope-zoom-active {
   transform-origin: 76.2% 82.8%;
-  /* 
-     Scale immensely (600) to dive into the dark hole. 
-     Using standard translate instead of translate3d to avoid bitmap rasterization,
-     preserving the SVG's vector sharpness while the heavy filters are disabled.
-  */
-  transform: translate(-15vw, -5vh) scale(210);
+
+  /* 1. translate() 대신 translate3d()를 사용하여 GPU 가속(비트맵 렌더링) 강제 활성화 */
+  transform: translate3d(-15vw, -5vh, 0) scale(600);
+
   transition: transform 1.2s cubic-bezier(0.7, 0, 0.3, 1);
   z-index: 50;
   pointer-events: none;
-  shape-rendering: geometricPrecision;
+
+  /* 2. 브라우저에게 "미리 비트맵 사진으로 구워둬!"라고 명시하는 핵심 속성 */
+  will-change: transform;
 }
 
 /* PERFORMANCE OPTIMIZATION: Disable expensive filters and hide details during the 1.2s zoom */
@@ -576,12 +576,13 @@
   justify-content: center;
   background: radial-gradient(circle at center, #050b14 0%, #000000 100%);
 
-  /* Initial state for expansion */
+  /* Initial state for expansion - 이 부분이 누락되어 처음부터 보였던 것입니다 */
   transform: scale(0);
   opacity: 0;
   transition: transform 0.5s linear, opacity 0.3s ease;
 }
 
+/* 포탈이 활성화되었을 때의 상태 */
 .portal-border-revealed {
   transform: scale(1) !important;
   opacity: 1 !important;
@@ -701,3 +702,4 @@
   background-size: 300px 300px;
   opacity: 0.5;
 }
+

@@ -30,12 +30,12 @@ interface WorkspaceGraphViewProps {
   edgesData?: { sourceNoteId: number; targetNoteId: number }[];
   onNoteSelect: (noteId: string) => void;
   onShowRelated: (noteId: string, x?: number, y?: number) => void;
-  flashingNodeId?: string | null;
+
   onManualConnect?: (nodeIds: string[]) => void;
   onLLMComplete?: (title: string, content: string, sourceNodeIds: string[]) => void;
 }
 
-const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, flashingNodeId, onManualConnect, onLLMComplete }) => {
+const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, onManualConnect, onLLMComplete }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -444,23 +444,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
   }, [isMultiSelectMode, multiSelectedNodeIds, selectedNodeId, nodesHash]);
 
-  // Handle node flashing
-  useEffect(() => {
-    if (flashingNodeId && containerRef.current) {
-      d3.select(containerRef.current)
-        .select(`.node-circle-${flashingNodeId}`)
-        .transition()
-        .duration(150)
-        .attr('fill', '#ffffff')
-        .attr('filter', 'url(#glow-core)')
-        .attr('r', 20)
-        .transition()
-        .duration(800)
-        .attr('fill', (d: any) => d.colorType === 'cyan' ? '#67e8f9' : '#fdba74')
-        .attr('filter', (d: any) => d.colorType === 'cyan' ? 'url(#glow-cyan)' : 'url(#glow-orange)')
-        .attr('r', 12);
-    }
-  }, [flashingNodeId]);
+
 
   // Drag behavior generator
   function drag(simulation: d3.Simulation<GraphNode, undefined>) {
@@ -499,18 +483,6 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     <div className="w-full h-full relative bg-transparent overflow-hidden">
       {/* Container for SVG */}
       <div ref={containerRef} className="w-full h-full absolute inset-0 z-0"></div>
-      
-      {/* Background Grid */}
-      <div 
-        className="absolute inset-0 opacity-[0.15] pointer-events-none z-[-1]" 
-        style={{
-          backgroundImage: `
-            linear-gradient(to right, #60a5fa 1px, transparent 1px),
-            linear-gradient(to bottom, #60a5fa 1px, transparent 1px)
-          `,
-          backgroundSize: '40px 40px'
-        }}
-      ></div>
 
       {/* Planet Menu for the currently selected node */}
       {selectedNodeId && (
