@@ -46,14 +46,13 @@ const WorkspacePage = () => {
   const graphNodes = graphData?.success ? graphData.data.nodes : [];
   const graphEdges = graphData?.success ? graphData.data.edges : [];
 
-  // Prepare nodes for GraphView
+  // Prepare nodes for GraphView using backend note IDs as stable graph IDs.
   const nodesForGraph: { id: string, noteId: string | null, title: string, isCore?: boolean }[] = [];
   
-  // First map all nodes from personalGraph API (which have nodeId and maybe noteId)
-  graphNodes.forEach((gn: any) => {
+  graphNodes.forEach((gn) => {
     nodesForGraph.push({
-      id: gn.nodeId.toString(),
-      noteId: gn.noteId ? gn.noteId.toString() : null,
+      id: gn.noteId.toString(),
+      noteId: gn.noteId.toString(),
       title: gn.title || 'Core Node',
       isCore: gn.isCore || false
     });
