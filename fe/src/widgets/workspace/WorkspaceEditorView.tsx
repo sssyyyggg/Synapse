@@ -98,6 +98,16 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
     pointerEvents: isHidden ? 'none' : 'auto'
   };
 
+  const handleClose = async () => {
+    if (hasChanges) {
+      const confirmed = await useConfirmStore.getState().showConfirm(
+        "저장되지 않은 변경 사항이 있습니다. \n정말 에디터를 닫으시겠습니까?"
+      );
+      if (!confirmed) return;
+    }
+    onCloseEditor();
+  };
+
   return (
     <div
       className={`absolute right-0 top-0 bottom-0 z-50 h-full bg-[#0d121f]/95 backdrop-blur-md flex shrink-0 border-l border-white/10 shadow-2xl ${!isResizing.current ? 'transition-all duration-500 ease-out' : 'transition-none'}`}
@@ -120,19 +130,36 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
         <div className="flex justify-between items-center p-4 border-b border-gray-100 text-gray-400">
           <div className="flex space-x-2">
             {!isFull && (
-              <button onClick={onCloseEditor} className="p-1 hover:text-gray-700 hover:bg-gray-100 rounded transition-colors" title="Close Editor">
+              <button onClick={handleClose} className="p-1 hover:text-gray-700 hover:bg-gray-100 rounded transition-colors" title="Close Editor">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" /></svg>
               </button>
             )}
-            <button onClick={onToggleFullWidth} className="p-1 hover:text-gray-700 hover:bg-gray-100 rounded transition-colors" title={isFull ? 'Collapse Editor' : 'Expand Editor'}>
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" /></svg>
+            <button 
+              onClick={onToggleFullWidth} 
+              className="p-1 hover:text-blue-400 hover:bg-white/10 rounded transition-all duration-300" 
+              title={isFull ? 'Collapse Editor' : 'Expand Editor'}
+            >
+              {isFull ? (
+                /* Collapse Icon (Symmetric version) */
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 10h5V5m0 5L4 4" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 10h-5V5m0 5l5-5" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 14h5v5m0-5l-5 5" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 14h-5v5m0-5l5 5" />
+                </svg>
+              ) : (
+                /* Expand Icon (Outward) */
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                </svg>
+              )}
             </button>
           </div>
           <div className="flex items-center space-x-2">
             {hasChanges && note && (
               <button
                 onClick={() => onSaveNote(note.noteId, localTitle, localContent)}
-                className="px-3 py-1.5 bg-blue-500/20 hover:bg-blue-500/40 text-blue-400 border border-blue-500/50 rounded shadow-[0_0_15px_rgba(59,130,246,0.2)] transition-all animate-[pulse_2s_cubic-bezier(0.4,0,0.6,1)_infinite] text-xs font-semibold flex items-center"
+                className="px-3 py-1.5 bg-blue-500/20 hover:bg-blue-500/40 text-blue-400 border border-blue-500/50 rounded shadow-[0_0_15px_rgba(59,130,246,0.2)] transition-all text-xs font-semibold flex items-center"
                 title="Save Changes"
               >
                 <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
