@@ -19,14 +19,15 @@ import java.time.LocalDateTime;
 @Builder
 public class UserPrivateThreshold {
 
+    // 별도 PK
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "user_private_threshold_id")
+    @Column(name = "id")
     private Long id;
 
-    // user당 1개 → OneToOne
+    // user당 1개
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false, unique = true)
+    @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
     @Column(name = "threshold", nullable = false)
