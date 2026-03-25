@@ -85,13 +85,25 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
             colorType: i % 2 === 0 ? 'cyan' : 'orange',
             ...(n.noteId.toString() === nodeId && { fx: cx, fy: cy })
           }));
+        
+        const nodeIdSet = new Set(nodes.map(n => n.id));
 
+        // 2. 엣지 가공 및 필터링
         const links: GraphLink[] = (responseData.edges || [])
-          .filter((e: any) => e && e.sourceNodeId != null && e.targetNodeId != null)
-          .map((e) => ({
-            source: e.sourceNodeId.toString(),
-            target: e.targetNodeId.toString()
-          }));
+          .map((e: any) => {
+            // 💡 [Antigravity 전략] 백엔드가 어떤 이름을 쓰든 다 찾아냅니다.
+            // 1순위: fromNoteId/toNoteId (현재 Expand API 유력 후보)
+            // 2순위: sourceNoteId/targetNoteId (기존 API 규격)
+            // 3순위: note1Id/note2Id (JPA 엔티티 필드 규격)
+            const s = (e.fromNoteId ?? e.sourceNoteId ?? e.note1Id ?? e.source)?.toString();
+            const t = (e.toNoteId ?? e.targetNoteId ?? e.note2Id ?? e.target)?.toString();
+            
+            return { source: s, target: t };
+          })
+          .filter(link => {
+            // 🛡️ [최종 수비] 양쪽 노드가 현재 화면(nodes)에 실제로 존재할 때만 선을 긋습니다.
+            return link.source && link.target && nodeIdSet.has(link.source) && nodeIdSet.has(link.target);
+          });
 
         const svg = d3.select(containerRef.current!)
           .append('svg')
