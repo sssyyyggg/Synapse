@@ -8,7 +8,9 @@ from app.repositories.note_repository import NoteRepository
 from app.schemas.events import EmbeddingGeneratedEvent
 from app.services.clustering_service import ClusteringService
 from app.services.similarity_service import SimilarityService
+from app.services.user_private_threshold_service import UserPrivateThresholdService
 
+from app.core.timing import log_execution_time
 
 class PersonalAnalysisService:
     def __init__(self) -> None:
@@ -17,6 +19,7 @@ class PersonalAnalysisService:
         self.edge_repo = EdgeRepository()
         self.clustering_service = ClusteringService()
         self.similarity_service = SimilarityService()
+        self.user_threshold_service = UserPrivateThresholdService()
 
     def _validate_embedding(self, embedding: list[float], note_id: int) -> None:
         if not isinstance(embedding, list):
@@ -27,6 +30,7 @@ class PersonalAnalysisService:
             if not isinstance(x, (int, float)):
                 raise ValueError(f"non-numeric embedding value for note_id={note_id}")
 
+    @log_execution_time("PersonalAnalysisService.process_edge")
     def process_embedding_generated(self, db: Session, event: EmbeddingGeneratedEvent) -> dict:
         note = self.note_repo.get_note_by_id(db, event.note_id)
         if note is None:
@@ -149,6 +153,11 @@ class PersonalAnalysisService:
             edge_session_id = new_edge_session.edge_session_id
             new_edge_count = len(new_scores)
 
+        threshold_result = self.user_threshold_service.recompute_and_upsert_for_user(
+            db=db,
+            user_id=event.user_id,
+        )
+
         db.commit()
 
         return {
@@ -162,4 +171,8 @@ class PersonalAnalysisService:
             "occurred_at": event.occurred_at.isoformat(),
             "assigned_cluster_id": assigned_cluster_id,
             "assignment_distance": assignment_distance,
+            "threshold": threshold_result["threshold"],
+            "threshold_mean": threshold_result["mean"],
+            "threshold_std": threshold_result["std"],
+            "threshold_edge_count": threshold_result["edge_count"],
         }
