@@ -7,8 +7,8 @@ from fastapi import FastAPI
 
 from app.batch.clustering_batch_service import ClusteringBatchService
 from app.consumers.embedding_generated_consumer import EmbeddingGeneratedConsumer
-from app.core.config import settings
 from app.core.database import SessionLocal
+from app.services.startup_backfill_service import StartupBackfillService
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -16,49 +16,33 @@ logger = logging.getLogger(__name__)
 app = FastAPI(title="personal-calculation-service")
 
 consumer: EmbeddingGeneratedConsumer | None = None
+startup_backfill_service = StartupBackfillService()
 clustering_batch_service = ClusteringBatchService()
-
 consumer_task: asyncio.Task | None = None
-batch_task: asyncio.Task | None = None
-
-
-async def run_clustering_batch_loop() -> None:
-    while True:
-        db = SessionLocal()
-        try:
-            result = clustering_batch_service.run_once(db)
-            logger.info("clustering batch loop result: %s", result)
-        except Exception:
-            db.rollback()
-            logger.exception("clustering batch loop failed")
-        finally:
-            db.close()
-
-        await asyncio.sleep(settings.CLUSTER_BATCH_INTERVAL_SECONDS)
+startup_backfill_result: dict | None = None
 
 
 @app.on_event("startup")
 async def on_startup() -> None:
-    global consumer, consumer_task, batch_task
+    global consumer, consumer_task, startup_backfill_result
+
+    startup_backfill_result = await startup_backfill_service.run()
 
     consumer = EmbeddingGeneratedConsumer()
     consumer_task = asyncio.create_task(consumer.start())
-    batch_task = asyncio.create_task(run_clustering_batch_loop())
-
-    logger.info("app started")
+    logger.info("app started with startup_backfill_result=%s", startup_backfill_result)
 
 
 @app.on_event("shutdown")
 async def on_shutdown() -> None:
-    global consumer_task, batch_task
+    global consumer_task
 
-    for task in [consumer_task, batch_task]:
-        if task:
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                logger.info("task cancelled")
+    if consumer_task:
+        consumer_task.cancel()
+        try:
+            await consumer_task
+        except asyncio.CancelledError:
+            logger.info("consumer task cancelled")
 
 
 @app.get("/health")
@@ -66,9 +50,7 @@ def health() -> dict:
     return {
         "status": "ok",
         "service": "personal-calculation-service",
-        "consume_topic": settings.KAFKA_EMBEDDING_TOPIC,
-        "produce_similarity_topic": settings.KAFKA_SIMILARITY_EDGE_TOPIC,
-        "produce_cluster_topic": settings.KAFKA_CLUSTER_SESSION_COMPLETED_TOPIC,
+        "startup_backfill": startup_backfill_result,
     }
 
 

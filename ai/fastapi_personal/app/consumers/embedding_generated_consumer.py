@@ -21,7 +21,7 @@ class EmbeddingGeneratedConsumer:
             bootstrap_servers=settings.KAFKA_BOOTSTRAP_SERVERS,
             group_id=settings.KAFKA_GROUP_ID,
             value_deserializer=lambda m: json.loads(m.decode("utf-8")),
-            enable_auto_commit=True,
+            enable_auto_commit=False,
             auto_offset_reset="latest",
         )
         self.service = PersonalAnalysisService()
@@ -33,22 +33,20 @@ class EmbeddingGeneratedConsumer:
 
         try:
             async for msg in self.consumer:
-                await self.handle(msg.value)
+                success = await self.handle(msg.value)
+                if success:
+                    await self.consumer.commit()
         finally:
             await self.consumer.stop()
 
-    async def handle(self, payload: dict) -> None:
+    async def handle(self, payload: dict) -> bool:
         logger.info("Received payload: %s", payload)
-
-        if payload.get("user_id") is None or payload.get("note_id") is None:
-            logger.warning("Invalid payload. user_id or note_id missing: %s", payload)
-            return
 
         try:
             event = EmbeddingGeneratedEvent.model_validate(payload)
         except Exception:
             logger.exception("Invalid event payload")
-            return
+            return True  # 잘못된 payload는 재시도해도 의미 없으므로 commit
 
         db = SessionLocal()
         try:
@@ -68,8 +66,10 @@ class EmbeddingGeneratedConsumer:
                     "occurred_at": result["occurred_at"],
                 },
             )
+            return True
         except Exception:
             db.rollback()
             logger.exception("Failed to process embedding-generated")
+            return False
         finally:
             db.close()
