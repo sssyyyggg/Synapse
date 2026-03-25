@@ -136,6 +136,7 @@ public class ExpandService {
         // 8. Graph 생성
         Graph graph = Graph.create(
                 baseNote.getUser(),
+                session,
                 edgeSession,
                 baseNote.getNoteId(),
                 CONNECT_THRESHOLD
