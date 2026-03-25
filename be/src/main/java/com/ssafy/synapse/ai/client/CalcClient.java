@@ -10,7 +10,9 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import java.time.Duration;
+import lombok.extern.slf4j.Slf4j; 
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class CalcClient {
@@ -24,6 +26,13 @@ public class CalcClient {
     private String apiKey;
 
     public ExpandAiResponse expand(ExpandAiRequest request) {
+
+        String targetUri = aiServerUrl + "/expand";
+        
+        // 💡 4. 콘솔에 쾅! 하고 빨간불(혹은 눈에 띄는 로그)을 켭니다.
+        log.info("🚀 [AI 통신 테스트] 스프링 부트가 화살을 쏩니다!");
+        log.info("🎯 [목적지 주소] : {}", targetUri);
+        log.info("📦 [전송 데이터] : {}", request);
 
         ExpandAiResponse response = webClient.post()
                 .uri(aiServerUrl + "/expand")
