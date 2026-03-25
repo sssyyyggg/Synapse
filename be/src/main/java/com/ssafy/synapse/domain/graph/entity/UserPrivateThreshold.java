@@ -1,0 +1,53 @@
+package com.ssafy.synapse.domain.graph.entity;
+
+import com.ssafy.synapse.domain.user.entity.User;
+import jakarta.persistence.*;
+import lombok.*;
+
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "user_private_threshold")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+@AllArgsConstructor
+@Builder
+public class UserPrivateThreshold {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name = "user_private_threshold_id")
+    private Long id;
+
+    // user_id FK
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = false)
+    private User user;
+
+    @Column(name = "threshold", nullable = false)
+    private double threshold;
+
+    @Column(name = "mean", nullable = false)
+    private double mean;
+
+    @Column(name = "std", nullable = false)
+    private double std;
+
+    @Column(name = "edge_count", nullable = false)
+    private long edgeCount;
+
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
+
+    // =======================
+    // 비즈니스 메서드
+    // =======================
+
+    public void updateThreshold(double threshold, double mean, double std, long edgeCount) {
+        this.threshold = threshold;
+        this.mean = mean;
+        this.std = std;
+        this.edgeCount = edgeCount;
+        this.updatedAt = LocalDateTime.now();
+    }
+}
