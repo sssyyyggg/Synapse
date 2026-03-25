@@ -7,7 +7,12 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "user_private_threshold")
+@Table(
+        name = "user_private_threshold",
+        uniqueConstraints = {
+                @UniqueConstraint(columnNames = "user_id")
+        }
+)
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @AllArgsConstructor
@@ -19,9 +24,9 @@ public class UserPrivateThreshold {
     @Column(name = "user_private_threshold_id")
     private Long id;
 
-    // user_id FK
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
+    // user당 1개 → OneToOne
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = false, unique = true)
     private User user;
 
     @Column(name = "threshold", nullable = false)
@@ -39,15 +44,24 @@ public class UserPrivateThreshold {
     @Column(name = "updated_at", nullable = false)
     private LocalDateTime updatedAt;
 
-    // =======================
-    // 비즈니스 메서드
-    // =======================
+    // =========================
+    // lifecycle
+    // =========================
 
-    public void updateThreshold(double threshold, double mean, double std, long edgeCount) {
+    @PrePersist
+    @PreUpdate
+    public void updateTimestamp() {
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    // =========================
+    // business logic
+    // =========================
+
+    public void update(double threshold, double mean, double std, long edgeCount) {
         this.threshold = threshold;
         this.mean = mean;
         this.std = std;
         this.edgeCount = edgeCount;
-        this.updatedAt = LocalDateTime.now();
     }
 }
