@@ -1,13 +1,18 @@
 from datetime import datetime
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class EmbeddingGeneratedEvent(BaseModel):
-    event_id: str
-    event_type: str
-    user_id: int
-    note_id: int
-    occurred_at: datetime
+    model_config = ConfigDict(populate_by_name=True)
+
+    event_id: str = Field(alias="eventId")
+    event_type: str = Field(alias="eventType")
+    user_id: int = Field(alias="userId")
+    note_id: int = Field(alias="noteId")
+    occurred_at: datetime = Field(alias="generatedAt")
+
+    embedding_version: str | None = Field(default=None, alias="embeddingVersion")
+    summary_model_version: str | None = Field(default=None, alias="summaryModelVersion")
 
 
 class SimilarityEdgeGeneratedEvent(BaseModel):
