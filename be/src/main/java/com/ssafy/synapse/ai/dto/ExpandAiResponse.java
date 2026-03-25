@@ -14,7 +14,11 @@ public record ExpandAiResponse(
 
         @Schema(description = "계산된 간선 목록 (threshold 이상만 포함)")
         @NotNull
-        List<AiEdge> edges
+        List<AiEdge> edges,
+
+        @Schema(description = "간선 연결 임계치 (threshold)")
+        @NotNull
+        Double threshold
 
 ) {
 
