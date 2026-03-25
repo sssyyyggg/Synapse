@@ -1,5 +1,9 @@
 package com.ssafy.synapse.domain.graph.service;
 
+import com.ssafy.synapse.domain.cluster.entity.Cluster;
+import com.ssafy.synapse.domain.cluster.entity.ClusteringSession;
+import com.ssafy.synapse.domain.cluster.repository.ClusterRepository;
+import com.ssafy.synapse.domain.cluster.repository.ClusteringSessionRepository;
 import com.ssafy.synapse.domain.note.service.NoteService;
 import com.ssafy.synapse.domain.graph.dto.request.ManualEdgeRequest;
 
@@ -35,14 +39,13 @@ import java.util.stream.Collectors;
 @Transactional
 public class ExpandService {
 
-    private static final double CONNECT_THRESHOLD = 0.75; // 간선 연결 임계치
-    private static final double APPEAR_THRESHOLD = 0.4; // 노드 등장 임계치
-
     private final NoteRepository noteRepository;
     private final NoteClusterMappingRepository mappingRepository;
     private final EdgeSessionRepository edgeSessionRepository;
+    private final ClusteringSessionRepository clusteringSessionRepository;
     private final EdgeRepository edgeRepository;
     private final GraphRepository graphRepository;
+    private final ClusterRepository clusterRepository;
     private final NoteService noteService;
     private final GraphService graphService;
     private final CalcClient fastApiClient;
@@ -59,13 +62,34 @@ public class ExpandService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
 
         // 2. cluster 조회
-        NoteClusterMapping mapping = mappingRepository.findByNote_NoteId(baseNote.getNoteId())
+
+        // (1) 최신 public clustering session 조회
+        ClusteringSession session = clusteringSessionRepository
+                .findTopByUserUserIdIsNullAndIsActiveTrueOrderByCreatedAtDesc()
+                .orElseThrow(() -> new BusinessException(ErrorCode.CLUSTER_SESSION_NOT_FOUND));
+
+        // (2) 해당 session의 clusterId 리스트 조회
+        List<Long> clusterIds = clusterRepository
+                .findBySessionSessionId(session.getSessionId()).stream()
+                .map(Cluster::getClusterId)
+                .toList();
+
+        if (clusterIds.isEmpty()) {
+            throw new BusinessException(ErrorCode.CLUSTER_NOT_FOUND);
+        }
+
+        // (3) baseNote가 속한 cluster 찾기 (public cluster만 필터링)
+        NoteClusterMapping targetMapping = mappingRepository
+                .findByNote_NoteId(baseNote.getNoteId()).stream()
+                .filter(m -> clusterIds.contains(m.getCluster().getClusterId()))
+                .findFirst()
                 .orElseThrow(() -> new BusinessException(ErrorCode.CLUSTER_NOT_FOUND));
 
-        Long clusterId = mapping.getCluster().getClusterId();
+        Long clusterId = targetMapping.getCluster().getClusterId();
 
-        // 3. cluster 내 후보 노트 조회 (같은 클러스터에 속한 노트)
-        List<Long> candidateNoteIds = mappingRepository.findByClusterClusterId(clusterId).stream()
+        // 3. 해당 cluster에 속한 noteId 리스트 조회
+        List<Long> candidateNoteIds = mappingRepository
+                .findByClusterClusterId(clusterId).stream()
                 .map(m -> m.getNote().getNoteId())
                 .filter(id -> !id.equals(baseNote.getNoteId()))
                 .toList();
@@ -77,12 +101,12 @@ public class ExpandService {
         // 4. FastAPI 요청 DTO
         ExpandAiRequest aiRequest = new ExpandAiRequest(
                 baseNote.getNoteId(),
-                candidateNoteIds,
-                APPEAR_THRESHOLD
+                candidateNoteIds
         );
 
-        // 5. FastAPI에 요청 보내기
+        // 5. FastAPI에 요청 보내고 응답 받기
         ExpandAiResponse aiResponse = fastApiClient.expand(aiRequest);
+        Double CONNECT_THRESHOLD = aiResponse.threshold();
 
         // 6. EdgeSession 생성
         EdgeSession edgeSession = EdgeSession.create(baseNote.getUser());
@@ -127,7 +151,6 @@ public class ExpandService {
 
         // 등장 임계치(APPEAR_THRESHOLD)를 넘은 노트들에 필요한 정보를 추가하여 리스트에 저장
         List<ExpandNodeDto> nodes = aiResponse.nodes().stream()
-                .filter(n -> n.similarity() >= APPEAR_THRESHOLD)
                 .map(n -> {
                     Note note = noteMap.get(n.noteId());
                     Long authorId = note != null ? note.getUser().getUserId() : null;
@@ -148,7 +171,6 @@ public class ExpandService {
 
         // 연결 임계치(CONNECT_THRESHOLD)를 넘고 등장하는 노드들 사이를 연결하는 간선만 필터링 후 리스트로 저장
         List<GraphEdgeDto> edgeDtos = aiResponse.edges().stream()
-                .filter(e -> e.similarity() >= CONNECT_THRESHOLD)
                 .filter(e -> validNodeIds.contains(e.fromNoteId())
                           && validNodeIds.contains(e.toNoteId()))
                 .map(e -> GraphEdgeDto.candidate(
