@@ -36,3 +36,9 @@ export const changePassword = async (userId: number, data: PasswordChangeRequest
     body: JSON.stringify(data),
   });
 };
+
+export const withdrawUser = async (userId: number) => {
+  return apiClient<void>(`/api/users/${userId}`, {
+    method: 'DELETE',
+  });
+};
