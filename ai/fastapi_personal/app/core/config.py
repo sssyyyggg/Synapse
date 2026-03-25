@@ -2,14 +2,11 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-
+from pydantic_settings import BaseSettings
 
 @dataclass(frozen=True)
-class Settings:
-    from pydantic_settings import BaseSettings
-
-
 class Settings(BaseSettings):
+    
     APP_HOST: str = os.getenv("APP_HOST", "0.0.0.0")
     APP_PORT: int = int(os.getenv("APP_PORT", 8002))
 
