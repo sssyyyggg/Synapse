@@ -59,4 +59,13 @@ public class User {
     public void updatePassword(String password) {
         this.password = password;
     }
+
+    public void withdraw() {
+        this.deletedAt = LocalDateTime.now();
+        this.email = this.email + "_DELETED_" + System.currentTimeMillis();
+        this.nickname = "탈퇴한 사용자";
+        this.password = null;
+        this.profileImage = null;
+        this.socialUserId = null;
+    }
 }
