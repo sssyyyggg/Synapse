@@ -26,6 +26,7 @@ const WorkspacePage = () => {
   const [openNoteIds, setOpenNoteIds] = useState<string[]>([]);
   const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number } | null>(null);
   const [flashingNodeId, setFlashingNodeId] = useState<string | null>(null);
+  const [expandedNotesData, setExpandedNotesData] = useState<{ core?: any, publicNotes?: any[] } | null>(null);
 
   const [openNotesData, setOpenNotesData] = useState<Record<string, NoteResponse>>({});
 
@@ -48,6 +49,22 @@ const WorkspacePage = () => {
 
   // Prepare nodes for GraphView
   const nodesForGraph: { id: string, noteId: string | null, title: string, isCore?: boolean }[] = [];
+  
+  // Custom sidebar categories for Expand view
+  const sidebarCategories = relatedNodeState && expandedNotesData
+    ? [
+        {
+          categoryId: -1,
+          categoryName: 'Core Note',
+          notes: expandedNotesData.core ? [expandedNotesData.core] : []
+        },
+        {
+          categoryId: -2,
+          categoryName: 'Discovered Notes',
+          notes: expandedNotesData.publicNotes || []
+        }
+      ]
+    : categories;
   
   // First map all nodes from personalGraph API (which have nodeId and maybe noteId)
   graphNodes.forEach((gn: any) => {
@@ -316,7 +333,8 @@ const WorkspacePage = () => {
       <WorkspaceSidebar
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
-        categories={categories}
+        categories={sidebarCategories as any}
+        isExpandedView={!!relatedNodeState}
         onNoteSelect={handleNoteSelect}
         onRefresh={() => queryClient.invalidateQueries({ queryKey: ['categories'] })}
         onCreateNoteInCategory={handleCreateNoteInCategory}
@@ -344,7 +362,12 @@ const WorkspacePage = () => {
                   nodeId={relatedNodeState.id}
                   originX={relatedNodeState.x}
                   originY={relatedNodeState.y}
-                  onBack={() => setRelatedNodeState(null)}
+                  onBack={() => {
+                    setRelatedNodeState(null);
+                    setExpandedNotesData(null);
+                  }}
+                  onDataLoaded={(core, publicNotes) => setExpandedNotesData({ core, publicNotes })}
+                  onNoteSelect={handleNoteSelect}
                 />
               ) : (
                 <WorkspaceGraphView

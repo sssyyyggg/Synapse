@@ -64,7 +64,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
   const [bigBangState, setBigBangState] = useState<{ active: boolean, x?: number, y?: number, localX?: number, localY?: number, nodeId?: string }>({ active: false });
 
-  const handleShowRelatedClick = (nodeId: string) => {
+  const handleShowRelatedClick = (graphNodeId: string, dbNoteId: string) => {
     if (selectedNodeRef.current && transformRef.current && containerRef.current && svgSelectionRef.current && zoomBehaviorRef.current) {
       const width = containerRef.current.clientWidth;
       const height = containerRef.current.clientHeight;
@@ -103,7 +103,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
           // Only transition the color to white so it seamlessly blends with the next core node.
           d3.select(containerRef.current)
-            .select(`.node-circle-${nodeId}`)
+            .select(`.node-circle-${graphNodeId}`)
             .transition()
             .duration(1900)
             .ease(d3.easeExpIn)
@@ -112,7 +112,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
           // Fade out the node's title text so the camera doesn't zoom into giant text
           d3.select(containerRef.current)
-            .select(`.node-text-${nodeId}`)
+            .select(`.node-text-${graphNodeId}`)
             .transition()
             .duration(1200)
             .style('opacity', 0);
@@ -124,7 +124,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
              y: rect.top + centerY, 
              localX: centerX, 
              localY: centerY, 
-             nodeId 
+             nodeId: dbNoteId
           });
         });
     }
@@ -426,7 +426,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .selectAll('.selection-bubble')
       .transition()
       .duration(300)
-      .ease(d3.easeBackOut.overshoot(1.5)) // Bouncy pop-out effect
+      .ease(d3.easeCubicOut) // Removed overshoot to prevent negative radius error
       .style('opacity', (d: any) => {
         if (d.isCore) return 0;
         const isSelected = isMultiSelectMode 
@@ -553,7 +553,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
               <button 
                 className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
                 title="View Related Notes"
-                onClick={() => handleShowRelatedClick(selectedNodeId)}
+                onClick={() => {
+                  if (selectedNodeRef.current && selectedNodeRef.current.noteId) {
+                    handleShowRelatedClick(selectedNodeId, selectedNodeRef.current.noteId);
+                  }
+                }}
               >
                 <span className="text-[16px]">🌐</span>
               </button>
