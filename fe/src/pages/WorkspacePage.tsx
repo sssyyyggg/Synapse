@@ -374,7 +374,13 @@ const WorkspacePage = () => {
                   nodesData={nodesForGraph}
                   edgesData={graphEdges}
                   onNoteSelect={handleNoteSelect}
-                  onShowRelated={(nodeId, x, y) => setRelatedNodeState({ id: nodeId, x, y })}
+                  onShowRelated={(nodeId, x, y) => {
+                    if (String(nodeId).startsWith('temp-')) {
+                      showAlert('저장되지 않은 노트는 연관 탐색을 할 수 없습니다.', 'error');
+                      return;
+                    }
+                    setRelatedNodeState({ id: nodeId, x, y });
+                  }}
                   flashingNodeId={flashingNodeId}
                   onManualConnect={handleManualConnect}
                   onLLMComplete={handleLLMComplete}
