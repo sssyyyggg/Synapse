@@ -60,6 +60,8 @@ public class NoteService {
     private final ClusterRepository clusterRepository;
     private final NoteClusterMappingRepository mappingRepository;
 
+    private final org.springframework.data.redis.core.RedisTemplate<String, Object> redisTemplate;
+
     public NoteResponse createNote(Long userId, NoteCreateRequest request) {
 
         User user = userRepository.findById(userId)
@@ -108,6 +110,8 @@ public class NoteService {
         // 이벤트 발행
         sendNoteCreatedEvent(note);
 
+        redisTemplate.delete("personal-graph:user:" + userId);
+
         return NoteResponse.from(note);
     }
 
@@ -120,6 +124,8 @@ public class NoteService {
         manualDisconnectRepository.deleteAllByNote1IdOrNote2Id(noteId, noteId);
 
         note.softDelete();
+
+        redisTemplate.delete("personal-graph:user:" + userId);
     }
 
     public NoteResponse updateVisibility(Long noteId, Long userId, NoteVisibilityRequest request) {
@@ -139,6 +145,8 @@ public class NoteService {
                 handlePublicToPrivate(note);
             }
         }
+
+        redisTemplate.delete("personal-graph:user:" + userId);
 
         return NoteResponse.from(note);
     }
@@ -228,6 +236,8 @@ public class NoteService {
         }
 
         note.updateCategory(category);
+
+        redisTemplate.delete("personal-graph:user:" + userId);
 
         return NoteResponse.from(note);
     }
@@ -356,5 +366,7 @@ public class NoteService {
 
             note.softDelete(); // deleted_at = now
         }
+
+        redisTemplate.delete("personal-graph:user:" + userId);
     }
 }

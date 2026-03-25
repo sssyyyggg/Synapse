@@ -42,7 +42,7 @@ public class NoteResponse {
                 .category(
                         note.getCategory() != null
                                 ? note.getCategory().getCategoryName()
-                                : null
+                                : "미분류"
                 )
                 .visibility(note.getVisibility())
                 .createdAt(note.getCreatedAt())

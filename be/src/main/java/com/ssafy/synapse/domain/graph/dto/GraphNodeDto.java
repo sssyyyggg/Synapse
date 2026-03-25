@@ -19,6 +19,13 @@ public record GraphNodeDto(
         Long noteId,
 
         @Schema(
+                description = "노드 ID (프론트 통신용 Alias)",
+                example = "15",
+                requiredMode = Schema.RequiredMode.REQUIRED
+        )
+        Long nodeId,
+
+        @Schema(
                 description = "노트 제목",
                 example = "Spring Boot 트랜잭션 정리",
                 requiredMode = Schema.RequiredMode.REQUIRED
@@ -54,10 +61,11 @@ public record GraphNodeDto(
     public static GraphNodeDto from(Note note, Long clusterId) {
         return new GraphNodeDto(
                 note.getNoteId(),
+                note.getNoteId(),
                 note.getTitle(),
                 clusterId,
                 note.getIsCore(),
-                note.getCategory().getCategoryId(),
+                note.getCategory() != null ? note.getCategory().getCategoryId() : -1L,
                 note.getCreatedAt()
         );
     }

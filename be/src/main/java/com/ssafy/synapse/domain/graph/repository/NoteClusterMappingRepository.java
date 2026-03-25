@@ -17,8 +17,12 @@ public interface NoteClusterMappingRepository extends JpaRepository<NoteClusterM
     // 특정 클러스터에 속한 노트 조회
     List<NoteClusterMapping> findByClusterClusterId(Long clusterId);
 
-    // 여러 클러스터에 속한 노트 조회 (N+1 방지)
-    List<NoteClusterMapping> findByClusterClusterIdIn(List<Long> clusterIds);
+    // 여러 클러스터에 속한 노트 조회 (N+1 및 이너 조인 누락 방지)
+    @Query("SELECT ncm FROM NoteClusterMapping ncm " +
+           "JOIN FETCH ncm.note n " +
+           "LEFT JOIN FETCH n.category " +
+           "WHERE ncm.cluster.clusterId IN :clusterIds")
+    List<NoteClusterMapping> findByClusterClusterIdIn(@Param("clusterIds") List<Long> clusterIds);
 
     // 노트 아이디로 매핑 정보 조회
     Optional<NoteClusterMapping> findByNote_NoteId(Long noteId);
