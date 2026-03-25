@@ -77,6 +77,9 @@ public class Note {
         this.fromExpand = fromExpand;
     }
 
+    public void updateCategory(Category category) {
+        this.category = category;
+    }
     public static Note copyOf(User user, Note source) {
         Note note = new Note(
                 user,
