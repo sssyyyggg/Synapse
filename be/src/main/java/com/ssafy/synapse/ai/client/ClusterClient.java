@@ -29,7 +29,7 @@ public class ClusterClient {
         ClusterInferRequest request = new ClusterInferRequest(noteId);
 
         ClusterInferResponse response = webClient.post()
-                .uri(aiServerUrl + "/cluster/public/infer")
+                .uri(aiServerUrl + "/infer-cluster")
                 .header("X-API-KEY", apiKey)
                 .bodyValue(request)
                 .retrieve()

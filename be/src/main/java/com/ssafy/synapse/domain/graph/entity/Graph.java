@@ -37,10 +37,11 @@ public class Graph {
 
     private Double threshold; // 연결선을 표시할 최소 유사도 기준 (예: 0.75)
 
-    public static Graph create(User user, EdgeSession edgeSession, Long noteId, Double threshold) {
+    public static Graph create(User user, ClusteringSession session, EdgeSession edgeSession, Long noteId, Double threshold) {
         Graph graph = new Graph();
 
         graph.user = user;
+        graph.clusteringSession = session;
         graph.edgeSession = edgeSession;
 
         graph.noteId = noteId;

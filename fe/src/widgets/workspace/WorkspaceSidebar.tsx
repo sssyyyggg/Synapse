@@ -68,9 +68,10 @@ interface WorkspaceSidebarProps {
   onRefresh: () => void;
   onCreateNoteInCategory: (categoryId: number | null) => void;
   onDeleteNote: (noteId: number, noteTitle: string) => void;
+  isExpandedView?: boolean;
 }
 
-const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote }) => {
+const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote, isExpandedView }) => {
   const navigate = useNavigate();
   const logoutStore = useAuthStore(state => state.logout);
 
@@ -337,20 +338,16 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                     )}
                   </div>
                 </div>
-
-                {isCategoryExpanded(category.categoryId!.toString()) && (
-                  <div className="ml-5 flex flex-col pl-2 border-l border-white/10 space-y-0.5 text-slate-400">
-                    {category.notes.map(note => (
-                      <DraggableNote
-                        key={note.noteId}
-                        note={note}
-                        onSelect={() => onNoteSelect(note.noteId.toString())}
-                        onDelete={() => onDeleteNote(note.noteId, note.title)}
-                      />
-                    ))}
-                  </div>
+                {!isExpandedView && (
+                  <button
+                    onClick={(e) => { e.stopPropagation(); onDeleteNote(note.noteId, note.title); }}
+                    className="hidden group-hover/note:flex items-center text-slate-500 hover:text-red-400 hover:bg-white/10 p-1 rounded transition-colors"
+                    title="노트 삭제"
+                  >
+                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                  </button>
                 )}
-              </DroppableFolder>
+              </div>
             ))}
 
             {/* Uncategorized Notes */}
