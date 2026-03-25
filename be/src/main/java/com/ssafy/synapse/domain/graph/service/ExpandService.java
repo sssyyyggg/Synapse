@@ -65,7 +65,7 @@ public class ExpandService {
 
         // (1) 최신 public clustering session 조회
         ClusteringSession session = clusteringSessionRepository
-                .findTopByUserIdIsNullAndIsActiveTrueOrderByCreatedAtDesc()
+                .findTopByUserUserIdIsNullAndIsActiveTrueOrderByCreatedAtDesc()
                 .orElseThrow(() -> new BusinessException(ErrorCode.CLUSTER_SESSION_NOT_FOUND));
 
         // (2) 해당 session의 clusterId 리스트 조회
