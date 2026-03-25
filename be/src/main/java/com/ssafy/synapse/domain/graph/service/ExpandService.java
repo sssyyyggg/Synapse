@@ -1,5 +1,9 @@
 package com.ssafy.synapse.domain.graph.service;
 
+import com.ssafy.synapse.domain.cluster.entity.Cluster;
+import com.ssafy.synapse.domain.cluster.entity.ClusteringSession;
+import com.ssafy.synapse.domain.cluster.repository.ClusterRepository;
+import com.ssafy.synapse.domain.cluster.repository.ClusteringSessionRepository;
 import com.ssafy.synapse.domain.note.service.NoteService;
 import com.ssafy.synapse.domain.graph.dto.request.ManualEdgeRequest;
 
@@ -41,8 +45,10 @@ public class ExpandService {
     private final NoteRepository noteRepository;
     private final NoteClusterMappingRepository mappingRepository;
     private final EdgeSessionRepository edgeSessionRepository;
+    private final ClusteringSessionRepository clusteringSessionRepository;
     private final EdgeRepository edgeRepository;
     private final GraphRepository graphRepository;
+    private final ClusterRepository clusterRepository;
     private final NoteService noteService;
     private final GraphService graphService;
     private final CalcClient fastApiClient;
@@ -59,13 +65,34 @@ public class ExpandService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOTE_NOT_FOUND));
 
         // 2. cluster 조회
-        NoteClusterMapping mapping = mappingRepository.findByNote_NoteId(baseNote.getNoteId())
+
+        // (1) 최신 public clustering session 조회
+        ClusteringSession session = clusteringSessionRepository
+                .findTopByUserIdIsNullAndIsActiveTrueOrderByCreatedAtDesc()
+                .orElseThrow(() -> new BusinessException(ErrorCode.CLUSTER_SESSION_NOT_FOUND));
+
+        // (2) 해당 session의 clusterId 리스트 조회
+        List<Long> clusterIds = clusterRepository
+                .findBySessionSessionId(session.getSessionId()).stream()
+                .map(Cluster::getClusterId)
+                .toList();
+
+        if (clusterIds.isEmpty()) {
+            throw new BusinessException(ErrorCode.CLUSTER_NOT_FOUND);
+        }
+
+        // (3) baseNote가 속한 cluster 찾기 (public cluster만 필터링)
+        NoteClusterMapping targetMapping = mappingRepository
+                .findByNote_NoteId(baseNote.getNoteId()).stream()
+                .filter(m -> clusterIds.contains(m.getCluster().getClusterId()))
+                .findFirst()
                 .orElseThrow(() -> new BusinessException(ErrorCode.CLUSTER_NOT_FOUND));
 
-        Long clusterId = mapping.getCluster().getClusterId();
+        Long clusterId = targetMapping.getCluster().getClusterId();
 
-        // 3. cluster 내 후보 노트 조회 (같은 클러스터에 속한 노트)
-        List<Long> candidateNoteIds = mappingRepository.findByClusterClusterId(clusterId).stream()
+        // 3. 해당 cluster에 속한 noteId 리스트 조회
+        List<Long> candidateNoteIds = mappingRepository
+                .findByClusterClusterId(clusterId).stream()
                 .map(m -> m.getNote().getNoteId())
                 .filter(id -> !id.equals(baseNote.getNoteId()))
                 .toList();
