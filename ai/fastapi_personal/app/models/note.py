@@ -7,5 +7,5 @@ class Note(Base):
 
     note_id = Column(BigInteger, primary_key=True, index=True)
     user_id = Column(BigInteger, nullable=False, index=True)
-    created_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, nullable=False)
     deleted_at = Column(DateTime, nullable=True)

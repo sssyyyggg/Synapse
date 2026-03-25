@@ -18,6 +18,15 @@ class PersonalAnalysisService:
         self.clustering_service = ClusteringService()
         self.similarity_service = SimilarityService()
 
+    def _validate_embedding(self, embedding: list[float], note_id: int) -> None:
+        if not isinstance(embedding, list):
+            raise ValueError(f"invalid embedding type for note_id={note_id}")
+        if len(embedding) == 0:
+            raise ValueError(f"empty embedding for note_id={note_id}")
+        for x in embedding:
+            if not isinstance(x, (int, float)):
+                raise ValueError(f"non-numeric embedding value for note_id={note_id}")
+
     def process_embedding_generated(self, db: Session, event: EmbeddingGeneratedEvent) -> dict:
         note = self.note_repo.get_note_by_id(db, event.note_id)
         if note is None:
@@ -33,11 +42,12 @@ class PersonalAnalysisService:
             raise ValueError(f"Embedding not found for note_id={event.note_id}")
 
         new_embedding = embedding_row.embed1
-
-        assigned_cluster_id: int | None = None
-        assignment_distance: float | None = None
+        self._validate_embedding(new_embedding, event.note_id)
 
         clustering_session = self.clustering_repo.get_active_session_by_user_id(db, event.user_id)
+        assigned_cluster_id = None
+        assignment_distance = None
+
         if clustering_session is not None:
             clusters = self.clustering_repo.get_clusters_by_session_id(db, clustering_session.session_id)
             if clusters:
@@ -46,6 +56,7 @@ class PersonalAnalysisService:
                     clusters=clusters,
                     normalize=False,
                 )
+
                 self.clustering_repo.upsert_note_cluster_mapping(
                     db=db,
                     note_id=event.note_id,
@@ -56,8 +67,9 @@ class PersonalAnalysisService:
 
         if active_edge_session is None:
             mode = "full"
-
             all_note_embeddings = self.note_repo.get_user_note_embeddings(db, event.user_id)
+            for note_id, emb in all_note_embeddings:
+                self._validate_embedding(emb, note_id)
 
             self.edge_repo.deactivate_active_edge_sessions(db, event.user_id)
             new_edge_session = self.edge_repo.create_edge_session(db, event.user_id)
@@ -88,12 +100,13 @@ class PersonalAnalysisService:
 
         else:
             mode = "incremental"
-
             existing_embeddings = self.note_repo.get_user_note_embeddings_excluding_note(
                 db=db,
                 user_id=event.user_id,
                 exclude_note_id=event.note_id,
             )
+            for note_id, emb in existing_embeddings:
+                self._validate_embedding(emb, note_id)
 
             new_scores = self.similarity_service.score_new_note_against_existing(
                 new_note_id=event.note_id,
