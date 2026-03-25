@@ -33,7 +33,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional
@@ -68,11 +70,15 @@ public class ExpandService {
                 .findTopByUserUserIdIsNullAndIsActiveTrueOrderByCreatedAtDesc()
                 .orElseThrow(() -> new BusinessException(ErrorCode.CLUSTER_SESSION_NOT_FOUND));
 
+        log.info("🔥 [Expand] 가져온 최신 Public Session ID: {}", session.getSessionId());
+
         // (2) 해당 session의 clusterId 리스트 조회
         List<Long> clusterIds = clusterRepository
                 .findBySessionSessionId(session.getSessionId()).stream()
                 .map(Cluster::getClusterId)
                 .toList();
+
+        log.info("🔥 [Expand] 세션({}) 내 클러스터 개수: {}개", session.getSessionId(), clusterIds.size());
 
         if (clusterIds.isEmpty()) {
             throw new BusinessException(ErrorCode.CLUSTER_NOT_FOUND);
@@ -86,6 +92,8 @@ public class ExpandService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.CLUSTER_NOT_FOUND));
 
         Long clusterId = targetMapping.getCluster().getClusterId();
+
+        log.info("🔥 [Expand] 노트({})가 속한 Cluster ID: {} 발견!", baseNote.getNoteId(), clusterId);
 
         // 3. 해당 cluster에 속한 noteId 리스트 조회
         List<Long> candidateNoteIds = mappingRepository
