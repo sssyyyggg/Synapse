@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuthStore } from '../../shared/store/authStore';
 import { useAlertStore } from '../../shared/store/alertStore';
 import { getUserInfo, updateUserInfo, changePassword, type UserResponse } from '../../shared/api/user';
@@ -121,16 +122,16 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
 
   if (!isOpen) return null;
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-[5000] flex items-center justify-center p-4">
-      {/* Backdrop */}
+      {/* Backdrop (Transparent for full visibility) */}
       <div
-        className="absolute inset-0 bg-[#030712]/80 backdrop-blur-sm transition-opacity"
+        className="absolute inset-0 bg-transparent transition-opacity"
         onClick={onClose}
       />
 
       {/* Modal Box */}
-      <div className="relative w-full max-w-md bg-slate-900/80 backdrop-blur-xl border border-white/10 rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.6)] overflow-hidden flex flex-col transform transition-all">
+      <div className="relative w-full max-w-xl bg-slate-900/80 backdrop-blur-xl border border-white/10 rounded-xl shadow-[0_8px_32px_rgba(0,0,0,0.6)] overflow-hidden flex flex-col transform transition-all">
 
         {/* Glow Accents */}
         <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[60%] h-[1px] opacity-80" style={{ background: 'linear-gradient(90deg, transparent, #3b82f6, transparent)' }} />
@@ -293,7 +294,8 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
           animation: fadeIn 0.3s ease-out forwards;
         }
       `}</style>
-    </div>
+    </div>,
+    document.body
   );
 };
 
