@@ -186,10 +186,10 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
     // Connect links based on backend edge data
     const links: GraphLink[] = edgesData
-      .filter(edge => edge && edge.source != null && edge.target != null)
-      .map(edge => ({
-        source: edge.source.toString(),
-        target: edge.target.toString()
+      .filter((edge: any) => edge && edge.sourceNoteId != null && edge.targetNoteId != null)
+      .map((edge: any) => ({
+        source: edge.sourceNoteId.toString(),
+        target: edge.targetNoteId.toString()
       }));
 
     const svg = d3.select(containerRef.current)
