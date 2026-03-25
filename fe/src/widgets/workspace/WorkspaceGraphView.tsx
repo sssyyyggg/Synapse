@@ -6,8 +6,8 @@ import LLMBottomPanel from './LLMBottomPanel';
 
 // Types for D3 simulation
 interface GraphNodeData {
-  id: string; // The backend graph DB nodeId
-  noteId: string | null; // The RDBMS noteId
+  id: string; // Backend personal graph node identity, currently noteId-based
+  noteId: string | null;
   title: string;
   isCore?: boolean;
 }
@@ -27,9 +27,9 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
 
 interface WorkspaceGraphViewProps {
   nodesData: GraphNodeData[];
-  edgesData?: { source: string; target: string }[];
+  edgesData?: { sourceNoteId: number; targetNoteId: number }[];
   onNoteSelect: (noteId: string) => void;
-  onShowRelated: (nodeId: string, x?: number, y?: number) => void;
+  onShowRelated: (noteId: string, x?: number, y?: number) => void;
   flashingNodeId?: string | null;
   onManualConnect?: (nodeIds: string[]) => void;
   onLLMComplete?: (title: string, content: string, sourceNodeIds: string[]) => void;
@@ -186,8 +186,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     
     // Connect links based on backend edge data
     const links: GraphLink[] = edgesData.map(edge => ({
-      source: edge.source.toString(),
-      target: edge.target.toString()
+      source: edge.sourceNoteId.toString(),
+      target: edge.targetNoteId.toString()
     }));
 
     const svg = d3.select(containerRef.current)

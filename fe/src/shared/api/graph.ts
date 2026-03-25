@@ -7,19 +7,23 @@ export interface ManualEdgeRequest {
 }
 
 export interface NodeResponse {
-  nodeId: number;
-  noteId: number | null;
+  noteId: number;
   title: string;
+  clusterId: number | null;
   isCore: boolean;
+  categoryId: number | null;
+  createdAt: string;
 }
 
 export interface EdgeResponse {
-  source: string; // From backend: maybe a string representation of ID, but we map to D3 string
-  target: string;
+  edgeId: number | null;
+  sourceNoteId: number;
+  targetNoteId: number;
+  similarity: number | null;
+  type: 'AUTO' | 'MANUAL' | 'CANDIDATE';
 }
 
 export interface PersonalGraphResponse {
-  userId: number;
   nodes: NodeResponse[];
   edges: EdgeResponse[];
 }
