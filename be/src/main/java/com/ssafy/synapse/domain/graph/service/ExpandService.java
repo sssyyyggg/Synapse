@@ -39,9 +39,6 @@ import java.util.stream.Collectors;
 @Transactional
 public class ExpandService {
 
-    private static final double CONNECT_THRESHOLD = 0.75; // 간선 연결 임계치
-    private static final double APPEAR_THRESHOLD = 0.4; // 노드 등장 임계치
-
     private final NoteRepository noteRepository;
     private final NoteClusterMappingRepository mappingRepository;
     private final EdgeSessionRepository edgeSessionRepository;
@@ -104,12 +101,12 @@ public class ExpandService {
         // 4. FastAPI 요청 DTO
         ExpandAiRequest aiRequest = new ExpandAiRequest(
                 baseNote.getNoteId(),
-                candidateNoteIds,
-                APPEAR_THRESHOLD
+                candidateNoteIds
         );
 
-        // 5. FastAPI에 요청 보내기
+        // 5. FastAPI에 요청 보내고 응답 받기
         ExpandAiResponse aiResponse = fastApiClient.expand(aiRequest);
+        Double CONNECT_THRESHOLD = aiResponse.threshold();
 
         // 6. EdgeSession 생성
         EdgeSession edgeSession = EdgeSession.create(baseNote.getUser());
@@ -154,7 +151,6 @@ public class ExpandService {
 
         // 등장 임계치(APPEAR_THRESHOLD)를 넘은 노트들에 필요한 정보를 추가하여 리스트에 저장
         List<ExpandNodeDto> nodes = aiResponse.nodes().stream()
-                .filter(n -> n.similarity() >= APPEAR_THRESHOLD)
                 .map(n -> {
                     Note note = noteMap.get(n.noteId());
                     Long authorId = note != null ? note.getUser().getUserId() : null;
@@ -175,7 +171,6 @@ public class ExpandService {
 
         // 연결 임계치(CONNECT_THRESHOLD)를 넘고 등장하는 노드들 사이를 연결하는 간선만 필터링 후 리스트로 저장
         List<GraphEdgeDto> edgeDtos = aiResponse.edges().stream()
-                .filter(e -> e.similarity() >= CONNECT_THRESHOLD)
                 .filter(e -> validNodeIds.contains(e.fromNoteId())
                           && validNodeIds.contains(e.toNoteId()))
                 .map(e -> GraphEdgeDto.candidate(
