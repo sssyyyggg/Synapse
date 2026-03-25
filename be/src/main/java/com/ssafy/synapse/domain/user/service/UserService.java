@@ -4,6 +4,7 @@ import com.ssafy.synapse.domain.user.dto.PasswordChangeRequest;
 import com.ssafy.synapse.domain.user.dto.UserResponse;
 import com.ssafy.synapse.domain.user.dto.UserUpdateRequest;
 import com.ssafy.synapse.domain.user.entity.User;
+import com.ssafy.synapse.domain.user.repository.RefreshTokenRepository;
 import com.ssafy.synapse.domain.user.repository.UserRepository;
 import com.ssafy.synapse.global.exception.BusinessException;
 import com.ssafy.synapse.global.exception.ErrorCode;
@@ -20,6 +21,7 @@ import org.springframework.util.StringUtils;
 public class UserService {
 
     private final UserRepository userRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
 
     public UserResponse getUserInfo(Long userId) {
@@ -56,6 +58,24 @@ public class UserService {
         }
 
         user.updatePassword(passwordEncoder.encode(request.newPassword()));
+    }
+
+    @Transactional
+    public void withdraw(Long userId) {
+        validateUserAuthority(userId);
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+
+        // 이미 탈퇴한 사용자인지 체크
+        if (user.getDeletedAt() != null) {
+            throw new BusinessException(ErrorCode.USER_NOT_FOUND);
+        }
+
+        // 1. 유저 정보 익명화 (Soft Delete)
+        user.withdraw();
+
+        // 2. Refresh Token 삭제 (즉시 로그아웃)
+        refreshTokenRepository.deleteByUser(user);
     }
 
     private void validateUserAuthority(Long userId) {
