@@ -28,6 +28,7 @@ const WorkspacePage = () => {
 
 
   const [openNotesData, setOpenNotesData] = useState<Record<string, NoteResponse>>({});
+  const [originalNotesData, setOriginalNotesData] = useState<Record<string, NoteResponse>>({});
 
   // 1. Fetch Categories via React Query
   const { data: categoryData } = useQuery({
@@ -110,6 +111,7 @@ const WorkspacePage = () => {
         const res = await getNote(Number(noteIdStr));
         if (res.success) {
           setOpenNotesData(prev => ({ ...prev, [noteIdStr]: res.data }));
+          setOriginalNotesData(prev => ({ ...prev, [noteIdStr]: res.data }));
         }
       } catch (e) {
         console.error('Failed to fetch note detail', e);
@@ -117,13 +119,31 @@ const WorkspacePage = () => {
     }
   };
 
-  const handleTabClose = (tabId: string, e: React.MouseEvent) => {
+  const handleTabClose = async (tabId: string, e: React.MouseEvent) => {
     e.stopPropagation();
 
+    const current = openNotesData[tabId];
+    const original = originalNotesData[tabId];
+    
+    // Check for differences or if it's a new unsaved note
+    const hasChanges = current && original && (current.title !== original.title || current.content !== original.content || current.categoryId !== original.categoryId);
+    const isNewDraft = current && current.noteId < 0;
+
+    if (hasChanges || isNewDraft) {
+      const confirmed = await useConfirmStore.getState().showConfirm(
+        "저장되지 않은 변경 사항이 있습니다. \n정말 이 탭을 닫으시겠습니까?"
+      );
+      if (!confirmed) return;
+    }
+
     // 임시 노트(Draft)인 상태에서 탭을 닫으면 메모리에서도 삭제
-    const isDraft = openNotesData[tabId] && openNotesData[tabId].noteId < 0;
-    if (isDraft) {
+    if (isNewDraft) {
       setOpenNotesData(prev => {
+        const newData = { ...prev };
+        delete newData[tabId];
+        return newData;
+      });
+      setOriginalNotesData(prev => {
         const newData = { ...prev };
         delete newData[tabId];
         return newData;
@@ -141,22 +161,23 @@ const WorkspacePage = () => {
   };
 
   const handleCloseEditor = () => {
-    if (activeTab !== 'graph') {
-      const currentNote = openNotesData[activeTab];
-      if (currentNote && currentNote.noteId < 0) {
-        setOpenNoteIds(prev => prev.filter(id => id !== activeTab));
-        setOpenNotesData(prev => {
-          const newData = { ...prev };
-          delete newData[activeTab];
-          return newData;
-        });
-        setActiveTab('graph');
-      }
-    }
     setEditorMode('hidden');
   };
 
-  const currentNote = activeTab !== 'graph' ? openNotesData[activeTab] || null : null;
+  const handleUpdateDraft = (noteId: number, title: string, content: string, categoryId?: number | null) => {
+    const idStr = noteId.toString();
+    setOpenNotesData(prev => {
+      if (!prev[idStr]) return prev;
+      // If nothing changed, return same instance to avoid re-renders
+      if (prev[idStr].title === title && prev[idStr].content === content && prev[idStr].categoryId === categoryId) return prev;
+      
+      const updatedNote = { ...prev[idStr], title, content };
+      if (categoryId !== undefined) updatedNote.categoryId = categoryId;
+      
+      return { ...prev, [idStr]: updatedNote };
+    });
+  };
+
 
   // Mutations for Notes -> Smartly invalidates cache
   const createNoteMutation = useMutation({
@@ -203,6 +224,12 @@ const WorkspacePage = () => {
             newData[newIdStr] = res.data;
             return newData;
           });
+          setOriginalNotesData(prev => {
+            const newData = { ...prev };
+            delete newData[noteId.toString()];
+            newData[newIdStr] = res.data;
+            return newData;
+          });
 
           setOpenNoteIds(prev => prev.map(id => id === noteId.toString() ? newIdStr : id));
           if (activeTab === noteId.toString()) {
@@ -214,6 +241,7 @@ const WorkspacePage = () => {
         const res = await updateNoteMutation.mutateAsync({ noteId, title, content });
         if (res.success) {
           setOpenNotesData(prev => ({ ...prev, [noteId]: res.data }));
+          setOriginalNotesData(prev => ({ ...prev, [noteId]: res.data }));
         }
       }
     } catch (e) {
@@ -311,6 +339,18 @@ const WorkspacePage = () => {
     }
   };
 
+  const activeNoteDraft = activeTab !== 'graph' ? openNotesData[activeTab] || null : null;
+  const activeNoteOriginal = activeTab !== 'graph' ? originalNotesData[activeTab] || null : null;
+  
+  // Calculate if current note is modified
+  const isModified = activeNoteDraft && activeNoteOriginal ? (
+    activeNoteDraft.title !== activeNoteOriginal.title ||
+    activeNoteDraft.content !== activeNoteOriginal.content ||
+    activeNoteDraft.categoryId !== activeNoteOriginal.categoryId
+  ) : false;
+
+  const isNewNote = activeNoteDraft ? activeNoteDraft.noteId < 0 : false;
+
   return (
     <div className="w-full h-screen flex bg-gradient-to-br from-[#030712] via-[#0f172a] to-[#1e1b4b] text-slate-200 overflow-hidden relative">
       <WorkspaceSidebar
@@ -363,7 +403,9 @@ const WorkspacePage = () => {
             mode={editorMode}
             onToggleFullWidth={handleToggleEditorFullWidth}
             onCloseEditor={handleCloseEditor}
-            note={currentNote}
+            note={activeNoteDraft}
+            isDirty={isModified || isNewNote}
+            onUpdateDraft={handleUpdateDraft}
             onSaveNote={handleSaveNote}
             onDeleteNote={handleDeleteNote}
           />

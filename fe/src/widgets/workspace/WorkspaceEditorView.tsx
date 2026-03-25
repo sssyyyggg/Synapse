@@ -19,11 +19,13 @@ interface WorkspaceEditorViewProps {
   onToggleFullWidth: () => void;
   onCloseEditor: () => void;
   note?: NoteResponse | null;
+  isDirty?: boolean;
+  onUpdateDraft?: (noteId: number, title: string, content: string, categoryId?: number | null) => void;
   onSaveNote: (noteId: number, title: string, content: string) => void;
   onDeleteNote?: (noteId: number) => void;
 }
 
-const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggleFullWidth, onCloseEditor, note, onSaveNote, onDeleteNote }) => {
+const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggleFullWidth, onCloseEditor, note, isDirty, onUpdateDraft, onSaveNote, onDeleteNote }) => {
   const [width, setWidth] = useState(500); // Initial side mode width
   const isResizing = useRef(false);
   const queryClient = useQueryClient();
@@ -47,6 +49,9 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const markdown = (editor.storage as any).markdown.getMarkdown();
       setLocalContent(markdown);
+      if (note && onUpdateDraft) {
+        onUpdateDraft(note.noteId, localTitle, markdown, note.categoryId);
+      }
     },
   });
 
@@ -60,9 +65,6 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
       }
     }
   }, [note?.noteId, editor]);
-
-  // Check for unsaved changes
-  const hasChanges = note ? (localTitle !== note.title || localContent !== note.content) : false;
 
 
   useEffect(() => {
@@ -111,13 +113,25 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
 
   const handleUpdateCategory = (catId: number | null) => {
     if (note) {
-      updateCategoryMutation.mutate(catId);
+      // Update parent draft immediately for instant UI feedback
+      if (onUpdateDraft) {
+        onUpdateDraft(note.noteId, localTitle, localContent, catId);
+      }
+      
+      // If saved note, update server too
+      if (note.noteId >= 0) {
+        updateCategoryMutation.mutate(catId);
+      } else {
+        setIsCategoryPickerOpen(false);
+      }
     }
   };
 
+  // Find which category this note belongs to by searching the categories array
+  // If not found (e.g. newly created draft), fall back to the note property itself
   const currentCategory = allCategories.find(c => 
     c.notes.some(n => n.noteId === note?.noteId)
-  );
+  ) || allCategories.find(c => c.categoryId === note?.categoryId);
 
   const isHidden = mode === 'hidden';
   const isFull = mode === 'full';
@@ -130,7 +144,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
   };
 
   const handleClose = async () => {
-    if (hasChanges) {
+    if (isDirty) {
       const confirmed = await useConfirmStore.getState().showConfirm(
         "저장되지 않은 변경 사항이 있습니다. \n정말 에디터를 닫으시겠습니까?"
       );
@@ -187,7 +201,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
             </button>
           </div>
           <div className="flex items-center space-x-2">
-            {hasChanges && note && (
+            {isDirty && note && (
               <button
                 onClick={() => onSaveNote(note.noteId, localTitle, localContent)}
                 className="px-3 py-1.5 bg-blue-500/20 hover:bg-blue-500/40 text-blue-400 border border-blue-500/50 rounded shadow-[0_0_15px_rgba(59,130,246,0.2)] transition-all text-xs font-semibold flex items-center"
@@ -220,17 +234,24 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
             <input
               type="text"
               value={localTitle}
-              onChange={(e) => setLocalTitle(e.target.value)}
+              onChange={(e) => {
+                const newTitle = e.target.value;
+                setLocalTitle(newTitle);
+                if (note && onUpdateDraft) {
+                  onUpdateDraft(note.noteId, newTitle, localContent, note.categoryId);
+                }
+              }}
               className="w-full text-4xl lg:text-5xl font-bold text-slate-100 mb-4 focus:outline-none placeholder-slate-700 bg-transparent tracking-tight"
               placeholder="제목 없는 문서"
             />
 
-            <div className="flex flex-wrap items-center gap-4 mb-8">
+            <div className="flex flex-col space-y-3 mb-8">
+              {/* Category Property */}
               <div className="flex items-center">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mr-3">분류</span>
+                <span className="text-[10px] w-16 font-bold text-slate-500 uppercase tracking-widest shrink-0">분류</span>
                 <div className="relative">
                   {currentCategory ? (
-                    <div className="flex items-center px-2 py-0.5 rounded border border-blue-500/30 bg-blue-500/15 text-blue-400 text-[11px] font-medium transition-all group/tag">
+                    <div className="flex items-center px-1.5 py-0.5 rounded border border-blue-500/20 bg-blue-500/10 text-blue-400 text-[11px] font-medium transition-all group/tag">
                       <span 
                         className="cursor-pointer hover:text-blue-300 hover:underline underline-offset-2"
                         onClick={() => setIsCategoryPickerOpen(!isCategoryPickerOpen)}
@@ -239,7 +260,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                       </span>
                       <button 
                         onClick={(e) => { e.stopPropagation(); handleUpdateCategory(null); }}
-                        className="ml-1.5 opacity-60 hover:opacity-100 hover:text-red-400 transition-all font-normal"
+                        className="ml-1 opacity-40 hover:opacity-100 hover:text-red-400 transition-all"
                         title="분류 제거"
                       >
                         <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
@@ -279,10 +300,12 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                 </div>
               </div>
 
-              <div className="h-3 w-[1px] bg-white/10" />
-
-              <div className="text-[10px] text-slate-500 uppercase tracking-widest font-medium">
-                Last updated: {new Date(note.updatedAt).toLocaleString()}
+              {/* Date Property */}
+              <div className="flex items-center">
+                <span className="text-[10px] w-16 font-bold text-slate-500 uppercase tracking-widest shrink-0">마지막 수정</span>
+                <span className="text-[10px] text-slate-400 font-medium">
+                  {new Date(note.updatedAt).toLocaleString()}
+                </span>
               </div>
             </div>
 
