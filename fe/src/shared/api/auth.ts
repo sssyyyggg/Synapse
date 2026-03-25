@@ -34,6 +34,14 @@ const handleResponse = async <T>(response: Response): Promise<ApiResponse<T>> =>
   return result;
 };
 
+export const checkEmail = async (email: string) => {
+  const response = await fetch(`/api/auth/check-email?email=${encodeURIComponent(email)}`, {
+    method: 'GET',
+    headers: { 'Content-Type': 'application/json' },
+  });
+  return handleResponse<boolean>(response);
+};
+
 export const signUp = async (data: SignUpRequest) => {
   const response = await fetch('/api/auth/signup', {
     method: 'POST',
