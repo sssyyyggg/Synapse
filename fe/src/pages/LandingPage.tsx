@@ -311,10 +311,10 @@ const LandingPage = () => {
                 setShowModalForm(false);
                 setAnimationStage('idle');
               }}
-              className="absolute -top-12 right-0 text-slate-500 hover:text-white transition-colors"
+              className="absolute -top-10 right-0 text-slate-400 hover:text-blue-400 transition-all duration-300 hover:scale-110 p-2"
             >
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              <svg className="w-6 h-6 drop-shadow-[0_0_8px_rgba(56,189,248,0.4)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
 
