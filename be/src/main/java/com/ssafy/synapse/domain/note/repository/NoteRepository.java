@@ -25,5 +25,5 @@ public interface NoteRepository extends JpaRepository<Note, Long>, NoteRepositor
     List<Note> findByNoteIdInAndDeletedAtIsNull(List<Long> ids);
 
     // 유저 ID와 노트 ID로 노트 조회
-    List<Note> findByNoteIdInAndUserId(List<Long> ids, Long userId);
+    List<Note> findByNoteIdInAndUserUserId(List<Long> ids, Long userId);
 }

@@ -1,5 +1,6 @@
 package com.ssafy.synapse.domain.note.controller;
 
+import com.ssafy.synapse.domain.note.dto.request.NoteBulkDeleteRequest;
 import com.ssafy.synapse.domain.note.dto.request.NoteCreateRequest;
 import com.ssafy.synapse.domain.note.dto.request.NoteUpdateRequest;
 import com.ssafy.synapse.domain.note.dto.request.NoteVisibilityRequest;
@@ -173,5 +174,21 @@ public class NoteController {
                         fromExpand
                 )
         );
+    }
+
+    @DeleteMapping
+    @Operation(
+            summary = "노트 다중 삭제",
+            description = "선택된 여러 노트를 Soft Delete 합니다."
+    )
+    public ApiResponse<Void> deleteNotes(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestBody NoteBulkDeleteRequest request
+    ) {
+        noteService.deleteNotes(
+                request.noteIds(),
+                userDetails.getUser().getUserId()
+        );
+        return ApiResponse.success("노트 다중 삭제 완료");
     }
 }
