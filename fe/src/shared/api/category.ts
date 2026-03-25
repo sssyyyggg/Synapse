@@ -12,6 +12,7 @@ export interface CategoryResponse {
 export interface NodeBriefResponse {
   noteId: number;
   title: string;
+  content?: string;
 }
 
 export interface CategoryNoteResponse {
