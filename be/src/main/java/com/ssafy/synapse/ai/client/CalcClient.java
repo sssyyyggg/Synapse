@@ -35,7 +35,7 @@ public class CalcClient {
                                 .map(body -> new BusinessException(ErrorCode.AI_SERVER_ERROR, body))
                 )
                 .bodyToMono(ExpandAiResponse.class)
-                .timeout(Duration.ofSeconds(5))
+                .timeout(Duration.ofSeconds(30))
                 .onErrorMap(
                         java.util.concurrent.TimeoutException.class,
                         ex -> new BusinessException(ErrorCode.AI_SERVER_TIMEOUT)
