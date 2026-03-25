@@ -13,7 +13,7 @@ const LandingPage = () => {
   const [showModalForm, setShowModalForm] = useState(false);
   const [animationStage, setAnimationStage] = useState<'idle' | 'zooming' | 'blackout' | 'modal' | 'searching' | 'shutter-closing' | 'shutter-opening'>('idle');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
-  
+
   const [isForgotPassword, setIsForgotPassword] = useState(false);
   const [forgotPasswordEmail, setForgotPasswordEmail] = useState('');
   const [isPasswordResetRequesting, setIsPasswordResetRequesting] = useState(false);
@@ -29,7 +29,7 @@ const LandingPage = () => {
         setAnimationStage('modal');
         setShowModalForm(true);
       }, 600);
-    }, 800);
+    }, 700);
   };
 
   // Login form state
@@ -177,79 +177,93 @@ const LandingPage = () => {
 
       </div>
 
-      {/* Blackout overlay with circular hole reveal */}
-      <div
-        className={`portal-overlay ${animationStage !== 'idle' && animationStage !== 'zooming' ? 'portal-overlay-active' : ''
-          } ${animationStage === 'searching' ? 'portal-searching' : ''} ${animationStage === 'shutter-opening' ? 'portal-overlay-expanding' : ''}`}
-      />
+      {/* Camera Panning System (Syncs hole and ring) */}
+      <div className={`fixed inset-0 z-[60] pointer-events-none overflow-hidden ${animationStage === 'searching' ? 'portal-searching' : ''}`}>
+        {/* Blackout overlay with circular hole reveal */}
+        <div
+          className={`portal-overlay absolute inset-0 
+            ${animationStage !== 'idle' && animationStage !== 'zooming' ? 'portal-overlay-active' : ''} 
+            ${animationStage === 'shutter-opening' ? 'portal-overlay-expanding' : ''}`}
+        />
+
+        {/* Synchronized Portal Border (Blue ring) */}
+        <div className="absolute inset-0 z-[65] flex items-center justify-center pointer-events-none overflow-hidden">
+          <div className={`portal-border 
+            ${animationStage !== 'idle' && animationStage !== 'zooming' ? 'portal-border-revealed' : ''}
+            ${animationStage === 'shutter-closing' || animationStage === 'shutter-opening' ? 'portal-shutter-active' : ''}`}>
+
+            {/* Stars and Content (Visible only after expand or during modal) */}
+            <div className={`transition-opacity duration-700 w-full h-full relative ${animationStage === 'blackout' ? 'opacity-0' : 'opacity-100'}`}>
+              {/* Stars inside the telescope view */}
+              <div className={`transition-opacity duration-300 ${animationStage === 'shutter-closing' || animationStage === 'shutter-opening' ? 'opacity-0' : 'opacity-100'}`}>
+                <div className="portal-star star-p1"></div>
+                <div className="portal-star star-p2"></div>
+                <div className="portal-star star-p3"></div>
+                <div className="portal-star star-p4"></div>
+                <div className="portal-star star-p5"></div>
+                <div className="portal-star star-p6"></div>
+                <div className="portal-star star-p7"></div>
+                <div className="portal-star star-p8"></div>
+                <div className="portal-star star-p9"></div>
+                <div className="portal-star star-p10"></div>
+                <div className="portal-star star-p11"></div>
+                <div className="portal-star star-p12"></div>
+                <div className="portal-star star-p13"></div>
+                <div className="portal-star star-p14"></div>
+                <div className="portal-star star-p15"></div>
+              </div>
+
+              {/* Workspace Preview Mockup (Expanding from center on reveal) */}
+              <div className="workspace-mockup absolute inset-0 z-0">
+                <div className="mock-workspace-bg"></div>
+                <div className="mock-sidebar"></div>
+                <div className="mock-graph-container">
+                  <div className="mock-node n1"></div>
+                  <div className="mock-node n2"></div>
+                  <div className="mock-node n3"></div>
+                  <div className="mock-link l1"></div>
+                </div>
+                <div className="mock-editor">
+                  <div className="mock-line w-[80%]"></div>
+                  <div className="mock-line w-[60%]"></div>
+                  <div className="mock-line w-[90%]"></div>
+                </div>
+              </div>
+
+              {/* Aperture Shutter Blades */}
+            <div className={`aperture-shutter-mask absolute inset-0 z-10 
+              ${animationStage === 'shutter-closing' ? 'shutter-close' : ''} 
+              ${animationStage === 'shutter-opening' ? 'shutter-open' : ''}`}>
+              <div className="shutter-container">
+                  <div className="shutter-blade blade-1"></div>
+                  <div className="shutter-blade blade-2"></div>
+                  <div className="shutter-blade blade-3"></div>
+                  <div className="shutter-blade blade-4"></div>
+                  <div className="shutter-blade blade-5"></div>
+                  <div className="shutter-blade blade-6"></div>
+                  <div className="shutter-blade blade-7"></div>
+                  <div className="shutter-blade blade-8"></div>
+                </div>
+              </div>
+
+              {/* Inner lens glare/reflection */}
+              <div className="portal-lens-glare"></div>
+              <div className="portal-lens-rim"></div>
+
+              {/* Telescope Reticle (Crosshair) */}
+              <div className="portal-reticle portal-reticle-h"></div>
+              <div className="portal-reticle portal-reticle-v"></div>
+              <div className="portal-reticle-center"></div>
+            </div>
+          </div>
+        </div>
+      </div>
 
       {/* Login Modal Overlay */}
       {showModalForm && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-hidden">
-          {/* Circular portal background with stars and lens effect */}
-          <div className={`portal-border 
-            ${animationStage === 'searching' ? 'portal-searching' : ''} 
-            ${animationStage === 'shutter-closing' || animationStage === 'shutter-opening' ? 'portal-shutter-active' : ''}`}>
-
-            {/* Stars inside the telescope view (Hide when shutter starts closing) */}
-            <div className={`transition-opacity duration-300 ${animationStage === 'shutter-closing' || animationStage === 'shutter-opening' ? 'opacity-0' : 'opacity-100'}`}>
-              <div className="portal-star star-p1"></div>
-              <div className="portal-star star-p2"></div>
-              <div className="portal-star star-p3"></div>
-              <div className="portal-star star-p4"></div>
-              <div className="portal-star star-p5"></div>
-              <div className="portal-star star-p6"></div>
-              <div className="portal-star star-p7"></div>
-              <div className="portal-star star-p8"></div>
-              <div className="portal-star star-p9"></div>
-              <div className="portal-star star-p10"></div>
-              <div className="portal-star star-p11"></div>
-              <div className="portal-star star-p12"></div>
-              <div className="portal-star star-p13"></div>
-              <div className="portal-star star-p14"></div>
-              <div className="portal-star star-p15"></div>
-            </div>
-
-            {/* Workspace Preview Mockup (Expanding from center on reveal) */}
-            <div className="workspace-mockup absolute inset-0 z-0">
-              <div className="mock-workspace-bg"></div>
-              <div className="mock-sidebar"></div>
-              <div className="mock-graph-container">
-                <div className="mock-node n1"></div>
-                <div className="mock-node n2"></div>
-                <div className="mock-node n3"></div>
-                <div className="mock-link l1"></div>
-              </div>
-              <div className="mock-editor">
-                <div className="mock-line w-[80%]"></div>
-                <div className="mock-line w-[60%]"></div>
-                <div className="mock-line w-[90%]"></div>
-              </div>
-            </div>
-
-            {/* Aperture Shutter Blades */}
-            <div className={`shutter-container ${animationStage === 'shutter-closing' ? 'shutter-close' : ''} ${animationStage === 'shutter-opening' ? 'shutter-open' : ''}`}>
-              <div className="shutter-blade blade-1"></div>
-              <div className="shutter-blade blade-2"></div>
-              <div className="shutter-blade blade-3"></div>
-              <div className="shutter-blade blade-4"></div>
-              <div className="shutter-blade blade-5"></div>
-              <div className="shutter-blade blade-6"></div>
-              <div className="shutter-blade blade-7"></div>
-              <div className="shutter-blade blade-8"></div>
-            </div>
-
-            {/* Inner lens glare/reflection */}
-            <div className="portal-lens-glare"></div>
-            <div className="portal-lens-rim"></div>
-
-            {/* Telescope Reticle (Crosshair) */}
-            <div className="portal-reticle portal-reticle-h"></div>
-            <div className="portal-reticle portal-reticle-v"></div>
-            <div className="portal-reticle-center"></div>
-          </div>
-
-          <div className={`w-[360px] relative z-10 transition-all duration-500 ${animationStage === 'searching' || animationStage === 'shutter-closing' || animationStage === 'shutter-opening' ? 'opacity-0 scale-95 pointer-events-none' : 'animate-in fade-in zoom-in'}`}>
+          {/* Modal Contents (Positioned inside the portal via absolute centering) */}
+          <div className={`w-[360px] relative z-[80] transition-all duration-500 ${animationStage === 'searching' || animationStage === 'shutter-closing' || animationStage === 'shutter-opening' ? 'opacity-0 scale-95 pointer-events-none' : 'animate-in fade-in zoom-in'}`}>
 
             {/* Close Modal Button */}
             <button
@@ -277,7 +291,7 @@ const LandingPage = () => {
                 {error}
               </div>
             )}
-            
+
             {passwordResetSuccess && (
               <div className="mb-4 text-xs text-blue-300 bg-blue-900/30 border border-blue-500/50 p-2 rounded break-keep text-center">
                 {passwordResetSuccess}
@@ -356,7 +370,7 @@ const LandingPage = () => {
                 </button>
 
                 <div className="flex justify-between items-center mt-3 px-1">
-                  <div 
+                  <div
                     className="text-[10px] text-slate-400 hover:text-white transition-colors cursor-pointer uppercase tracking-wider"
                     onClick={() => {
                       setIsForgotPassword(true);

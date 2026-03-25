@@ -5,8 +5,16 @@ import BigBangTransition from '@/shared/components/BigBangTransition';
 import LLMBottomPanel from './LLMBottomPanel';
 
 // Types for D3 simulation
+interface GraphNodeData {
+  id: string; // The backend graph DB nodeId
+  noteId: string | null; // The RDBMS noteId
+  title: string;
+  isCore?: boolean;
+}
+
 interface GraphNode extends d3.SimulationNodeDatum {
   id: string;
+  noteId: string | null;
   title: string;
   isCore?: boolean;
   colorType?: 'cyan' | 'orange';
@@ -18,13 +26,16 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
 }
 
 interface WorkspaceGraphViewProps {
-  nodesData: { noteId: number; title: string }[];
+  nodesData: GraphNodeData[];
+  edgesData?: { source: string; target: string }[];
   onNoteSelect: (noteId: string) => void;
   onShowRelated: (nodeId: string, x?: number, y?: number) => void;
   flashingNodeId?: string | null;
+  onManualConnect?: (nodeIds: string[]) => void;
+  onLLMComplete?: (title: string, content: string, sourceNodeIds: string[]) => void;
 }
 
-const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNoteSelect, onShowRelated, flashingNodeId }) => {
+const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, flashingNodeId, onManualConnect, onLLMComplete }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -36,6 +47,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
   // Refs for tracking state inside D3 events without triggering re-renders
   const isMultiSelectModeRef = useRef(isMultiSelectMode);
   const multiSelectedNodeIdsRef = useRef(multiSelectedNodeIds);
+
+
 
   useEffect(() => {
     isMultiSelectModeRef.current = isMultiSelectMode;
@@ -153,12 +166,14 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
     const cx = count > 0 ? sumX / count : width / 2;
     const cy = count > 0 ? sumY / count : height / 2;
 
-    // Prepare data (no central core node for now)
-    const nodes: GraphNode[] = nodesData.map((note, idx) => {
-      const oldNode = oldNodesMap.get(note.noteId.toString());
+    // Prepare data
+    const nodes: GraphNode[] = nodesData.map((data, idx) => {
+      const oldNode = oldNodesMap.get(data.id);
       return {
-        id: note.noteId.toString(),
-        title: note.title,
+        id: data.id,
+        noteId: data.noteId,
+        title: data.title,
+        isCore: data.isCore,
         colorType: idx % 2 === 0 ? 'cyan' : 'orange',
         // Restore previous positions so graph doesn't reshuffle
         // New nodes spawn near the existing cluster center with slight random offset
@@ -169,8 +184,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
       };
     });
     
-    // No links until backend API provides relations
-    const links: GraphLink[] = [];
+    // Connect links based on backend edge data
+    const links: GraphLink[] = edgesData.map(edge => ({
+      source: edge.source.toString(),
+      target: edge.target.toString()
+    }));
 
     const svg = d3.select(containerRef.current)
       .append('svg')
@@ -228,11 +246,12 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
     // Setup Simulation
     const simulation = d3.forceSimulation<GraphNode>(nodes)
       .alpha(0.3) // Start gently to prevent violent explosion of existing nodes
+      .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(120).strength(0.3)) // Pull connected nodes
       .force('charge', d3.forceManyBody().strength(-500))
       .force('center', d3.forceCenter(width / 2, height / 2))
       .force('x', d3.forceX(width / 2).strength(0.03))
       .force('y', d3.forceY(height / 2).strength(0.03))
-      .force('collide', d3.forceCollide<GraphNode>().radius(45));
+      .force('collide', d3.forceCollide<GraphNode>().radius(50));
 
     // Draw Links
     const link = g.append('g')
@@ -471,6 +490,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
       });
   }
 
+  // Map graph IDs to valid RDBMS noteIds for LLM and Manual connections
+  const validNoteIdsForBusiness = multiSelectedNodeIds
+    .map(graphId => nodesData.find(n => n.id === graphId)?.noteId)
+    .filter(Boolean) as string[];
+
   return (
     <div className="w-full h-full relative bg-transparent overflow-hidden">
       {/* Container for SVG */}
@@ -513,9 +537,12 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
               <button 
                 className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
                 title="Open Editor"
-                onClick={() => onNoteSelect(selectedNodeId)}
-              >
-                <span className="text-[16px]">📝</span>
+                onClick={() => {
+                  if (selectedNodeRef.current && selectedNodeRef.current.noteId) {
+                    onNoteSelect(selectedNodeRef.current.noteId);
+                  }
+                }}
+              >  <span className="text-[16px]">📝</span>
               </button>
               <button 
                 className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
@@ -573,14 +600,15 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
       <LLMBottomPanel
         isVisible={!!selectedNodeId || isMultiSelectMode}
         isMultiSelectMode={isMultiSelectMode}
-        selectedNodeIds={multiSelectedNodeIds}
+        selectedNodeIds={validNoteIdsForBusiness}
         onDeleteAll={() => {
-          console.log("모두 삭제", multiSelectedNodeIds);
           setMultiSelectedNodeIds([]);
           setIsMultiSelectMode(false);
         }}
         onManualConnect={() => {
-          console.log("수동 연결", multiSelectedNodeIds);
+          if (onManualConnect) {
+            onManualConnect(validNoteIdsForBusiness);
+          }
         }}
         onClearAll={() => setMultiSelectedNodeIds([])}
         onCancelMode={() => {
@@ -589,7 +617,10 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, onNo
           setSelectedNodeId(null);
           selectedNodeRef.current = null;
         }}
-        onSendComplete={() => {
+        onSendComplete={(prompt, answer) => {
+          if (onLLMComplete) {
+            onLLMComplete(prompt, answer, validNoteIdsForBusiness);
+          }
           setMultiSelectedNodeIds([]);
           setIsMultiSelectMode(false);
           setSelectedNodeId(null);

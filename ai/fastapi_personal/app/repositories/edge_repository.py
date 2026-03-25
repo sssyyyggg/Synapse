@@ -1,185 +1,57 @@
 from __future__ import annotations
 
-from sqlalchemy import or_, select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.models.edge import Edge
-from app.models.edge_session import EdgeSession
-from app.models.manual_connect import ManualConnect
-from app.models.manual_disconnect import ManualDisconnect
+from app.models.cluster import Cluster
+from app.models.clustering_session import ClusteringSession
+from app.models.note_cluster_mapping import NoteClusterMapping
 
 
-class EdgeRepository:
-    def _normalize_pair(self, note1_id: int, note2_id: int) -> tuple[int, int]:
-        return (note1_id, note2_id) if note1_id < note2_id else (note2_id, note1_id)
-
-    def normalize_pair(self, note1_id: int, note2_id: int) -> tuple[int, int]:
-        return self._normalize_pair(note1_id, note2_id)
-
-    def get_active_edge_session_by_user_id(self, db: Session, user_id: int) -> EdgeSession | None:
+class ClusteringRepository:
+    def get_active_session_by_user_id(self, db: Session, user_id: int) -> ClusteringSession | None:
         stmt = (
-            select(EdgeSession)
+            select(ClusteringSession)
             .where(
-                EdgeSession.user_id == user_id,
-                EdgeSession.is_active.is_(True),
+                ClusteringSession.user_id == user_id,
+                ClusteringSession.is_active.is_(True),
             )
-            .order_by(EdgeSession.edge_session_id.desc())
+            .order_by(
+                ClusteringSession.created_at.desc(),
+                ClusteringSession.session_id.desc(),
+            )
             .limit(1)
         )
         return db.execute(stmt).scalar_one_or_none()
 
-    def deactivate_active_edge_sessions(self, db: Session, user_id: int) -> None:
-        stmt = select(EdgeSession).where(
-            EdgeSession.user_id == user_id,
-            EdgeSession.is_active.is_(True),
-        )
-        sessions = db.execute(stmt).scalars().all()
-
-        for session in sessions:
-            session.is_active = False
-            db.add(session)
-
-    def create_edge_session(self, db: Session, user_id: int) -> EdgeSession:
-        session = EdgeSession(
-            user_id=user_id,
-            is_active=True,
-        )
-        db.add(session)
-        db.flush()
-        return session
-
-    def get_edges_by_session_id(self, db: Session, edge_session_id: int) -> list[Edge]:
+    def get_clusters_by_session_id(self, db: Session, session_id: int) -> list[Cluster]:
         stmt = (
-            select(Edge)
-            .where(Edge.edge_session_id == edge_session_id)
-            .order_by(Edge.edge_id.asc())
+            select(Cluster)
+            .where(Cluster.session_id == session_id)
+            .order_by(Cluster.cluster_idx.asc(), Cluster.cluster_id.asc())
         )
         return list(db.execute(stmt).scalars().all())
 
-    def exists_manual_connect_pair(
-        self,
-        db: Session,
-        user_id: int,
-        note1_id: int,
-        note2_id: int,
-    ) -> bool:
-        left, right = self._normalize_pair(note1_id, note2_id)
+    def upsert_note_cluster_mapping(self, db: Session, note_id: int, cluster_id: int) -> None:
+        stmt = select(NoteClusterMapping).where(NoteClusterMapping.note_id == note_id)
+        row = db.execute(stmt).scalar_one_or_none()
 
-        stmt = (
-            select(ManualConnect.manual_connect_id)
-            .where(
-                ManualConnect.user_id == user_id,
-                or_(
-                    (ManualConnect.note1_id == left) & (ManualConnect.note2_id == right),
-                    (ManualConnect.note1_id == right) & (ManualConnect.note2_id == left),
-                ),
-            )
-            .limit(1)
+        if row is None:
+            row = NoteClusterMapping(note_id=note_id, cluster_id=cluster_id)
+        else:
+            row.cluster_id = cluster_id
+
+        db.add(row)
+
+    def delete_user_note_cluster_mappings(self, db: Session, user_id: int) -> None:
+        cluster_ids_stmt = (
+            select(Cluster.cluster_id)
+            .join(ClusteringSession, Cluster.session_id == ClusteringSession.session_id)
+            .where(ClusteringSession.user_id == user_id)
         )
-        return db.execute(stmt).scalar_one_or_none() is not None
 
-    def exists_manual_disconnect_pair(
-        self,
-        db: Session,
-        user_id: int,
-        note1_id: int,
-        note2_id: int,
-    ) -> bool:
-        left, right = self._normalize_pair(note1_id, note2_id)
-
-        stmt = (
-            select(ManualDisconnect.manual_disconnect_id)
-            .where(
-                ManualDisconnect.user_id == user_id,
-                or_(
-                    (ManualDisconnect.note1_id == left) & (ManualDisconnect.note2_id == right),
-                    (ManualDisconnect.note1_id == right) & (ManualDisconnect.note2_id == left),
-                ),
+        db.execute(
+            delete(NoteClusterMapping).where(
+                NoteClusterMapping.cluster_id.in_(cluster_ids_stmt)
             )
-            .limit(1)
         )
-        return db.execute(stmt).scalar_one_or_none() is not None
-
-    def decide_is_auto_connected(
-        self,
-        db: Session,
-        user_id: int,
-        note1_id: int,
-        note2_id: int,
-    ) -> bool:
-        has_manual_connect = self.exists_manual_connect_pair(db, user_id, note1_id, note2_id)
-        has_manual_disconnect = self.exists_manual_disconnect_pair(db, user_id, note1_id, note2_id)
-        return not (has_manual_connect or has_manual_disconnect)
-
-    def upsert_edge(
-        self,
-        db: Session,
-        edge_session_id: int,
-        note1_id: int,
-        note2_id: int,
-        similarity_score: float,
-        is_auto_connected: bool,
-    ) -> Edge:
-        left, right = self._normalize_pair(note1_id, note2_id)
-
-        stmt = select(Edge).where(
-            Edge.edge_session_id == edge_session_id,
-            Edge.note1_id == left,
-            Edge.note2_id == right,
-        )
-        edge = db.execute(stmt).scalar_one_or_none()
-
-        if edge is not None:
-            edge.similarity_score = similarity_score
-            edge.is_auto_connected = is_auto_connected
-            db.add(edge)
-            return edge
-
-        edge = Edge(
-            edge_session_id=edge_session_id,
-            note1_id=left,
-            note2_id=right,
-            similarity_score=similarity_score,
-            is_auto_connected=is_auto_connected,
-        )
-        db.add(edge)
-        db.flush()
-        return edge
-
-    def copy_edges_to_new_session(
-        self,
-        db: Session,
-        source_edge_session_id: int,
-        target_edge_session_id: int,
-    ) -> int:
-        source_edges = self.get_edges_by_session_id(db, source_edge_session_id)
-
-        for edge in source_edges:
-            copied = Edge(
-                edge_session_id=target_edge_session_id,
-                note1_id=edge.note1_id,
-                note2_id=edge.note2_id,
-                similarity_score=edge.similarity_score,
-                is_auto_connected=edge.is_auto_connected,
-            )
-            db.add(copied)
-
-        db.flush()
-        return len(source_edges)
-
-    def refresh_auto_connected_flags(
-        self,
-        db: Session,
-        user_id: int,
-        edge_session_id: int,
-    ) -> None:
-        edges = self.get_edges_by_session_id(db, edge_session_id)
-
-        for edge in edges:
-            edge.is_auto_connected = self.decide_is_auto_connected(
-                db=db,
-                user_id=user_id,
-                note1_id=edge.note1_id,
-                note2_id=edge.note2_id,
-            )
-            db.add(edge)
