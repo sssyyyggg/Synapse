@@ -490,7 +490,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       });
   }
 
-  // Map graph IDs to valid RDBMS noteIds for LLM and Manual connections
+  // Map selected graph node IDs to note IDs expected by business APIs.
   const validNoteIdsForBusiness = multiSelectedNodeIds
     .map(graphId => nodesData.find(n => n.id === graphId)?.noteId)
     .filter(Boolean) as string[];

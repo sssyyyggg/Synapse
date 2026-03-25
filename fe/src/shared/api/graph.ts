@@ -1,8 +1,9 @@
 import { apiClient } from './apiClient';
 
 export interface ManualEdgeRequest {
-  sourceNodeId: number;
-  targetNodeId: number;
+  noteId1: number;
+  noteId2: number;
+  type: 'CONNECT' | 'DISCONNECT';
 }
 
 export interface NodeResponse {

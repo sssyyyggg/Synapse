@@ -258,7 +258,11 @@ const WorkspacePage = () => {
   // Manual Connection handling
   const manualConnectMutation = useMutation({
     mutationFn: (variables: { source: number, target: number }) => 
-      connectNotes(userId!, { sourceNodeId: variables.source, targetNodeId: variables.target }),
+      connectNotes(userId!, {
+        noteId1: variables.source,
+        noteId2: variables.target,
+        type: 'CONNECT'
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
       showAlert('노트가 수동으로 연결되었습니다.', 'success');
