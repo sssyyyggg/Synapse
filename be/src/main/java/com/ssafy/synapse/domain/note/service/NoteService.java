@@ -316,4 +316,20 @@ public class NoteService {
             log.error("Public cluster removal failed. noteId={}", note.getNoteId(), e);
         }
     }
+
+    /**
+     * 노트 다중 삭제
+     */
+    public void deleteNotes(List<Long> noteIds, Long userId) {
+
+        List<Note> notes = noteRepository.findByNoteIdInAndUserId(noteIds, userId);
+
+        if (notes.size() != noteIds.size()) {
+            throw new BusinessException(ErrorCode.NOTE_NOT_FOUND);
+        }
+
+        for (Note note : notes) {
+            note.softDelete(); // deleted_at = now
+        }
+    }
 }
