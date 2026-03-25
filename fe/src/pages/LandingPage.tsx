@@ -101,7 +101,7 @@ const LandingPage = () => {
       setError('올바른 이메일 형식이 아닙니다.');
       return;
     }
-    
+
     setError('');
     setIsCheckingEmail(true);
     try {
@@ -270,10 +270,10 @@ const LandingPage = () => {
               </div>
 
               {/* Aperture Shutter Blades */}
-            <div className={`aperture-shutter-mask absolute inset-0 z-10 
-              ${animationStage === 'shutter-closing' ? 'shutter-close' : ''} 
-              ${animationStage === 'shutter-opening' ? 'shutter-open' : ''}`}>
-              <div className="shutter-container">
+              <div className={`aperture-shutter-mask absolute inset-0 z-10 
+                ${animationStage === 'shutter-closing' ? 'shutter-close' : ''} 
+                ${animationStage === 'shutter-opening' ? 'shutter-open' : ''}`}>
+                <div className="shutter-container">
                   <div className="shutter-blade blade-1"></div>
                   <div className="shutter-blade blade-2"></div>
                   <div className="shutter-blade blade-3"></div>
