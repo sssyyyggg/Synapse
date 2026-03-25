@@ -16,20 +16,19 @@ import com.ssafy.synapse.domain.note.dto.response.CategoryNoteGroupResponse;
 import com.ssafy.synapse.domain.note.dto.response.NoteResponse;
 import com.ssafy.synapse.domain.note.entity.Category;
 import com.ssafy.synapse.domain.note.entity.Note;
+import com.ssafy.synapse.domain.note.event.NoteCreatedEvent;
 import com.ssafy.synapse.domain.note.repository.CategoryRepository;
 import com.ssafy.synapse.domain.note.repository.NoteRepository;
 import com.ssafy.synapse.domain.user.entity.User;
 import com.ssafy.synapse.domain.user.repository.UserRepository;
-import com.ssafy.synapse.global.enums.EntityType;
-import com.ssafy.synapse.global.enums.EventType;
 import com.ssafy.synapse.global.enums.NoteSearchType;
 import com.ssafy.synapse.global.enums.Visibility;
 import com.ssafy.synapse.global.exception.BusinessException;
 import com.ssafy.synapse.global.exception.ErrorCode;
-import com.ssafy.synapse.kafka.dto.NoteEventDto;
 import com.ssafy.synapse.kafka.producer.KafkaProducerService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -53,8 +52,7 @@ public class NoteService {
     private final ManualConnectRepository manualConnectRepository;
     private final ManualDisconnectRepository manualDisconnectRepository;
 
-    private final KafkaProducerService kafkaProducerService;
-    private final ObjectMapper objectMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     private final ClusterClient clusterClient;
     private final ClusterRepository clusterRepository;
@@ -85,7 +83,12 @@ public class NoteService {
         ));
 
         // 이벤트 발행
-        sendNoteCreatedEvent(note);
+        eventPublisher.publishEvent(new NoteCreatedEvent(
+                note.getNoteId(),
+                note.getUser().getUserId(),
+                note.getTitle(),
+                note.getContent()
+        ));
 
         return NoteResponse.from(note);
     }
@@ -106,7 +109,12 @@ public class NoteService {
         );
 
         // 이벤트 발행
-        sendNoteCreatedEvent(note);
+        eventPublisher.publishEvent(new NoteCreatedEvent(
+                note.getNoteId(),
+                note.getUser().getUserId(),
+                note.getTitle(),
+                note.getContent()
+        ));
 
         return NoteResponse.from(note);
     }
@@ -255,33 +263,6 @@ public class NoteService {
         if (note.getVisibility() == Visibility.PUBLIC) return;
 
         throw new BusinessException(ErrorCode.NOTE_FORBIDDEN);
-    }
-
-    private void sendNoteCreatedEvent(Note note) {
-        try {
-            String eventKey = "note-created:" + note.getNoteId();
-
-            NoteEventDto dto = new NoteEventDto(
-                    note.getNoteId(),
-                    note.getUser().getUserId(),
-                    note.getTitle(),
-                    note.getContent()
-            );
-
-            String payload = objectMapper.writeValueAsString(dto);
-
-            kafkaProducerService.sendMessage(
-                    "synapse-note-topic",
-                    eventKey,
-                    EventType.NOTE_CREATED,
-                    EntityType.NOTE,
-                    note.getNoteId(),
-                    payload
-            );
-
-        } catch (Exception e) {
-            log.error("Kafka 이벤트 생성 실패", e);
-        }
     }
 
     private void handlePrivateToPublic(Note note) {
