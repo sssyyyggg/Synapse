@@ -17,6 +17,10 @@ export interface NoteVisibilityRequest {
   visibility: 'PRIVATE' | 'PUBLIC';
 }
 
+export interface NoteCategoryRequest {
+  categoryId: number | null;
+}
+
 export interface NoteResponse {
   noteId: number;
   title: string;
@@ -52,6 +56,13 @@ export const deleteNote = (noteId: number) => {
 
 export const updateNoteVisibility = (noteId: number, data: NoteVisibilityRequest) => {
   return apiClient<NoteResponse>(`/api/notes/${noteId}/visibility`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+};
+
+export const updateNoteCategory = async (noteId: number, data: NoteCategoryRequest) => {
+  return apiClient<NoteResponse>(`/api/notes/${noteId}/category`, {
     method: 'PATCH',
     body: JSON.stringify(data),
   });
