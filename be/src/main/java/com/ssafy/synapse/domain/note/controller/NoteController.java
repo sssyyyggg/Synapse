@@ -1,9 +1,6 @@
 package com.ssafy.synapse.domain.note.controller;
 
-import com.ssafy.synapse.domain.note.dto.request.NoteBulkDeleteRequest;
-import com.ssafy.synapse.domain.note.dto.request.NoteCreateRequest;
-import com.ssafy.synapse.domain.note.dto.request.NoteUpdateRequest;
-import com.ssafy.synapse.domain.note.dto.request.NoteVisibilityRequest;
+import com.ssafy.synapse.domain.note.dto.request.*;
 import com.ssafy.synapse.domain.note.dto.response.CategoryNoteGroupResponse;
 import com.ssafy.synapse.domain.note.dto.response.NoteResponse;
 import com.ssafy.synapse.domain.note.service.NoteService;
@@ -16,6 +13,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -190,5 +188,18 @@ public class NoteController {
                 userDetails.getUser().getUserId()
         );
         return ApiResponse.success("노트 다중 삭제 완료");
+    }
+
+    @PatchMapping("/{noteId}/category")
+    @Operation(
+            summary = "노트 카테고리 이동",
+            description = "노트의 카테고리를 변경합니다."
+    )
+    public ApiResponse<NoteResponse> updateNoteCategory(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long noteId,
+            @RequestBody UpdateNoteCategoryRequest request
+    ) {
+        return ApiResponse.success(noteService.updateCategory(noteId, request.getCategoryId(), userDetails.getUser().getUserId()));
     }
 }
