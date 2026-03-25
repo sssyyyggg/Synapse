@@ -95,7 +95,10 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
     if (e) e.stopPropagation();
     setExpandedCategories(prev => ({ ...prev, [id]: prev[id] === undefined ? false : !prev[id] }));
   };
-  const isCategoryExpanded = (id: string) => expandedCategories[id] !== false;
+  const isCategoryExpanded = (id: string) => {
+    if (searchTerm) return true;
+    return expandedCategories[id] !== false;
+  };
 
   const folders = [...categories].filter(c => c.categoryId !== null).sort((a, b) => (a.categoryName || '').localeCompare(b.categoryName || ''));
   const uncategorizedCategory = categories.find(c => c.categoryId === null);
@@ -104,19 +107,27 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
   // 검색어에 따른 필터링 적용
   const filteredFolders = folders.map(folder => {
     if (!searchTerm) return folder;
-    // 폴더 이름이 포함되거나, 노트 제목이 포함된 경우
-    const isFolderMatch = folder.categoryName?.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchedNotes = folder.notes.filter(note => note.title.toLowerCase().includes(searchTerm.toLowerCase()));
 
-    if (isFolderMatch || matchedNotes.length > 0) {
-      return { ...folder, notes: isFolderMatch && !searchTerm ? folder.notes : matchedNotes };
+    const term = searchTerm.toLowerCase();
+    const matchedNotes = folder.notes.filter(note => {
+      const matchTitle = note.title.toLowerCase().includes(term);
+      const matchContent = (note.content || '').toLowerCase().includes(term);
+      return matchTitle || matchContent;
+    });
+
+    if (matchedNotes.length > 0) {
+      return { ...folder, notes: matchedNotes };
     }
     return null;
   }).filter(Boolean) as CategoryNoteResponse[];
 
-  const filteredUncategorizedNotes = uncategorizedNotes.filter(note =>
-    !searchTerm || note.title.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredUncategorizedNotes = uncategorizedNotes.filter(note => {
+    if (!searchTerm) return true;
+    const term = searchTerm.toLowerCase();
+    const matchTitle = note.title.toLowerCase().includes(term);
+    const matchContent = (note.content || '').toLowerCase().includes(term);
+    return matchTitle || matchContent;
+  });
 
   const handleCreateCategory = async () => {
     if (!newCategoryName.trim()) {
