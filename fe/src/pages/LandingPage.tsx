@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { signUp, logIn, resetPasswordRequest, type ApiResponse } from '../shared/api/auth';
+import { signUp, logIn, resetPasswordRequest, checkEmail, type ApiResponse } from '../shared/api/auth';
 import { useAuthStore } from '../shared/store/authStore';
 import { useAlertStore } from '../shared/store/alertStore';
 import { TelescopeSvg } from '../components/TelescopeSvg';
@@ -42,6 +42,9 @@ const LandingPage = () => {
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [nickname, setNickname] = useState('');
   const [error, setError] = useState('');
+  const [isEmailAvailable, setIsEmailAvailable] = useState<boolean | null>(null);
+  const [checkedEmail, setCheckedEmail] = useState('');
+  const [isCheckingEmail, setIsCheckingEmail] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,9 +91,45 @@ const LandingPage = () => {
     }
   };
 
+  const handleCheckEmail = async () => {
+    if (!email) {
+      setError('이메일을 입력해주세요.');
+      return;
+    }
+    // simple email regex check
+    if (!/^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,64}$/.test(email)) {
+      setError('올바른 이메일 형식이 아닙니다.');
+      return;
+    }
+    
+    setError('');
+    setIsCheckingEmail(true);
+    try {
+      const response = await checkEmail(email);
+      const isAvailable = response.data;
+      setIsEmailAvailable(isAvailable);
+      setCheckedEmail(email);
+      if (!isAvailable) {
+        setError('이미 사용 중인 이메일입니다.');
+      } else {
+        setError('');
+      }
+    } catch (err: any) {
+      const errorResult = err as ApiResponse<any>;
+      setError(errorResult.message || '이메일 중복 확인 중 오류가 발생했습니다.');
+    } finally {
+      setIsCheckingEmail(false);
+    }
+  };
+
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+
+    if (email !== checkedEmail || !isEmailAvailable) {
+      setError('이메일 중복 확인을 진행해주세요.');
+      return;
+    }
 
     if (password !== passwordConfirm) {
       setError('비밀번호가 일치하지 않습니다.');
@@ -437,14 +476,32 @@ const LandingPage = () => {
               <form onSubmit={handleSignUp} className="space-y-3">
                 <div>
                   <label className="block text-[10px] font-bold text-blue-300 tracking-widest uppercase mb-1">Email</label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@example.com"
-                    className="w-full bg-[#0a0f18]/80 border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600 backdrop-blur-sm"
-                    required
-                  />
+                  <div className="flex gap-2">
+                    <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (isEmailAvailable !== null) setIsEmailAvailable(null);
+                      }}
+                      placeholder="name@example.com"
+                      className="flex-1 bg-[#0a0f18]/80 border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600 backdrop-blur-sm"
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={handleCheckEmail}
+                      disabled={isCheckingEmail || !email}
+                      className="bg-blue-600/90 text-white rounded px-3 py-2 text-xs font-bold tracking-widest hover:bg-blue-500 transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] backdrop-blur-sm disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                    >
+                      {isCheckingEmail ? 'CHECKING...' : 'CHECK'}
+                    </button>
+                  </div>
+                  {isEmailAvailable !== null && email === checkedEmail && (
+                    <div className={`mt-1 text-[10px] font-medium ${isEmailAvailable ? 'text-green-400' : 'text-red-400'}`}>
+                      {isEmailAvailable ? '사용 가능한 이메일입니다.' : '이미 사용 중이거나 사용할 수 없는 이메일입니다.'}
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold text-blue-300 tracking-widest uppercase mb-1">Nickname</label>
