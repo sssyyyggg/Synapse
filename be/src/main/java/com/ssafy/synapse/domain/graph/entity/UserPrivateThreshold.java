@@ -22,7 +22,6 @@ public class UserPrivateThreshold {
     // 별도 PK
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "id")
     private Long id;
 
     // user당 1개
