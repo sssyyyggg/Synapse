@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { signUp, logIn, resetPasswordRequest, checkEmail, type ApiResponse } from '../shared/api/auth';
 import { useAuthStore } from '../shared/store/authStore';
 import { useAlertStore } from '../shared/store/alertStore';
@@ -8,10 +8,11 @@ import './LandingPage.css';
 
 const LandingPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const setToken = useAuthStore((state) => state.setToken);
   const [isLogin, setIsLogin] = useState(true);
   const [showModalForm, setShowModalForm] = useState(false);
-  const [animationStage, setAnimationStage] = useState<'idle' | 'zooming' | 'blackout' | 'modal' | 'searching' | 'shutter-closing' | 'shutter-opening'>('idle');
+  const [animationStage, setAnimationStage] = useState<'idle' | 'zooming' | 'blackout' | 'modal' | 'searching' | 'shutter-closing' | 'shutter-opening' | 'closing'>('idle');
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   const [isForgotPassword, setIsForgotPassword] = useState(false);
@@ -19,17 +20,27 @@ const LandingPage = () => {
   const [isPasswordResetRequesting, setIsPasswordResetRequesting] = useState(false);
   const [passwordResetSuccess, setPasswordResetSuccess] = useState('');
 
+  useEffect(() => {
+    if (location.state?.openLogin) {
+      setAnimationStage('modal');
+      setShowModalForm(true);
+      setIsLogin(true);
+      // Clean up state so it doesn't re-open on manual refresh
+      window.history.replaceState({}, document.title);
+    }
+  }, [location.state]);
+
   const handleConnectClick = () => {
     setAnimationStage('zooming');
-    // Start revealing the portal (circle) after 800ms, while it's still zooming (1.2s in CSS)
+    // Start revealing the portal (circle) after 400ms (zooming is now 0.6s)
     setTimeout(() => {
       setAnimationStage('blackout');
-      // Let the portal (circle) open completely (0.5s in CSS) before showing modal content
+      // Let the portal open before showing modal content
       setTimeout(() => {
         setAnimationStage('modal');
         setShowModalForm(true);
-      }, 600);
-    }, 700);
+      }, 400);
+    }, 400);
   };
 
   // Login form state
@@ -172,7 +183,7 @@ const LandingPage = () => {
     <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-4 relative overflow-hidden font-sans">
 
       {/* Background Falling Stars */}
-      <div className={`landing-space-bg transition-opacity duration-1000 ${animationStage !== 'idle' ? 'opacity-0' : 'opacity-100'}`}>
+      <div className={`landing-space-bg transition-opacity duration-1000 ${animationStage === 'idle' || animationStage === 'closing' ? 'opacity-100' : 'opacity-0'}`}>
         <div className="static-stars" />
         <div className="falling-star star-1"></div>
         <div className="falling-star star-2"></div>
@@ -182,9 +193,9 @@ const LandingPage = () => {
         <div className="falling-star star-6"></div>
       </div>
 
-      <div className={`absolute top-1/4 text-center z-10 w-full pointer-events-none transition-opacity duration-500 ${animationStage !== 'idle' ? 'opacity-0' : 'opacity-100'}`}>
+      <div className={`absolute top-1/4 text-center z-10 w-full pointer-events-none transition-opacity duration-500 ${animationStage === 'idle' || animationStage === 'closing' ? 'opacity-100' : 'opacity-0'}`}>
         <h2 className="text-xl font-medium tracking-[0.2em] mb-2 text-blue-300">Project</h2>
-        <h1 className="text-6xl font-black tracking-[0.4em] text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-600 drop-shadow-[0_0_15px_rgba(56,189,248,0.5)]">
+        <h1 className={`text-6xl font-black tracking-[0.4em] text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-600 ${animationStage === 'idle' || animationStage === 'closing' ? 'drop-shadow-[0_0_15px_rgba(56,189,248,0.5)]' : 'drop-shadow-none'}`}>
           SYNAPSE
         </h1>
       </div>
@@ -195,19 +206,20 @@ const LandingPage = () => {
         <div className="flex-1 flex justify-end mr-10 md:mr-24 items-center pointer-events-none">
           <div className="w-[300px] h-[300px] md:w-[450px] md:h-[450px] relative">
             <TelescopeSvg
-              className={`w-full h-full drop-shadow-[0_0_30px_rgba(56,189,248,0.15)] opacity-90 transition-all pointer-events-auto 
-                ${animationStage !== 'idle' ? 'telescope-zoom-active' : 'fade-in zoom-in duration-1000 hover:scale-[1.03] hover:drop-shadow-[0_0_50px_rgba(56,189,248,0.4)]'}`}
+              className={`w-full h-full opacity-90 pointer-events-auto transition-all 
+                ${animationStage === 'idle' ? 'drop-shadow-[0_0_30px_rgba(56,189,248,0.15)] fade-in zoom-in duration-1000 hover:scale-[1.03] hover:drop-shadow-[0_0_50px_rgba(56,189,248,0.4)]' : 'telescope-zoom-active drop-shadow-none'}
+                ${animationStage === 'closing' ? 'telescope-shrinking' : ''}`}
             />
           </div>
         </div>
 
         {/* Initial Connect Button (Right Side) */}
         {!showModalForm && (
-          <div className={`w-[360px] flex flex-col items-center justify-center mr-10 animate-fade-in transition-opacity duration-300 pointer-events-auto ${animationStage !== 'idle' ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
+          <div className={`w-[360px] flex flex-col items-center justify-center mr-10 animate-fade-in transition-opacity duration-300 pointer-events-auto ${animationStage === 'idle' || animationStage === 'closing' ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
             <p className="text-slate-400 text-sm mb-4 tracking-widest uppercase">System Online</p>
             <button
               onClick={handleConnectClick}
-              className="px-8 py-4 bg-blue-900/30 border border-blue-500/50 rounded-full text-blue-300 font-bold tracking-[0.2em] hover:bg-blue-600/50 hover:text-white hover:scale-105 transition-all shadow-[0_0_30px_rgba(56,189,248,0.2)] hover:shadow-[0_0_50px_rgba(56,189,248,0.6)] backdrop-blur-sm"
+              className="px-8 py-4 bg-blue-900/60 border border-blue-500/50 rounded-full text-blue-300 font-bold tracking-[0.2em] hover:bg-blue-600/50 hover:text-white hover:scale-105 transition-all shadow-[0_0_30px_rgba(56,189,248,0.2)] hover:shadow-[0_0_50px_rgba(56,189,248,0.6)]"
             >
               INITIALIZE CONNECTION
             </button>
@@ -221,14 +233,14 @@ const LandingPage = () => {
         {/* Blackout overlay with circular hole reveal */}
         <div
           className={`portal-overlay absolute inset-0 
-            ${animationStage !== 'idle' && animationStage !== 'zooming' ? 'portal-overlay-active' : ''} 
+            ${animationStage !== 'idle' && animationStage !== 'zooming' && animationStage !== 'closing' ? 'portal-overlay-active' : ''} 
             ${animationStage === 'shutter-opening' ? 'portal-overlay-expanding' : ''}`}
         />
 
         {/* Synchronized Portal Border (Blue ring) */}
         <div className="absolute inset-0 z-[65] flex items-center justify-center pointer-events-none overflow-hidden">
           <div className={`portal-border 
-            ${animationStage !== 'idle' && animationStage !== 'zooming' ? 'portal-border-revealed' : ''}
+            ${animationStage !== 'idle' && animationStage !== 'zooming' && animationStage !== 'closing' ? 'portal-border-revealed' : ''}
             ${animationStage === 'shutter-closing' || animationStage === 'shutter-opening' ? 'portal-shutter-active' : ''}`}>
 
             {/* Stars and Content (Visible only after expand or during modal) */}
@@ -302,14 +314,18 @@ const LandingPage = () => {
       {showModalForm && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center overflow-hidden">
           {/* Modal Contents (Positioned inside the portal via absolute centering) */}
-          <div className={`w-[360px] relative z-[80] transition-all duration-500 ${animationStage === 'searching' || animationStage === 'shutter-closing' || animationStage === 'shutter-opening' ? 'opacity-0 scale-95 pointer-events-none' : 'animate-in fade-in zoom-in'}`}>
+          <div className={`w-[380px] relative z-[80] bg-[#0a0f18] border border-slate-700/50 p-8 rounded-xl shadow-[0_0_30px_rgba(56,189,248,0.15)] transition-all duration-500 ${animationStage === 'searching' || animationStage === 'shutter-closing' || animationStage === 'shutter-opening' ? 'opacity-0 scale-95 pointer-events-none' : 'animate-in fade-in zoom-in'}`}>
 
             {/* Close Modal Button */}
             <button
               type="button"
               onClick={() => {
                 setShowModalForm(false);
-                setAnimationStage('idle');
+                setAnimationStage('blackout'); // Modal disappears into black void
+                setTimeout(() => {
+                  setAnimationStage('closing'); // Shrink transitions kick in safely
+                  setTimeout(() => setAnimationStage('idle'), 600); // Back to idle 0.6s later
+                }, 200); // 0.2s inside blackout
               }}
               className="absolute -top-10 right-0 text-slate-400 hover:text-blue-400 transition-all duration-300 hover:scale-110 p-2"
             >
@@ -347,7 +363,7 @@ const LandingPage = () => {
                     value={forgotPasswordEmail}
                     onChange={(e) => setForgotPasswordEmail(e.target.value)}
                     placeholder="name@example.com"
-                    className="w-full bg-[#0a0f18]/80 border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600 backdrop-blur-sm"
+                    className="w-full bg-[#0a0f18] border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600"
                     required
                     disabled={isPasswordResetRequesting}
                   />
@@ -355,7 +371,7 @@ const LandingPage = () => {
                 <button
                   type="submit"
                   disabled={isPasswordResetRequesting}
-                  className="w-full bg-blue-600/90 text-white rounded py-2 text-sm font-bold tracking-widest hover:bg-blue-500 transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] backdrop-blur-sm mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full bg-blue-600 text-white rounded py-2 text-sm font-bold tracking-widest hover:bg-blue-500 transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isPasswordResetRequesting ? 'REQUESTING...' : 'SEND RESET LINK'}
                 </button>
@@ -383,7 +399,7 @@ const LandingPage = () => {
                     value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)}
                     placeholder="name@example.com"
-                    className="w-full bg-[#0a0f18]/80 border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600 backdrop-blur-sm"
+                    className="w-full bg-[#0a0f18] border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600"
                     required
                     disabled={isLoggingIn}
                   />
@@ -395,7 +411,7 @@ const LandingPage = () => {
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full bg-[#0a0f18]/80 border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600 backdrop-blur-sm"
+                    className="w-full bg-[#0a0f18] border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600"
                     required
                     disabled={isLoggingIn}
                   />
@@ -403,7 +419,7 @@ const LandingPage = () => {
                 <button
                   type="submit"
                   disabled={isLoggingIn}
-                  className="w-full bg-blue-600/90 text-white rounded py-2 text-sm font-bold tracking-widest hover:bg-blue-500 transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] backdrop-blur-sm mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full bg-blue-600 text-white rounded py-2 text-sm font-bold tracking-widest hover:bg-blue-500 transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isLoggingIn ? 'AUTHENTICATING...' : 'ACCESS'}
                 </button>
