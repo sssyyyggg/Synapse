@@ -35,10 +35,9 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
 
 interface WorkspaceGraphViewProps {
   nodesData: GraphNodeData[];
-  edgesData?: { sourceNoteId: number; targetNoteId: number; type?: 'AUTO' | 'MANUAL' | 'CANDIDATE' }[]; // 👈 type 추가
-  onNoteSelect: (noteId: string) => void;
+  edgesData?: { sourceNoteId: number; targetNoteId: number; type?: 'AUTO' | 'MANUAL' | 'CANDIDATE' }[]; // 👈 type 추가  
+  onNoteSelect: (noteId: string, title?: string) => void;
   onShowRelated: (noteId: string, x?: number, y?: number, prefetchedData?: any) => void;
-
   onManualConnect?: (nodeIds: string[]) => void;
   onManualDisconnect?: (selectedNodeIds: string[]) => void;
   onLLMComplete?: (title: string, content: string, sourceNodeIds: string[]) => void;
@@ -171,11 +170,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   const selectedNodeRef = useRef<GraphNode | null>(null);
   const transformRef = useRef<d3.ZoomTransform>(d3.zoomIdentity);
 
-  const isInitialRender = useRef(true);
+  // 💡 성능 최적화: JSON.stringify 대신 가벼운 해시 생성 (ID 조인)
+  const nodesHash = React.useMemo(() => nodesData.map(n => n.id).join(','), [nodesData]);
+  const edgesHash = React.useMemo(() => edgesData.map(e => `${e.sourceNoteId}-${e.targetNoteId}`).join(','), [edgesData]);
 
-  // Use a stringified version of the data to avoid infinite re-renders 
-  // from parent components passing new array references on every render.
-  const nodesHash = JSON.stringify(nodesData);
+  const isInitialRender = useRef(true);
 
   // Safety sync for node deletion or external reset
   useEffect(() => {
@@ -183,7 +182,6 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       selectedNodeRef.current = null;
     }
   }, [selectedNodeId]);
-  const edgesHash = JSON.stringify(edgesData);
 
   // Sync incoming selectedNodeId with internal selection state and trigger camera move
   useEffect(() => {
@@ -280,6 +278,13 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       };
     });
 
+    // 💡 재렌더링 후에도 궤도(Planet)가 따라오도록 selectedNodeRef 동기화
+    if (selectedNodeId) {
+      const newNode = nodes.find(n => n.noteId === selectedNodeId || n.id === selectedNodeId);
+      if (newNode) {
+        selectedNodeRef.current = newNode;
+      }
+    }
     // Connect links based on backend edge data
     const links: GraphLink[] = edgesData.map(edge => ({
       source: edge.sourceNoteId.toString(),
@@ -404,10 +409,10 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
     // Draw Links (💡 엣지 타입에 따른 색상 및 점선 적용)
     const link = g.append('g')
-      .attr('stroke-opacity', 0.6)
       .selectAll('line')
       .data(links)
       .join('line')
+      .attr('class', 'link-item') // 👈 하이라이트 로직을 위해 클래스 추가
       .attr('stroke', 'rgba(148, 163, 184, 0.4)')
       .attr('stroke-width', (d) => d.type === 'MANUAL' ? 2 : 1.5)
       .attr('stroke-dasharray', (d) => d.type === 'AUTO' ? '5,5' : 'none')
@@ -802,82 +807,90 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
             transform: `scale(${transformRef.current.k})`,
           }}
         >
-          <Planet
-            centerContent={
-              <div
-                className="w-[50px] h-[50px] rounded-full opacity-0 cursor-pointer"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onNodeFocus(null);
-                  selectedNodeRef.current = null;
-                  setMultiSelectedNodeIds([]);
-                }}
-              />
-            }
-            open={true}
-            hideOrbit={false}
-            orbitRadius={80}
-            bounceOnClose
-            rotation={105}
-            bounceDirection="BOTTOM"
-          >
-            {/* Actions */}
-            <button
-              className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
-              title="Open Editor"
-              onClick={() => {
-                if (selectedNodeRef.current && selectedNodeRef.current.noteId) {
-                  onNoteSelect(selectedNodeRef.current.noteId);
+          {(() => {
+            // 💡 최신 nodesData에서 현재 선택된 노드의 최신 상태를 가져옴 (visibility 동기화용)
+            const selectedNodeData = nodesData.find(n => n.id === (selectedNodeRef.current?.id || selectedNodeId));
+            const isPrivate = selectedNodeData?.visibility === 'PRIVATE';
+
+            return (
+              <Planet
+                centerContent={
+                  <div
+                    className="w-[50px] h-[50px] rounded-full opacity-0 cursor-pointer"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onNodeFocus(null);
+                      selectedNodeRef.current = null;
+                      setMultiSelectedNodeIds([]);
+                    }}
+                  />
                 }
-              }}
-            >  <span className="text-[16px]">📝</span>
-            </button>
-            <button
-              className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
-              title="View Info"
-            >
-              <span className="text-[16px]">ℹ️</span>
-            </button>
-            <button
-              className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${selectedNodeRef.current?.visibility === 'PRIVATE'
-                ? 'bg-slate-800 border border-slate-600 text-slate-500 cursor-not-allowed opacity-50'
-                : 'bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] hover:bg-slate-800 hover:border-blue-400 hover:scale-110 text-slate-200'
-                }`}
-              title={selectedNodeRef.current?.visibility === 'PRIVATE' ? '비공개 노트는 연관 탐색을 할 수 없습니다' : 'View Related Notes'}
-              onClick={(e) => {
-                if (selectedNodeRef.current?.visibility === 'PRIVATE') {
-                  e.preventDefault();
-                  return;
-                }
-                handleShowRelatedClick(selectedNodeId!);
-              }}
-              disabled={selectedNodeRef.current?.visibility === 'PRIVATE'}
-            >
-              <span className="text-[16px]">🌐</span>
-            </button>
-            <button
-              className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-red-900/50 hover:border-red-500 hover:scale-110 transition-all text-red-400"
-              title="Delete"
-              onClick={() => {
-                if (selectedNodeRef.current && selectedNodeRef.current.noteId && onDeleteNode) {
-                  onDeleteNode(selectedNodeRef.current.noteId, selectedNodeRef.current.title);
-                }
-              }}
-            >
-              <span className="text-[16px]">🗑️</span>
-            </button>
-            {/* Multi Select */}
-            <button
-              className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
-              title="다중 선택"
-              onClick={() => {
-                setIsMultiSelectMode(true);
-                onNodeFocus(null);
-              }}
-            >
-              <span className="text-[16px]">☑️</span>
-            </button>
-          </Planet>
+                open={true}
+                hideOrbit={false}
+                orbitRadius={80}
+                bounceOnClose
+                rotation={105}
+                bounceDirection="BOTTOM"
+              >
+                {/* Actions */}
+                <button
+                  className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
+                  title="Open Editor"
+                  onClick={() => {
+                    if (selectedNodeRef.current && selectedNodeRef.current.noteId) {
+                      onNoteSelect(selectedNodeRef.current.noteId);
+                    }
+                  }}
+                >  <span className="text-[16px]">📝</span>
+                </button>
+                <button
+                  className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
+                  title="View Info"
+                >
+                  <span className="text-[16px]">ℹ️</span>
+                </button>
+                <button
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${isPrivate
+                    ? 'bg-slate-800 border border-slate-600 text-slate-500 cursor-not-allowed opacity-50'
+                    : 'bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] hover:bg-slate-800 hover:border-blue-400 hover:scale-110 text-slate-200'
+                    }`}
+                  title={isPrivate ? '비공개 노드는 연관 탐색을 할 수 없습니다' : 'View Related Notes'}
+                  onClick={(e) => {
+                    if (isPrivate) {
+                      e.preventDefault();
+                      return;
+                    }
+                    handleShowRelatedClick(selectedNodeId!);
+                  }}
+                  disabled={isPrivate}
+                >
+                  <span className="text-[16px]">🌐</span>
+                </button>
+                <button
+                  className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-red-900/50 hover:border-red-500 hover:scale-110 transition-all text-red-400"
+                  title="Delete"
+                  onClick={() => {
+                    if (selectedNodeRef.current && selectedNodeRef.current.noteId && onDeleteNode) {
+                      onDeleteNode(selectedNodeRef.current.noteId, selectedNodeRef.current.title);
+                    }
+                  }}
+                >
+                  <span className="text-[16px]">🗑️</span>
+                </button>
+                {/* Multi Select */}
+                <button
+                  className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
+                  title="다중 선택"
+                  onClick={() => {
+                    setIsMultiSelectMode(true);
+                    onNodeFocus(null);
+                  }}
+                >
+                  <span className="text-[16px]">☑️</span>
+                </button>
+              </Planet>
+            );
+          })()}
         </div>
       )}
 
