@@ -601,11 +601,57 @@ const WorkspacePage = () => {
         noteId2: variables.target,
         type: 'CONNECT'
       }),
+    onMutate: async (variables) => {
+      await queryClient.cancelQueries({ queryKey: ['personalGraph', userId] });
+
+      const previousGraph = queryClient.getQueryData(['personalGraph', userId]);
+      const source = Math.min(variables.source, variables.target);
+      const target = Math.max(variables.source, variables.target);
+
+      queryClient.setQueryData(['personalGraph', userId], (old: any) => {
+        if (!old || !old.data) return old;
+
+        const exists = old.data.edges.some((edge: any) => {
+          const edgeSource = Math.min(edge.sourceNoteId, edge.targetNoteId);
+          const edgeTarget = Math.max(edge.sourceNoteId, edge.targetNoteId);
+          return edgeSource === source && edgeTarget === target;
+        });
+
+        if (exists) {
+          return old;
+        }
+
+        return {
+          ...old,
+          data: {
+            ...old.data,
+            edges: [
+              ...old.data.edges,
+              {
+                edgeId: null,
+                sourceNoteId: source,
+                targetNoteId: target,
+                similarity: null,
+                type: 'MANUAL',
+              },
+            ],
+          },
+        };
+      });
+
+      return { previousGraph };
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
       showAlert('노트가 수동으로 연결되었습니다.', 'success');
     },
-    onError: () => {
+    onError: (_err, _variables, context) => {
+      if (context?.previousGraph) {
+        queryClient.setQueryData(['personalGraph', userId], context.previousGraph);
+      }
+      if (context?.previousGraph) {
+        queryClient.setQueryData(['personalGraph', userId], context.previousGraph);
+      }
       showAlert('노트 연결에 실패했습니다.', 'error');
     }
   });
@@ -632,11 +678,39 @@ const WorkspacePage = () => {
         noteId2: variables.target,
         type: 'DISCONNECT'
       }),
+    onMutate: async (variables) => {
+      await queryClient.cancelQueries({ queryKey: ['personalGraph', userId] });
+
+      const previousGraph = queryClient.getQueryData(['personalGraph', userId]);
+      const source = Math.min(variables.source, variables.target);
+      const target = Math.max(variables.source, variables.target);
+
+      queryClient.setQueryData(['personalGraph', userId], (old: any) => {
+        if (!old || !old.data) return old;
+
+        return {
+          ...old,
+          data: {
+            ...old.data,
+            edges: old.data.edges.filter((edge: any) => {
+              const edgeSource = Math.min(edge.sourceNoteId, edge.targetNoteId);
+              const edgeTarget = Math.max(edge.sourceNoteId, edge.targetNoteId);
+              return !(edgeSource === source && edgeTarget === target);
+            }),
+          },
+        };
+      });
+
+      return { previousGraph };
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
       showAlert('노트 연결이 해제되었습니다.', 'success');
     },
-    onError: () => {
+    onError: (_err, _variables, context) => {
+      if (context?.previousGraph) {
+        queryClient.setQueryData(['personalGraph', userId], context.previousGraph);
+      }
       showAlert('노트 연결 해제에 실패했습니다.', 'error');
     }
   });
