@@ -52,6 +52,8 @@ export const router = createBrowserRouter([
         <MainLayout />
       </ProtectedRoute>
     ),
+    // 💡 라우팅 중 발생하는 런타임 에러를 잡아주는 Error Boundary 역할 (스크린샷 에러 방지)
+    errorElement: <NotFoundPage />, 
     children: [
       {
         index: true,
@@ -62,5 +64,10 @@ export const router = createBrowserRouter([
         ),
       },
     ],
+  },
+  // 💡 [추가된 부분] 위에 정의된 주소 외의 모든 알 수 없는 주소(*)로 접근할 때 띄워줄 페이지
+  {
+    path: '*',
+    element: <NotFoundPage />,
   },
 ]);
