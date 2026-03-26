@@ -178,9 +178,6 @@ const WorkspacePage = () => {
     setActiveTab(noteIdStr);
 
     // 만약 제목 정보가 있다면, API 로딩 전이라도 탭 바와 에디터에 즉시 표시되도록 임시 데이터 주입
-<<<<<<< HEAD
-    if (title && !cachedNote) {
-=======
     if (title && !openNotesData[noteIdStr]) {
       // 💡 확장 그래프 모드인 경우 authorId를 찾아서 함께 주입 (읽기 전용 모드 조기 적용을 위해)
       let placeholderAuthorId: number | undefined = undefined;
@@ -189,7 +186,6 @@ const WorkspacePage = () => {
         if (foundNode) placeholderAuthorId = foundNode.authorId;
       }
 
->>>>>>> 0a87a01974300a14ebb9bad4138b84916c0a7e7d
       const placeholderNote: NoteResponse = {
         noteId: Number(noteIdStr),
         title: title,
@@ -218,7 +214,7 @@ const WorkspacePage = () => {
         }
       } catch (e: any) {
         console.error('Failed to fetch note detail', e);
-        
+
         // Handle unauthorized or not found as non-loading states
         const errorMsg = e?.message || '노트 정보를 불러오지 못했습니다.';
         showAlert(errorMsg, 'error');
@@ -356,8 +352,8 @@ const WorkspacePage = () => {
       if (!prev[idStr]) return prev;
       // If nothing changed, return same instance to avoid re-renders
       if (
-        prev[idStr].title === title && 
-        prev[idStr].content === content && 
+        prev[idStr].title === title &&
+        prev[idStr].content === content &&
         prev[idStr].categoryId === categoryId &&
         prev[idStr].visibility === visibility
       ) return prev;
@@ -932,8 +928,8 @@ const WorkspacePage = () => {
           onTabClose={handleTabClose}
         />
 
-        <GlobalSearchBar 
-          onNoteSelect={handleNoteSelect} 
+        <GlobalSearchBar
+          onNoteSelect={handleNoteSelect}
           onAppend={(noteId) => appendNoteMutation.mutate(noteId)}
         />
 
