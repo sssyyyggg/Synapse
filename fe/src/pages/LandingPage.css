@@ -24,32 +24,19 @@
   }
 }
 
-/* Telescope SVG 2D Zoom Animation */
-.telescope-zoom-active {
-  transform-origin: 76.2% 82.8%;
-
-  /* 1. translate() 대신 translate3d()를 사용하여 GPU 가속(비트맵 렌더링) 강제 활성화 */
-  transform: translate3d(-15vw, -5vh, 0) scale(600);
-
-  transition: transform 0.6s cubic-bezier(0.7, 0, 0.3, 1);
-  z-index: 50;
+/* 💡 수정: 망원경을 화면으로 덮치는 Zoom 효과 대신, 부드럽게 뒤로 멀어지며 투명해지는 Fade Out 효과로 교체 */
+.telescope-fade-out {
+  opacity: 0 !important;
+  transform: scale(0.95); /* 서서히 멀어지며 사라지는 느낌 */
+  transition: all 0.8s cubic-bezier(0.4, 0, 0.2, 1);
   pointer-events: none;
-
-  will-change: transform;
+  will-change: transform, opacity;
 }
 
 /* Reverse Animation Shrink Override */
 .telescope-shrinking {
   transform: translate3d(0, 0, 0) scale(1) !important;
-}
-
-/* PERFORMANCE OPTIMIZATION: Disable expensive filters and hide details during the 1.2s zoom */
-.telescope-zoom-active * {
-  filter: none !important;
-}
-
-.telescope-zoom-active .telescope-detail {
-  display: none !important;
+  opacity: 1 !important;
 }
 
 /* Reticle / Crosshair effect inside the portal */
