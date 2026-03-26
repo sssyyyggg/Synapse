@@ -39,21 +39,16 @@ def upsert_note_embedding(
         INSERT INTO note_embedding (
             note_id,
             summary,
-            embed1,
-            created_at,
-            updated_at
+            embed1
         )
         VALUES (
             :note_id,
             :summary,
-            CAST(:embed1 AS JSON),
-            NOW(),
-            NOW()
+            CAST(:embed1 AS JSON)
         )
         ON DUPLICATE KEY UPDATE
             summary = VALUES(summary),
-            embed1 = VALUES(embed1),
-            updated_at = NOW()
+            embed1 = VALUES(embed1)
     """)
 
     db.execute(

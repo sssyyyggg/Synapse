@@ -78,23 +78,31 @@ class GPUJobWorker:
     async def _process_job(self, *, job_id: int, note_id: int, user_id: int):
         note = await asyncio.to_thread(self._load_note, note_id)
         if note is None:
-            raise ValueError(f"note not found: note_id={note_id}")
+            print(f"[GPU][WORKER][SKIP] note not found: note_id={note_id}")
+            await asyncio.to_thread(self._fail_job, job_id, f"note not found: note_id={note_id}")
+            return
 
-        summary = await asyncio.to_thread(
-            self.summary_service.summarize,
-            title=note.title,
-            content=note.content,
-        )
+        source_content = (note.content or "").strip()
+
+        if len(source_content) < 200:
+            summary = source_content
+        else:
+            summary = await asyncio.to_thread(
+                self.summary_service.summarize,
+                title=note.title,
+                content=source_content,
+            )
 
         embedding = await asyncio.to_thread(
             self.embed_service.embed,
             title=note.title,
-            content=note.content,
+            content=summary,
         )
+
         print(
-            "[GPU][SUMMARY] embedding-generated published: "
-            f"user_id={user_id}, note_id={note_id}, summary={summary}"
-            f"source_content={note.content}"
+            "[GPU][SUMMARY] embedding-generated ready: "
+            f"user_id={user_id}, note_id={note_id}, \n\n[summary]={summary}\n\n"
+            f"[source_content]={source_content}"
         )
 
         await asyncio.to_thread(
@@ -125,8 +133,8 @@ class GPUJobWorker:
             "[GPU][WORKER] embedding-generated published: "
             f"note_id={note_id}, partition={metadata.partition}, offset={metadata.offset}"
         )
-        print('=' * 50)
-        print('=' * 50)
+        print("=" * 50)
+        print("=" * 50)
 
         await asyncio.to_thread(self._mark_done, job_id)
 
