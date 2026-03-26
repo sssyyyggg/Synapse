@@ -45,15 +45,17 @@ interface WorkspaceGraphViewProps {
   onNodeFocus: (nodeId: string | null) => void;
   onDeleteNode?: (noteId: string, title?: string) => void;
   onDeleteSelected?: (selectedNodeIds: string[]) => void;
+  onToggleVisibility?: (noteId: number, currentVis: string) => Promise<void>;
 }
 
-const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, onManualConnect, onManualDisconnect, onLLMComplete, selectedNodeId, onNodeFocus, onDeleteNode, onDeleteSelected }) => {
+const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, onManualConnect, onManualDisconnect, onLLMComplete, selectedNodeId, onNodeFocus, onDeleteNode, onDeleteSelected, onToggleVisibility }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
 
   // Multi-select state
   const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
   const [multiSelectedNodeIds, setMultiSelectedNodeIds] = useState<string[]>([]);
+  const [isUpdatingVisibility, setIsUpdatingVisibility] = useState(false);
 
   // Refs for tracking state inside D3 events without triggering re-renders
   const isMultiSelectModeRef = useRef(isMultiSelectMode);
@@ -821,6 +823,18 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
             const selectedNodeData = nodesData.find(n => n.id === (selectedNodeRef.current?.id || selectedNodeId));
             const isPrivate = selectedNodeData?.visibility === 'PRIVATE';
 
+            const handleToggleVisibilityInternal = async () => {
+              if (isUpdatingVisibility) return;
+
+              if (!selectedNodeData || !selectedNodeData.noteId || !onToggleVisibility) return;
+              setIsUpdatingVisibility(true);
+              try {
+                await onToggleVisibility(Number(selectedNodeData.noteId), selectedNodeData.visibility || 'PRIVATE');
+              } finally {
+                setIsUpdatingVisibility(false);
+              }
+            };
+
             return (
               <Planet
                 centerContent={
@@ -857,6 +871,24 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
                   title="View Info"
                 >
                   <span className="text-[16px]">ℹ️</span>
+                </button>
+                <button
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${isUpdatingVisibility ? 'opacity-50 cursor-not-allowed' : 'hover:scale-110 shadow-[0_0_15px_rgba(0,0,0,0.3)]'} ${isPrivate
+                    ? 'bg-amber-900/40 border border-amber-600/50 text-amber-500 hover:bg-amber-800/60'
+                    : 'bg-blue-900/40 border border-blue-600/50 text-blue-400 hover:bg-blue-800/60'
+                    }`}
+                  title={isPrivate ? "공개로 전환" : "비공개로 전환"}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleToggleVisibilityInternal();
+                  }}
+                  disabled={isUpdatingVisibility}
+                >
+                  {isPrivate ? (
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+                  ) : (
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                  )}
                 </button>
                 <button
                   className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${isPrivate
