@@ -76,6 +76,10 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
       showAlert('닉네임을 입력해주세요.', 'warning');
       return;
     }
+    if (nickname.trim().length > 20) {
+      showAlert('닉네임은 20자를 넘을 수 없습니다.', 'warning');
+      return;
+    }
 
     try {
       setIsLoading(true);
@@ -237,10 +241,14 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
                   type="text"
                   value={nickname}
                   onChange={(e) => setNickname(e.target.value)}
-                  maxLength={20}
-                  className="w-full bg-[#1a2133] border border-slate-600 rounded-md px-3 py-2 text-sm text-slate-200 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+                  className={`w-full bg-[#1a2133] border rounded-md px-3 py-2 text-sm text-slate-200 outline-none transition-all ${nickname.length > 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'}`}
                   placeholder="Enter your nickname"
                 />
+                {nickname.length > 20 && (
+                  <p className="text-[10px] text-red-500 mt-1 pl-1">
+                    닉네임은 최대 20자까지 가능합니다. ({nickname.length}/20)
+                  </p>
+                )}
               </div>
 
               <div className="pt-2 flex justify-end">

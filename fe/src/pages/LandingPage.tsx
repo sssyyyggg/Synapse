@@ -147,6 +147,16 @@ const LandingPage = () => {
       return;
     }
 
+    if (nickname.length > 20) {
+      setError('닉네임은 20자 이하여야 합니다.');
+      return;
+    }
+
+    if (password.length < 8 || password.length > 20) {
+      setError('비밀번호는 8자 이상 20자 이하로 입력해주세요.');
+      return;
+    }
+
     try {
       await signUp({ email, password, nickname });
       useAlertStore.getState().showAlert('회원가입이 완료되었습니다! 로그인해주세요.', 'success');
@@ -525,12 +535,16 @@ const LandingPage = () => {
                     type="text"
                     value={nickname}
                     onChange={(e) => setNickname(e.target.value)}
-                    placeholder="2~10자"
+                    placeholder="2~20자"
                     minLength={2}
-                    maxLength={10}
-                    className="w-full bg-[#0a0f18]/80 border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600 backdrop-blur-sm"
+                    className={`w-full bg-[#0a0f18]/80 border rounded px-3 py-2 text-sm focus:outline-none transition-all text-slate-200 placeholder-slate-600 backdrop-blur-sm ${nickname.length > 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600/50 focus:border-blue-400 focus:ring-1 focus:ring-blue-400'}`}
                     required
                   />
+                  {nickname.length > 20 && (
+                    <div className="mt-1 text-[10px] text-red-400 font-medium">
+                      닉네임은 최대 20자까지 가능합니다. ({nickname.length}/20)
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold text-blue-300 tracking-widest uppercase mb-1">Password</label>
@@ -540,10 +554,14 @@ const LandingPage = () => {
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="8~20자"
                     minLength={8}
-                    maxLength={20}
-                    className="w-full bg-[#0a0f18]/80 border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600 backdrop-blur-sm"
+                    className={`w-full bg-[#0a0f18]/80 border rounded px-3 py-2 text-sm focus:outline-none transition-all text-slate-200 placeholder-slate-600 backdrop-blur-sm ${(password.length > 0 && (password.length < 8 || password.length > 20)) ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600/50 focus:border-blue-400 focus:ring-1 focus:ring-blue-400'}`}
                     required
                   />
+                  {password.length > 20 && (
+                    <div className="mt-1 text-[10px] text-red-400 font-medium">
+                      비밀번호는 최대 20자까지 가능합니다. ({password.length}/20)
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block text-[10px] font-bold text-blue-300 tracking-widest uppercase mb-1">Confirm Password</label>
@@ -552,9 +570,14 @@ const LandingPage = () => {
                     value={passwordConfirm}
                     onChange={(e) => setPasswordConfirm(e.target.value)}
                     placeholder="비밀번호 재입력"
-                    className="w-full bg-[#0a0f18]/80 border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600 backdrop-blur-sm"
+                    className={`w-full bg-[#0a0f18]/80 border rounded px-3 py-2 text-sm focus:outline-none transition-all text-slate-200 placeholder-slate-600 backdrop-blur-sm ${(passwordConfirm.length > 0 && password !== passwordConfirm) ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600/50 focus:border-blue-400 focus:ring-1 focus:ring-blue-400'}`}
                     required
                   />
+                  {passwordConfirm.length > 0 && password !== passwordConfirm && (
+                    <div className="mt-1 text-[10px] text-red-400 font-medium">
+                      비밀번호가 일치하지 않습니다.
+                    </div>
+                  )}
                 </div>
                 <button
                   type="submit"
