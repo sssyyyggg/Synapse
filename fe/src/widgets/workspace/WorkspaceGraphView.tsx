@@ -35,15 +35,9 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
 
 interface WorkspaceGraphViewProps {
   nodesData: GraphNodeData[];
-  edgesData?: { sourceNoteId: number; targetNoteId: number; type?: 'AUTO' | 'MANUAL' | 'CANDIDATE' }[]; // 👈 type 추가
-<<<<<<< Updated upstream
-  onNoteSelect: (noteId: string) => void;
-  onShowRelated: (noteId: string, x?: number, y?: number, prefetchedData?: any) => void;
-=======
+  edgesData?: { sourceNoteId: number; targetNoteId: number; type?: 'AUTO' | 'MANUAL' | 'CANDIDATE' }[]; // 👈 type 추가  
   onNoteSelect: (noteId: string, title?: string) => void;
-  onShowRelated: (noteId: string, x?: number, y?: number) => void;
->>>>>>> Stashed changes
-
+  onShowRelated: (noteId: string, x?: number, y?: number, prefetchedData?: any) => void;
   onManualConnect?: (nodeIds: string[]) => void;
   onManualDisconnect?: (selectedNodeIds: string[]) => void;
   onLLMComplete?: (title: string, content: string, sourceNodeIds: string[]) => void;
