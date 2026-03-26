@@ -501,6 +501,13 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
             return function(t) {
               transformRef.current = i(t);
               d3.select(containerRef.current).select('g').attr('transform', transformRef.current as any);
+
+              if (planetWrapperRef.current && selectedNodeRef.current) {
+                const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
+                const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
+                planetWrapperRef.current.style.left = `${sx - 25}px`;
+                planetWrapperRef.current.style.top = `${sy - 25}px`;
+                planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
             };
           });
       }
