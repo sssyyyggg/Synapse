@@ -172,6 +172,13 @@ const WorkspacePage = () => {
 
     // 만약 제목 정보가 있다면, API 로딩 전이라도 탭 바와 에디터에 즉시 표시되도록 임시 데이터 주입
     if (title && !openNotesData[noteIdStr]) {
+      // 💡 확장 그래프 모드인 경우 authorId를 찾아서 함께 주입 (읽기 전용 모드 조기 적용을 위해)
+      let placeholderAuthorId: number | undefined = undefined;
+      if (expandedNodes) {
+        const foundNode = [expandedNodes.core, ...expandedNodes.others].find(n => n?.noteId.toString() === noteIdStr);
+        if (foundNode) placeholderAuthorId = foundNode.authorId;
+      }
+
       const placeholderNote: NoteResponse = {
         noteId: Number(noteIdStr),
         title: title,
@@ -179,6 +186,7 @@ const WorkspacePage = () => {
         categoryId: null,
         visibility: 'PUBLIC', // 관련 노특 그래프에서 왔으므로 PUBLIC 가정
         isCore: false,
+        authorId: placeholderAuthorId,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -822,7 +830,17 @@ const WorkspacePage = () => {
   const isNewNote = activeNoteDraft ? activeNoteDraft.noteId < 0 : false;
 
   // Checking if the note belongs to another user
-  const isReadOnlyNote = activeNoteOriginal ? (activeNoteOriginal.authorId !== undefined && activeNoteOriginal.authorId !== null && activeNoteOriginal.authorId !== userId) : false;
+  const isReadOnlyNote = useMemo(() => {
+    // 1. 이미 데이터가 로드된 경우 (원본 데이터 기반 판단)
+    if (activeNoteOriginal) {
+      return activeNoteOriginal.authorId !== undefined && activeNoteOriginal.authorId !== null && activeNoteOriginal.authorId !== userId;
+    }
+    // 2. 로딩 중인 경우 (placeholder의 authorId 기반 판단)
+    if (activeNoteDraft) {
+      return activeNoteDraft.authorId !== undefined && activeNoteDraft.authorId !== null && activeNoteDraft.authorId !== userId;
+    }
+    return false;
+  }, [activeNoteOriginal, activeNoteDraft, userId]);
 
   return (
     <div className="w-full h-screen flex bg-gradient-to-br from-[#030712] via-[#0f172a] to-[#1e1b4b] text-slate-200 overflow-hidden relative">
