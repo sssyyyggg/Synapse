@@ -27,5 +27,6 @@ def expand_graph(request: ExpandAiRequest, db: Session = Depends(get_db)):
 def infer_public_cluster(request: InferClusterRequest, db: Session = Depends(get_db)):
     service = PublicClusterService()
     cluster_id = service.assign_note_to_nearest_public_cluster(db, request.noteId)
+    print(f"[INFO] {request.noteId} assigned to cluster {cluster_id}")
     db.commit()
     return InferClusterResponse(clusterId=cluster_id)

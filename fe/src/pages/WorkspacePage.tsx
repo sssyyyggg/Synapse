@@ -49,17 +49,26 @@ const WorkspacePage = () => {
 
   // Helper to find note visibility from fetched categories or cached data
   const getNoteVisibility = (noteId: string) => {
-    // 1순위: categories 캐시 (단일 진실 공급원)
+    // 1순위: openNotesData (에디터 열려있을 때의 최신 상태 우선)
+    if (noteId in openNotesData) return openNotesData[noteId].visibility;
+
+    // 2순위: categories 캐시 (단일 진실 공급원 fallback)
     for (const cat of categories) {
       const found = cat.notes.find((n: any) => n.noteId.toString() === noteId);
       if (found?.visibility) return found.visibility;
     }
 
-    // 2순위: openNotesData (에디터 열려있을 때의 최신 상태 fallback)
-    if (openNotesData[noteId]?.visibility) return openNotesData[noteId].visibility;
-
     return 'PRIVATE';
   };
+
+  // Prepare categories for Sidebar with normalized visibility from SSoT
+  const categoriesWithVisibility = categories.map(cat => ({
+    ...cat,
+    notes: cat.notes.map((note: any) => ({
+      ...note,
+      visibility: getNoteVisibility(note.noteId.toString())
+    }))
+  }));
 
   // Prepare nodes for GraphView using backend note IDs as stable graph IDs.
   // 💡 수정: clusterId 속성을 타입 정의에 추가했습니다.
@@ -77,7 +86,7 @@ const WorkspacePage = () => {
   });
 
   // Then, for safety, add any category notes that haven't been synced to graph DB yet
-  categories.flatMap(cat => cat.notes).forEach(note => {
+  categoriesWithVisibility.flatMap(cat => cat.notes).forEach(note => {
     const exists = nodesForGraph.some(n => n.noteId === note.noteId.toString());
     if (!exists) {
       nodesForGraph.push({
@@ -86,7 +95,7 @@ const WorkspacePage = () => {
         title: note.title,
         isCore: false,
         clusterId: null,
-        visibility: note.visibility || 'PRIVATE'
+        visibility: note.visibility // Already normalized via categoriesWithVisibility
       });
     }
   });
@@ -179,19 +188,17 @@ const WorkspacePage = () => {
       if (!confirmed) return;
     }
 
-    // 임시 노트(Draft)인 상태에서 탭을 닫으면 메모리에서도 삭제
-    if (isNewDraft) {
-      setOpenNotesData(prev => {
-        const newData = { ...prev };
-        delete newData[tabId];
-        return newData;
-      });
-      setOriginalNotesData(prev => {
-        const newData = { ...prev };
-        delete newData[tabId];
-        return newData;
-      });
-    }
+    // 💡 [메모리 누수 최적화] 탭을 닫으면 메모리에서도 확실하게 삭제 (Draft 여부 무관)
+    setOpenNotesData(prev => {
+      const newData = { ...prev };
+      delete newData[tabId];
+      return newData;
+    });
+    setOriginalNotesData(prev => {
+      const newData = { ...prev };
+      delete newData[tabId];
+      return newData;
+    });
 
     setOpenNoteIds(prev => prev.filter(id => id !== tabId));
     if (activeTab === tabId) {
@@ -206,22 +213,18 @@ const WorkspacePage = () => {
   const handleCloseEditor = () => {
     if (activeTab !== 'graph') {
       const tabId = activeTab;
-      const current = openNotesData[tabId];
-      const isNewDraft = current && current.noteId < 0;
 
-      // 1. 임시 노트(Draft)인 상태에서 탭을 닫으면 메모리에서도 삭제
-      if (isNewDraft) {
-        setOpenNotesData(prev => {
-          const newData = { ...prev };
-          delete newData[tabId];
-          return newData;
-        });
-        setOriginalNotesData(prev => {
-          const newData = { ...prev };
-          delete newData[tabId];
-          return newData;
-        });
-      }
+      // 1. 💡 [메모리 누수 최적화] 탭을 닫으면 메모리에서도 확실하게 삭제 (Draft 여부 무관)
+      setOpenNotesData(prev => {
+        const newData = { ...prev };
+        delete newData[tabId];
+        return newData;
+      });
+      setOriginalNotesData(prev => {
+        const newData = { ...prev };
+        delete newData[tabId];
+        return newData;
+      });
 
       // 2. 탭 목록에서 제거
       setOpenNoteIds(prev => prev.filter(id => id !== tabId));
@@ -349,30 +352,14 @@ const WorkspacePage = () => {
         };
       });
 
-      // Optimistically update graph data if exists
-      queryClient.setQueryData(['personalGraph', userId], (old: any) => {
-        if (!old || !old.data) return old;
-        return {
-          ...old,
-          data: {
-            ...old.data,
-            nodes: old.data.nodes.map((n: any) =>
-              n.noteId === variables.noteId ? { ...n, visibility: variables.visibility } : n
-            )
-          }
-        };
-      });
-
       // Also update openNotesData if it's open in editor
-      if (openNotesData[strId]) {
+      if (strId in openNotesData) {
         setOpenNotesData(prev => ({
           ...prev,
           [strId]: { ...prev[strId], visibility: variables.visibility }
         }));
-        setOriginalNotesData(prev => ({
-          ...prev,
-          [strId]: { ...prev[strId], visibility: variables.visibility }
-        }));
+        // Note: We DO NOT update originalNotesData here to keep dirty tracking baseline stable.
+        // Visibility change is usually treated as a separate immediate action.
       }
 
       return { prevCategories, prevGraph };
@@ -604,11 +591,57 @@ const WorkspacePage = () => {
         noteId2: variables.target,
         type: 'CONNECT'
       }),
+    onMutate: async (variables) => {
+      await queryClient.cancelQueries({ queryKey: ['personalGraph', userId] });
+
+      const previousGraph = queryClient.getQueryData(['personalGraph', userId]);
+      const source = Math.min(variables.source, variables.target);
+      const target = Math.max(variables.source, variables.target);
+
+      queryClient.setQueryData(['personalGraph', userId], (old: any) => {
+        if (!old || !old.data) return old;
+
+        const exists = old.data.edges.some((edge: any) => {
+          const edgeSource = Math.min(edge.sourceNoteId, edge.targetNoteId);
+          const edgeTarget = Math.max(edge.sourceNoteId, edge.targetNoteId);
+          return edgeSource === source && edgeTarget === target;
+        });
+
+        if (exists) {
+          return old;
+        }
+
+        return {
+          ...old,
+          data: {
+            ...old.data,
+            edges: [
+              ...old.data.edges,
+              {
+                edgeId: null,
+                sourceNoteId: source,
+                targetNoteId: target,
+                similarity: null,
+                type: 'MANUAL',
+              },
+            ],
+          },
+        };
+      });
+
+      return { previousGraph };
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
       showAlert('노트가 수동으로 연결되었습니다.', 'success');
     },
-    onError: () => {
+    onError: (_err, _variables, context) => {
+      if (context?.previousGraph) {
+        queryClient.setQueryData(['personalGraph', userId], context.previousGraph);
+      }
+      if (context?.previousGraph) {
+        queryClient.setQueryData(['personalGraph', userId], context.previousGraph);
+      }
       showAlert('노트 연결에 실패했습니다.', 'error');
     }
   });
@@ -635,11 +668,39 @@ const WorkspacePage = () => {
         noteId2: variables.target,
         type: 'DISCONNECT'
       }),
+    onMutate: async (variables) => {
+      await queryClient.cancelQueries({ queryKey: ['personalGraph', userId] });
+
+      const previousGraph = queryClient.getQueryData(['personalGraph', userId]);
+      const source = Math.min(variables.source, variables.target);
+      const target = Math.max(variables.source, variables.target);
+
+      queryClient.setQueryData(['personalGraph', userId], (old: any) => {
+        if (!old || !old.data) return old;
+
+        return {
+          ...old,
+          data: {
+            ...old.data,
+            edges: old.data.edges.filter((edge: any) => {
+              const edgeSource = Math.min(edge.sourceNoteId, edge.targetNoteId);
+              const edgeTarget = Math.max(edge.sourceNoteId, edge.targetNoteId);
+              return !(edgeSource === source && edgeTarget === target);
+            }),
+          },
+        };
+      });
+
+      return { previousGraph };
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
       showAlert('노트 연결이 해제되었습니다.', 'success');
     },
-    onError: () => {
+    onError: (_err, _variables, context) => {
+      if (context?.previousGraph) {
+        queryClient.setQueryData(['personalGraph', userId], context.previousGraph);
+      }
       showAlert('노트 연결 해제에 실패했습니다.', 'error');
     }
   });
@@ -704,7 +765,7 @@ const WorkspacePage = () => {
       <WorkspaceSidebar
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
-        categories={categories}
+        categories={categoriesWithVisibility}
         onNoteSelect={handleNoteSelect}
         onRefresh={() => queryClient.invalidateQueries({ queryKey: ['categories'] })}
         onCreateNoteInCategory={handleCreateNoteInCategory}
