@@ -7,7 +7,7 @@ import WorkspaceEditorView from '../widgets/workspace/WorkspaceEditorView';
 import RelatedNotesGraphView from '../widgets/workspace/RelatedNotesGraphView';
 
 import { getCategoryNotes } from '../shared/api/category';
-import { createNote, getNote, updateNote, deleteNote, deleteNotes, type NoteResponse } from '../shared/api/note';
+import { createNote, getNote, updateNote, deleteNote, deleteNotes, updateNoteVisibility, type NoteResponse } from '../shared/api/note';
 import { getPersonalGraph, connectNotes, disconnectNotes } from '../shared/api/graph';
 import { useConfirmStore } from '../shared/store/confirmStore';
 import { useAuthStore } from '../shared/store/authStore';
@@ -49,11 +49,15 @@ const WorkspacePage = () => {
 
   // Helper to find note visibility from fetched categories or cached data
   const getNoteVisibility = (noteId: string) => {
-    if (openNotesData[noteId]?.visibility) return openNotesData[noteId].visibility;
+    // 1순위: categories 캐시 (단일 진실 공급원)
     for (const cat of categories) {
       const found = cat.notes.find((n: any) => n.noteId.toString() === noteId);
       if (found?.visibility) return found.visibility;
     }
+
+    // 2순위: openNotesData (에디터 열려있을 때의 최신 상태 fallback)
+    if (openNotesData[noteId]?.visibility) return openNotesData[noteId].visibility;
+
     return 'PRIVATE';
   };
 
@@ -67,7 +71,8 @@ const WorkspacePage = () => {
       noteId: gn.noteId.toString(),
       title: gn.title || 'Core Node',
       isCore: gn.isCore || false,
-      clusterId: gn.clusterId // 💡 수정: 백엔드에서 온 clusterId를 매핑합니다.
+      clusterId: gn.clusterId,
+      visibility: gn.isCore ? 'PUBLIC' : getNoteVisibility(gn.noteId.toString())
     });
   });
 
@@ -80,7 +85,8 @@ const WorkspacePage = () => {
         noteId: note.noteId.toString(),
         title: note.title,
         isCore: false,
-        clusterId: null // 💡 수정: 임시 노드는 아직 클러스터가 없으므로 null 부여
+        clusterId: null,
+        visibility: note.visibility || 'PRIVATE'
       });
     }
   });
@@ -287,6 +293,72 @@ const WorkspacePage = () => {
       if (context?.previousCategories) {
         queryClient.setQueryData(['categories'], context.previousCategories);
       }
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
+    }
+  });
+
+  const updateNoteVisibilityMutation = useMutation({
+    mutationFn: (variables: { noteId: number, visibility: 'PUBLIC' | 'PRIVATE' }) =>
+      updateNoteVisibility(variables.noteId, { visibility: variables.visibility }),
+    onMutate: async (variables) => {
+      const strId = variables.noteId.toString();
+
+      // Cancel outgoing refetches
+      await queryClient.cancelQueries({ queryKey: ['categories'] });
+      await queryClient.cancelQueries({ queryKey: ['personalGraph', userId] });
+
+      const prevCategories = queryClient.getQueryData(['categories']);
+      const prevGraph = queryClient.getQueryData(['personalGraph', userId]);
+
+      // Optimistically update categories
+      queryClient.setQueryData(['categories'], (old: any) => {
+        if (!old || !old.data || !Array.isArray(old.data)) return old;
+        return {
+          ...old,
+          data: old.data.map((cat: any) => ({
+            ...cat,
+            notes: cat.notes.map((n: any) =>
+              n.noteId === variables.noteId ? { ...n, visibility: variables.visibility } : n
+            )
+          }))
+        };
+      });
+
+      // Optimistically update graph data if exists
+      queryClient.setQueryData(['personalGraph', userId], (old: any) => {
+        if (!old || !old.data) return old;
+        return {
+          ...old,
+          data: {
+            ...old.data,
+            nodes: old.data.nodes.map((n: any) =>
+              n.noteId === variables.noteId ? { ...n, visibility: variables.visibility } : n
+            )
+          }
+        };
+      });
+
+      // Also update openNotesData if it's open in editor
+      if (openNotesData[strId]) {
+        setOpenNotesData(prev => ({
+          ...prev,
+          [strId]: { ...prev[strId], visibility: variables.visibility }
+        }));
+        setOriginalNotesData(prev => ({
+          ...prev,
+          [strId]: { ...prev[strId], visibility: variables.visibility }
+        }));
+      }
+
+      return { prevCategories, prevGraph };
+    },
+    onError: (_err, _variables, context) => {
+      if (context?.prevCategories) queryClient.setQueryData(['categories'], context.prevCategories);
+      if (context?.prevGraph) queryClient.setQueryData(['personalGraph', userId], context.prevGraph);
+      showAlert('공개 범위 변경에 실패했습니다.', 'error');
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['categories'] });
@@ -601,6 +673,9 @@ const WorkspacePage = () => {
   ) : false;
 
   const isNewNote = activeNoteDraft ? activeNoteDraft.noteId < 0 : false;
+  
+  // Checking if the note belongs to another user
+  const isReadOnlyNote = activeNoteOriginal ? (activeNoteOriginal.authorId !== undefined && activeNoteOriginal.authorId !== null && activeNoteOriginal.authorId !== userId) : false;
 
   return (
     <div className="w-full h-screen flex bg-gradient-to-br from-[#030712] via-[#0f172a] to-[#1e1b4b] text-slate-200 overflow-hidden relative">
@@ -612,11 +687,15 @@ const WorkspacePage = () => {
         onRefresh={() => queryClient.invalidateQueries({ queryKey: ['categories'] })}
         onCreateNoteInCategory={handleCreateNoteInCategory}
         selectedNodeId={selectedNodeId}
-        onDeleteNote={async (noteId, title) => {
+        onDeleteNote={async (noteId: number, title: string) => {
           const confirmed = await useConfirmStore.getState().showConfirm(`'${title}' 노트를 정말 삭제하시겠습니까?`);
           if (confirmed) {
             handleDeleteNote(noteId);
           }
+        }}
+        onToggleVisibility={(noteId: number, currentVis: string) => {
+          const nextVis = currentVis === 'PUBLIC' ? 'PRIVATE' : 'PUBLIC';
+          updateNoteVisibilityMutation.mutate({ noteId, visibility: nextVis });
         }}
       />
 
@@ -669,6 +748,7 @@ const WorkspacePage = () => {
             onCloseEditor={handleCloseEditor}
             note={activeNoteDraft}
             isDirty={isModified || isNewNote}
+            isReadOnly={isReadOnlyNote}
             onUpdateDraft={handleUpdateDraft}
             onSaveNote={handleSaveNote}
             onDeleteNote={handleDeleteNote}

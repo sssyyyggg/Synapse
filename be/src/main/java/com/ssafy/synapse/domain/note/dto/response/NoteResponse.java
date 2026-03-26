@@ -28,6 +28,9 @@ public class NoteResponse {
     @Schema(description = "공개 범위", example = "PRIVATE")
     private Visibility visibility;
 
+    @Schema(description = "작성자 ID", example = "1")
+    private Long authorId;
+
     @Schema(description = "생성 시간")
     private LocalDateTime createdAt;
 
@@ -45,6 +48,7 @@ public class NoteResponse {
                                 : null
                 )
                 .visibility(note.getVisibility())
+                .authorId(note.getUser() != null ? note.getUser().getUserId() : null)
                 .createdAt(note.getCreatedAt())
                 .updatedAt(note.getUpdatedAt())
                 .build();

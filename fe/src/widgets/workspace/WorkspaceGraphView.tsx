@@ -12,7 +12,8 @@ interface GraphNodeData {
   noteId: string | null;
   title: string;
   isCore?: boolean;
-  clusterId?: number | null; // 👈 추가된 속성
+  clusterId?: number | null;
+  visibility?: string;
 }
 
 interface GraphNode extends d3.SimulationNodeDatum {
@@ -21,8 +22,9 @@ interface GraphNode extends d3.SimulationNodeDatum {
   title: string;
   isCore?: boolean;
   colorType?: 'cyan' | 'orange';
-  isNew?: boolean; 
-  clusterId?: number | null; // 👈 추가된 속성
+  isNew?: boolean;
+  clusterId?: number | null;
+  visibility?: string;
 }
 
 interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
@@ -295,7 +297,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
           filter.append("feGaussianBlur").attr("stdDeviation", "10").attr("result", "coloredBlur"); // 👈 10으로 범위 증가
           filter.append("feFlood").attr("flood-color", getClusterColor(n.clusterId)).attr("result", "glowColor");
           filter.append("feComposite").attr("in", "glowColor").attr("in2", "coloredBlur").attr("operator", "in").attr("result", "coloredBlur");
-          
+
           const feMerge = filter.append("feMerge");
           feMerge.append("feMergeNode").attr("in", "coloredBlur");
           feMerge.append("feMergeNode").attr("in", "coloredBlur");
@@ -316,7 +318,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
             .attr("cx", "50%")
             .attr("cy", "50%")
             .attr("r", "50%");
-          
+
           // 중앙은 하얗게 타오르고
           gradient.append("stop").attr("offset", "0%").attr("stop-color", "#ffffff");
           gradient.append("stop").attr("offset", "5%").attr("stop-color", "#ffffff");
@@ -369,7 +371,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     const simulation = d3.forceSimulation<GraphNode>(nodes)
       .alpha(0.3) // Start gently to prevent violent explosion of existing nodes
       .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(Math.abs(repulsionStrength) * 0.3).strength(0.3)) // Pull connected nodes
-      .force('charge', d3.forceManyBody().strength(repulsionStrength)) 
+      .force('charge', d3.forceManyBody().strength(repulsionStrength))
       .force('center', d3.forceCenter(width / 2, height / 2))
       .force('x', d3.forceX(width / 2).strength(0.03))
       .force('y', d3.forceY(height / 2).strength(0.03))
@@ -436,9 +438,9 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         if (d.isCore) return '#ffffff';
         // 💡 1 & 2. enableEffects가 켜져 있으면 방사형 그라데이션 적용, 꺼져 있으면 단색 클러스터 색상 적용
         if (enableEffects) {
-           return `url(#star-grad-${d.clusterId ?? 'default'})`;
+          return `url(#star-grad-${d.clusterId ?? 'default'})`;
         } else {
-           return getClusterColor(d.clusterId);
+          return getClusterColor(d.clusterId);
         }
       })
       .attr('filter', d => {
@@ -448,7 +450,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         return d.colorType === 'cyan' ? 'url(#glow-cyan)' : 'url(#glow-orange)';
       })
       // 💡 테두리(stroke) 완전히 제거 (빛의 덩어리처럼 보이게)
-      .attr('stroke-width', 0) 
+      .attr('stroke-width', 0)
       // 💡 코어 노드에만 인라인 애니메이션 적용 (맥박 주기)
       .style('animation', d => d.isCore ? `corePulseAnim ${pulseFrequency}s ease-in-out infinite alternate` : 'none')
       .on('click', (event, d) => {
@@ -506,9 +508,9 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         if (d.isCore) return '#ffffff';
         // 등장 시에도 설정에 따라 색상/그라데이션 유지
         if (enableEffects) {
-           return `url(#star-grad-${d.clusterId ?? 'default'})`;
+          return `url(#star-grad-${d.clusterId ?? 'default'})`;
         } else {
-           return getClusterColor(d.clusterId);
+          return getClusterColor(d.clusterId);
         }
       });
 
@@ -602,7 +604,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     if (simulationRef.current) {
       // 1. 척력 업데이트
       simulationRef.current.force('charge', d3.forceManyBody().strength(repulsionStrength));
-      
+
       // 2. 💡 엣지 길이 실시간 업데이트
       const linkForce = simulationRef.current.force('link') as d3.ForceLink<GraphNode, GraphLink>;
       if (linkForce) {
@@ -610,7 +612,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       }
 
       // 부드럽게 다시 자리 잡기 시작
-      simulationRef.current.alpha(0.3).restart(); 
+      simulationRef.current.alpha(0.3).restart();
     }
   }, [repulsionStrength]);
 
@@ -630,12 +632,12 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
     const isSelected = !!selectedNodeId && !isMultiSelectMode;
     const neighbors = new Set<string>();
-    
+
     if (isSelected) {
       edgesData.forEach(edge => {
         const sNoteId = edge.sourceNoteId.toString();
         const tNoteId = edge.targetNoteId.toString();
-        
+
         if (sNoteId === selectedNodeId || tNoteId === selectedNodeId) {
           const neighborNoteId = sNoteId === selectedNodeId ? tNoteId : sNoteId;
           // Map back to the exact graph ID (id) using nodesData
@@ -689,21 +691,21 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         if (!isSelected) return 0.6;
         const sId = (d.source as any).id || d.source;
         const tId = (d.target as any).id || d.target;
-        
+
         // Check if either side matches the selected node's graph ID or business ID
-        const isRelated = sId === selectedNodeId || tId === selectedNodeId || 
-                          (d.source as any).noteId === selectedNodeId || 
-                          (d.target as any).noteId === selectedNodeId;
-        
+        const isRelated = sId === selectedNodeId || tId === selectedNodeId ||
+          (d.source as any).noteId === selectedNodeId ||
+          (d.target as any).noteId === selectedNodeId;
+
         return isRelated ? 1 : 0.05;
       })
       .attr('stroke-width', (d: any) => {
         if (!isSelected) return 1.5;
         const sId = (d.source as any).id || d.source;
         const tId = (d.target as any).id || d.target;
-        const isRelated = sId === selectedNodeId || tId === selectedNodeId || 
-                          (d.source as any).noteId === selectedNodeId || 
-                          (d.target as any).noteId === selectedNodeId;
+        const isRelated = sId === selectedNodeId || tId === selectedNodeId ||
+          (d.source as any).noteId === selectedNodeId ||
+          (d.target as any).noteId === selectedNodeId;
         return isRelated ? 3 : 1;
       });
 
@@ -751,7 +753,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
           100% { transform: scale(1.25); opacity: 1; filter: brightness(2.5); }
         }
       `}</style>
-      
+
       {/* Container for SVG */}
       <div ref={containerRef} className="w-full h-full absolute inset-0 z-0"></div>
 
@@ -804,11 +806,10 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
               <span className="text-[16px]">ℹ️</span>
             </button>
             <button
-              className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${
-                selectedNodeRef.current?.visibility === 'PRIVATE'
+              className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${selectedNodeRef.current?.visibility === 'PRIVATE'
                   ? 'bg-slate-800 border border-slate-600 text-slate-500 cursor-not-allowed opacity-50'
                   : 'bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] hover:bg-slate-800 hover:border-blue-400 hover:scale-110 text-slate-200'
-              }`}
+                }`}
               title={selectedNodeRef.current?.visibility === 'PRIVATE' ? '비공개 노트는 연관 탐색을 할 수 없습니다' : 'View Related Notes'}
               onClick={(e) => {
                 if (selectedNodeRef.current?.visibility === 'PRIVATE') {
@@ -851,7 +852,6 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       {bigBangState.active && (
         <BigBangTransition
           isActive={true}
-          isReady={true} // 💡 기존의 빅뱅 동작을 위해 임시로 true 부여
           originX={bigBangState.x}
           originY={bigBangState.y}
           onAnimationTriggerNavigate={() => {

@@ -32,6 +32,7 @@ export interface NoteResponse {
   categoryId: number | null;
   visibility: string;
   isCore: boolean;
+  authorId?: number | null;
   createdAt: string;
   updatedAt: string;
 }
