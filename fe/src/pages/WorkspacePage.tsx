@@ -194,8 +194,25 @@ const WorkspacePage = () => {
           setOpenNotesData(prev => ({ ...prev, [noteIdStr]: res.data }));
           setOriginalNotesData(prev => ({ ...prev, [noteIdStr]: res.data }));
         }
-      } catch (e) {
+      } catch (e: any) {
         console.error('Failed to fetch note detail', e);
+        
+        // Handle unauthorized or not found as non-loading states
+        const errorMsg = e?.message || '노트 정보를 불러오지 못했습니다.';
+        showAlert(errorMsg, 'error');
+
+        // IF it was a placeholder note (from related graph), remove it from tabs to avoid stuck state
+        if (openNotesData[noteIdStr]?.content === '내용을 불러오는 중...') {
+          setOpenNoteIds(prev => prev.filter(id => id !== noteIdStr));
+          setOpenNotesData(prev => {
+            const next = { ...prev };
+            delete next[noteIdStr];
+            return next;
+          });
+          if (activeTab === noteIdStr) {
+            handleTabSelect('graph');
+          }
+        }
       }
     }
   };
