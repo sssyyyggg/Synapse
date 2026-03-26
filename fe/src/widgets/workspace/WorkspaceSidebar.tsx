@@ -44,10 +44,12 @@ const HighlightText = ({ text, term }: { text: string, term: string }) => {
   }
 };
 
-const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility, isSelected, searchTerm }: { note: any, onSelect: () => void, onDelete: () => void, onToggleVisibility: (noteId: number, currentVis: string) => void, isSelected?: boolean, searchTerm?: string }) => {
+const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility, isSelected, searchTerm, isExpandedView }: { note: any, onSelect: () => void, onDelete: () => void, onToggleVisibility: (noteId: number, currentVis: string) => void, isSelected?: boolean, searchTerm?: string, isExpandedView?: boolean }) => {
+  // 💡 확장 뷰일 때는 드래그 비활성화
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: `note-${note.noteId}`,
-    data: { note }
+    data: { note },
+    disabled: isExpandedView 
   });
 
   const style = transform ? {
@@ -64,7 +66,7 @@ const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility, isSelecte
       style={style}
       {...attributes}
       {...listeners}
-      className={`group/note flex items-center justify-between cursor-grab px-2 py-1.5 rounded transition-colors ${isSelected ? 'bg-blue-500/20 ring-1 ring-blue-500/50' : 'hover:bg-white/5'} ${isDragging ? 'bg-white/10 shadow-lg cursor-grabbing' : ''}`}
+      className={`group/note flex items-center justify-between px-2 py-1.5 rounded transition-colors ${isExpandedView ? 'cursor-pointer' : 'cursor-grab'} ${isSelected ? 'bg-blue-500/20 ring-1 ring-blue-500/50' : 'hover:bg-white/5'} ${isDragging ? 'bg-white/10 shadow-lg cursor-grabbing' : ''}`}
       onClick={onSelect}
     >
       <div className="flex items-center truncate min-w-0 pr-2">
@@ -77,28 +79,36 @@ const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility, isSelecte
           <HighlightText text={note.title} term={searchTerm || ''} />
         </span>
       </div>
-      <div className="hidden group-hover/note:flex items-center shrink-0">
-        <button
-          onClick={(e) => e.stopPropagation()}
-          onPointerDown={async (e) => { e.stopPropagation(); await onToggleVisibility(note.noteId, note.visibility || 'PRIVATE'); }}
-          className="text-slate-500 hover:text-blue-400 hover:bg-white/10 rounded p-1 transition-colors mr-0.5"
-          title={isPublic ? "비공개로 변경" : "공개로 변경"}
-        >
-          {isPublic ? (
-            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
-          ) : (
-            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-          )}
-        </button>
-        <button
-          onClick={(e) => e.stopPropagation()}
-          onPointerDown={(e) => { e.stopPropagation(); onDelete(); }}
-          className="text-slate-500 hover:text-red-400 hover:bg-white/10 rounded p-1 transition-colors"
-          title="노트 삭제"
-        >
-          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-        </button>
-      </div>
+      
+      {/* 확장 뷰일 때는 작성자 표시, 아닐 때는 설정 버튼 표시 */}
+      {isExpandedView ? (
+        <span className="text-[10px] text-slate-500 truncate ml-2 shrink-0">
+          {note.authorName}
+        </span>
+      ) : (
+        <div className="hidden group-hover/note:flex items-center shrink-0">
+          <button
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={async (e) => { e.stopPropagation(); await onToggleVisibility(note.noteId, note.visibility || 'PRIVATE'); }}
+            className="text-slate-500 hover:text-blue-400 hover:bg-white/10 rounded p-1 transition-colors mr-0.5"
+            title={isPublic ? "비공개로 변경" : "공개로 변경"}
+          >
+            {isPublic ? (
+              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+            ) : (
+              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            )}
+          </button>
+          <button
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => { e.stopPropagation(); onDelete(); }}
+            className="text-slate-500 hover:text-red-400 hover:bg-white/10 rounded p-1 transition-colors"
+            title="노트 삭제"
+          >
+            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+          </button>
+        </div>
+      )}
     </div>
   );
 };
@@ -113,9 +123,22 @@ interface WorkspaceSidebarProps {
   onDeleteNote: (noteId: number, noteTitle: string) => void;
   onToggleVisibility?: (noteId: number, currentVis: string) => void;
   selectedNodeId?: string | null;
+  // 💡 확장 뷰 판별 플래그 추가
+  isExpandedView?: boolean;
 }
 
-const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote, onToggleVisibility, selectedNodeId }) => {
+const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ 
+  isOpen, 
+  onToggle, 
+  categories, 
+  onNoteSelect, 
+  onRefresh, 
+  onCreateNoteInCategory, 
+  onDeleteNote, 
+  onToggleVisibility, 
+  selectedNodeId, 
+  isExpandedView // 💡 추가됨
+}) => {
   const navigate = useNavigate();
   const logoutStore = useAuthStore(state => state.logout);
 
@@ -134,7 +157,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState('');
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
-  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false); // 💡 설정 모달 상태 추가
+  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false); 
   const [searchTerm, setSearchTerm] = useState('');
 
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
@@ -161,13 +184,11 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
     const matchedNotes = folder.notes.filter(note => {
       const matchTitle = note.title.toLowerCase().includes(term);
       const matchContent = (note.content || '').toLowerCase().includes(term);
-      // 저자 검색 추가 (있는 경우)
       const matchAuthor = (note.authorName || '').toLowerCase().includes(term);
       return matchTitle || matchContent || matchAuthor;
     });
 
     if (matchFolder || matchedNotes.length > 0) {
-      // 폴더명이 일치하면 모든 노트를 보여주고, 아니면 필터링된 노트만 보여줌
       return { ...folder, notes: matchFolder ? folder.notes : matchedNotes };
     }
     return null;
@@ -189,7 +210,6 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
       setIsAdding(false);
       return;
     }
-    // Check for duplicate name
     if (categories.some(c => c.categoryName === newCategoryName.trim())) {
       useAlertStore.getState().showAlert('이미 사용 중인 폴더 이름입니다.', 'warning');
       setNewCategoryName('');
@@ -217,7 +237,6 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
       setEditingId(null);
       return;
     }
-    // Check for duplicate name excluding self
     if (categories.some(c => c.categoryId !== categoryId && c.categoryName === editName.trim())) {
       useAlertStore.getState().showAlert('이미 사용 중인 폴더 이름입니다.', 'warning');
       setEditName('');
@@ -254,7 +273,6 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
     if (onToggleVisibility) {
       onToggleVisibility(noteId, currentVis);
     } else {
-      // Fallback if not provided (shouldn't happen with new sync logic)
       const nextVis = currentVis === 'PUBLIC' ? 'PRIVATE' : 'PUBLIC';
       try {
         await updateNoteVisibility(noteId, { visibility: nextVis });
@@ -269,7 +287,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: {
-        distance: 8, // 드래그 취급 전 최소 이동 거리 (클릭 이벤트와 분리)
+        distance: 8, 
       },
     })
   );
@@ -281,14 +299,12 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
     const note = active.data.current?.note;
     const dropFolderId = over.data.current?.categoryId;
 
-    // 만약 드래그한 노트가 이미 드롭된 폴더에 있다면 무시
     if (note && note.categoryId !== dropFolderId) {
       try {
         await updateNoteCategory(note.noteId, { categoryId: dropFolderId });
         onRefresh();
       } catch (e) {
         console.error('Failed to move note category', e);
-        // 만약 실패하면 UI Alert 표시
         useAlertStore.getState().showAlert('노트 이동에 실패했습니다.', 'error');
       }
     }
@@ -334,120 +350,39 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
           </div>
         </div>
 
-        {/* Notes Header */}
+        {/* 💡 [수정] Notes Header: 확장 뷰일 때 동적 렌더링 */}
         <div className="px-5 py-2 text-[11px] uppercase tracking-wider font-semibold text-slate-400 bg-[#141b2b] border-y border-white/5 flex justify-between items-center shadow-sm">
-          <span>Notes</span>
-          <button
-            onClick={() => setIsAdding(true)}
-            className="flex items-center space-x-1 hover:text-white hover:bg-white/10 rounded px-1.5 py-0.5 transition-colors text-slate-500"
-            title="새 폴더 추가"
-          >
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" /></svg>
-          </button>
+          <span>{isExpandedView ? 'Expanded Notes' : 'Notes'}</span>
+          {!isExpandedView && (
+            <button
+              onClick={() => setIsAdding(true)}
+              className="flex items-center space-x-1 hover:text-white hover:bg-white/10 rounded px-1.5 py-0.5 transition-colors text-slate-500"
+              title="새 폴더 추가"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 13h6m-3-3v6m-9 1V7a2 2 0 012-2h6l2 2h6a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" /></svg>
+            </button>
+          )}
         </div>
 
-        {/* Notes List */}
-        <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+        {/* 💡 [수정] Notes List 본문 전체 분기: 확장 뷰일 때는 심플 리스트, 아닐 때는 DndContext 렌더링 */}
+        {isExpandedView ? (
           <div className="flex-1 overflow-y-auto p-3 space-y-1 custom-scrollbar">
-            {isAdding && (
-              <div className="flex flex-col space-y-1 px-2 mb-2">
-                <input
-                  autoFocus
-                  className={`text-sm px-2 py-1.5 bg-[#1a2133] border text-slate-200 rounded outline-none w-full transition-all font-light ${newCategoryName.length > 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'}`}
-                  placeholder="폴더 이름"
-                  value={newCategoryName}
-                  onChange={(e) => setNewCategoryName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') handleCreateCategory();
-                    if (e.key === 'Escape') setIsAdding(false);
-                  }}
-                  onBlur={() => {
-                    // 글자수가 초과된 상태에서 blur되면 창을 닫지 않고 유지하여 수정을 유도하거나, 
-                    // 혹은 짧을 때만 닫히게 하려면 로직 추가 가능. 
-                    // 여기서는 기본 로직 유지하되 경고창이 뜰 수 있도록 함.
-                    if (newCategoryName.length <= 20) setIsAdding(false);
-                  }}
-                />
-                {newCategoryName.length > 20 && (
-                  <span className="text-[10px] text-red-500 mt-1 pl-1 animation-pulse">
-                    최대 20자까지 입력 가능합니다. ({newCategoryName.length}/20)
-                  </span>
-                )}
-              </div>
-            )}
-
-            {filteredFolders.map(category => (
-              <DroppableFolder key={category.categoryId} categoryId={category.categoryId}>
-                <div
-                  className="flex items-center space-x-1.5 text-[13px] text-slate-300 cursor-pointer hover:bg-white/5 hover:text-white px-2 py-1.5 rounded transition-colors group/item select-none"
+            {folders.map(category => (
+              <div key={category.categoryId} className="group/folder mb-1">
+                <div 
+                  className="flex items-center space-x-1.5 text-[13px] text-slate-300 cursor-pointer hover:bg-white/5 hover:text-white px-2 py-1.5 rounded transition-colors group/item select-none" 
                   title={category.categoryName || '미분류'}
                   onClick={() => toggleCategory(category.categoryId!.toString())}
                 >
                   <svg className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${isCategoryExpanded(category.categoryId!.toString()) ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                   <svg className="w-4 h-4 text-slate-400 group-hover/item:text-slate-300 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" /></svg>
-
-                  <div className="flex-1 min-w-0">
-                    {editingId === category.categoryId ? (
-                      <>
-                        <input
-                          autoFocus
-                          onClick={(e) => e.stopPropagation()}
-                          className={`text-[13px] px-1.5 py-0.5 bg-[#1a2133] border rounded outline-none w-full font-light text-slate-200 ${editName.length > 20 ? 'border-red-500 focus:border-red-500' : 'border-slate-600 focus:border-blue-500'}`}
-                          value={editName}
-                          onChange={e => setEditName(e.target.value)}
-                          onKeyDown={e => {
-                            if (e.key === 'Enter') handleUpdateCategory(category.categoryId!);
-                            if (e.key === 'Escape') setEditingId(null);
-                          }}
-                          onBlur={() => {
-                            if (editName.length <= 20) setEditingId(null);
-                          }}
-                        />
-                        {editName.length > 20 && (
-                          <div className="absolute top-full left-0 mt-1 bg-red-500/90 text-white text-[9px] px-1.5 py-0.5 rounded shadow-lg z-50">
-                            20자 초과 ({editName.length}/20)
-                          </div>
-                        )}
-                      </>
-                    ) : (
-                      <span className="font-light tracking-wide truncate block">
-                        {category.categoryName}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Hover Actions */}
-                  <div className="hidden group-hover/item:flex items-center shrink-0 text-slate-400">
-                    <button
-                      onClick={(e) => { e.stopPropagation(); onCreateNoteInCategory(category.categoryId); }}
-                      className="hover:text-white hover:bg-white/10 p-1 rounded transition-colors"
-                      title="이 폴더에 새 노트 만들기"
-                    >
-                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
-                    </button>
-                    {editingId !== category.categoryId && (
-                      <>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); setEditName(category.categoryName || ''); setEditingId(category.categoryId!); }}
-                          className="hover:text-amber-300 hover:bg-white/10 p-1 rounded transition-colors"
-                          title="이름 변경"
-                        >
-                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
-                        </button>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); handleDeleteCategory(category.categoryId!, category.categoryName!); }}
-                          className="hover:text-red-400 hover:bg-white/10 p-1 rounded transition-colors ml-0.5"
-                          title="삭제"
-                        >
-                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                        </button>
-                      </>
-                    )}
-                  </div>
+                  <span className="font-light tracking-wide truncate block text-slate-200">
+                    {category.categoryName}
+                  </span>
                 </div>
-
+                
                 {isCategoryExpanded(category.categoryId!.toString()) && (
-                  <div className="ml-5 flex flex-col pl-2 border-l border-white/10 space-y-0.5 text-slate-400">
+                  <div className="ml-5 flex flex-col pl-2 border-l border-white/10 space-y-0.5 text-slate-400 mt-1">
                     {category.notes.map(note => (
                       <DraggableNote
                         key={note.noteId}
@@ -457,48 +392,165 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                         onToggleVisibility={handleToggleVisibility}
                         isSelected={selectedNodeId === note.noteId.toString()}
                         searchTerm={searchTerm}
+                        isExpandedView={isExpandedView} // 💡 드래그 불가 및 작성자 표시용
                       />
                     ))}
                   </div>
                 )}
-              </DroppableFolder>
+              </div>
             ))}
-
-            {/* Uncategorized Notes */}
-            {(!searchTerm || filteredUncategorizedNotes.length > 0) && (
-              <DroppableFolder categoryId={null} isUncategorized={true}>
-                <div
-                  className="flex items-center space-x-1 cursor-pointer group mb-1 px-1 hover:bg-white/5 py-1.5 rounded transition-colors select-none"
-                  onClick={() => toggleCategory('uncategorized')}
-                >
-                  <svg
-                    className={`w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform duration-200 ${isCategoryExpanded('uncategorized') ? 'rotate-90' : ''}`}
-                    fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                  >
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                  </svg>
-                  <span className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold flex-1 block">Uncategorized</span>
-                </div>
-                {isCategoryExpanded('uncategorized') && (
-                  <div className="flex flex-col space-y-0.5 ml-1">
-                    {filteredUncategorizedNotes.map(note => (
-                      <DraggableNote
-                        key={note.noteId}
-                        note={note}
-                        onSelect={() => onNoteSelect(note.noteId.toString(), note.title)}
-                        onDelete={() => onDeleteNote(note.noteId, note.title)}
-                        onToggleVisibility={handleToggleVisibility}
-                        isSelected={selectedNodeId === note.noteId.toString()}
-                        searchTerm={searchTerm}
-                      />
-                    ))}
-                  </div>
-                )}
-              </DroppableFolder>
-            )}
           </div>
-        </DndContext>
+        ) : (
+          // 원래 존재하던 DndContext UI (메인 뷰 사이드바)
+          <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+            <div className="flex-1 overflow-y-auto p-3 space-y-1 custom-scrollbar">
+              {isAdding && (
+                <div className="flex flex-col space-y-1 px-2 mb-2">
+                  <input
+                    autoFocus
+                    className={`text-sm px-2 py-1.5 bg-[#1a2133] border text-slate-200 rounded outline-none w-full transition-all font-light ${newCategoryName.length > 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'}`}
+                    placeholder="폴더 이름"
+                    value={newCategoryName}
+                    onChange={(e) => setNewCategoryName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleCreateCategory();
+                      if (e.key === 'Escape') setIsAdding(false);
+                    }}
+                    onBlur={() => {
+                      if (newCategoryName.length <= 20) setIsAdding(false);
+                    }}
+                  />
+                  {newCategoryName.length > 20 && (
+                    <span className="text-[10px] text-red-500 mt-1 pl-1 animation-pulse">
+                      최대 20자까지 입력 가능합니다. ({newCategoryName.length}/20)
+                    </span>
+                  )}
+                </div>
+              )}
 
+              {filteredFolders.map(category => (
+                <DroppableFolder key={category.categoryId} categoryId={category.categoryId}>
+                  <div
+                    className="flex items-center space-x-1.5 text-[13px] text-slate-300 cursor-pointer hover:bg-white/5 hover:text-white px-2 py-1.5 rounded transition-colors group/item select-none"
+                    title={category.categoryName || '미분류'}
+                    onClick={() => toggleCategory(category.categoryId!.toString())}
+                  >
+                    <svg className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${isCategoryExpanded(category.categoryId!.toString()) ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
+                    <svg className="w-4 h-4 text-slate-400 group-hover/item:text-slate-300 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" /></svg>
+
+                    <div className="flex-1 min-w-0">
+                      {editingId === category.categoryId ? (
+                        <>
+                          <input
+                            autoFocus
+                            onClick={(e) => e.stopPropagation()}
+                            className={`text-[13px] px-1.5 py-0.5 bg-[#1a2133] border rounded outline-none w-full font-light text-slate-200 ${editName.length > 20 ? 'border-red-500 focus:border-red-500' : 'border-slate-600 focus:border-blue-500'}`}
+                            value={editName}
+                            onChange={e => setEditName(e.target.value)}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter') handleUpdateCategory(category.categoryId!);
+                              if (e.key === 'Escape') setEditingId(null);
+                            }}
+                            onBlur={() => {
+                              if (editName.length <= 20) setEditingId(null);
+                            }}
+                          />
+                          {editName.length > 20 && (
+                            <div className="absolute top-full left-0 mt-1 bg-red-500/90 text-white text-[9px] px-1.5 py-0.5 rounded shadow-lg z-50">
+                              20자 초과 ({editName.length}/20)
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        <span className="font-light tracking-wide truncate block">
+                          {category.categoryName}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Hover Actions */}
+                    <div className="hidden group-hover/item:flex items-center shrink-0 text-slate-400">
+                      <button
+                        onClick={(e) => { e.stopPropagation(); onCreateNoteInCategory(category.categoryId); }}
+                        className="hover:text-white hover:bg-white/10 p-1 rounded transition-colors"
+                        title="이 폴더에 새 노트 만들기"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+                      </button>
+                      {editingId !== category.categoryId && (
+                        <>
+                          <button
+                            onClick={(e) => { e.stopPropagation(); setEditName(category.categoryName || ''); setEditingId(category.categoryId!); }}
+                            className="hover:text-amber-300 hover:bg-white/10 p-1 rounded transition-colors"
+                            title="이름 변경"
+                          >
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                          </button>
+                          <button
+                            onClick={(e) => { e.stopPropagation(); handleDeleteCategory(category.categoryId!, category.categoryName!); }}
+                            className="hover:text-red-400 hover:bg-white/10 p-1 rounded transition-colors ml-0.5"
+                            title="삭제"
+                          >
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {isCategoryExpanded(category.categoryId!.toString()) && (
+                    <div className="ml-5 flex flex-col pl-2 border-l border-white/10 space-y-0.5 text-slate-400">
+                      {category.notes.map(note => (
+                        <DraggableNote
+                          key={note.noteId}
+                          note={note}
+                          onSelect={() => onNoteSelect(note.noteId.toString(), note.title)}
+                          onDelete={() => onDeleteNote(note.noteId, note.title)}
+                          onToggleVisibility={handleToggleVisibility}
+                          isSelected={selectedNodeId === note.noteId.toString()}
+                          searchTerm={searchTerm}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </DroppableFolder>
+              ))}
+
+              {/* Uncategorized Notes */}
+              {(!searchTerm || filteredUncategorizedNotes.length > 0) && (
+                <DroppableFolder categoryId={null} isUncategorized={true}>
+                  <div
+                    className="flex items-center space-x-1 cursor-pointer group mb-1 px-1 hover:bg-white/5 py-1.5 rounded transition-colors select-none"
+                    onClick={() => toggleCategory('uncategorized')}
+                  >
+                    <svg
+                      className={`w-3.5 h-3.5 text-slate-500 shrink-0 transition-transform duration-200 ${isCategoryExpanded('uncategorized') ? 'rotate-90' : ''}`}
+                      fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                    </svg>
+                    <span className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold flex-1 block">Uncategorized</span>
+                  </div>
+                  {isCategoryExpanded('uncategorized') && (
+                    <div className="flex flex-col space-y-0.5 ml-1">
+                      {filteredUncategorizedNotes.map(note => (
+                        <DraggableNote
+                          key={note.noteId}
+                          note={note}
+                          onSelect={() => onNoteSelect(note.noteId.toString(), note.title)}
+                          onDelete={() => onDeleteNote(note.noteId, note.title)}
+                          onToggleVisibility={handleToggleVisibility}
+                          isSelected={selectedNodeId === note.noteId.toString()}
+                          searchTerm={searchTerm}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </DroppableFolder>
+              )}
+            </div>
+          </DndContext>
+        )}
       </div>
 
       {/* Footer moved strictly to the bottom of the outer container so it persists when closed */}

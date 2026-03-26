@@ -798,6 +798,8 @@ const WorkspacePage = () => {
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
         categories={sidebarCategories}
+        // 💡 수정됨: 사이드바 컴포넌트에 확장 뷰인지 상태를 전달합니다.
+        isExpandedView={!!relatedNodeState} 
         onNoteSelect={handleNoteSelect}
         onRefresh={() => queryClient.invalidateQueries({ queryKey: ['categories'] })}
         onCreateNoteInCategory={handleCreateNoteInCategory}
@@ -842,7 +844,7 @@ const WorkspacePage = () => {
               ) : (
                 <WorkspaceGraphView
                   nodesData={nodesForGraph}
-                  edgesData={graphEdges} // 💡 엣지 데이터는 graphEdges 그대로 들어갑니다 (type 속성 이미 포함됨)
+                  edgesData={graphEdges} 
                   onNoteSelect={handleNoteSelect}
                   onShowRelated={(nodeId, x, y, prefetchedData) => setRelatedNodeState({ id: nodeId, x, y, prefetchedData })}
                   onManualConnect={handleManualConnect}
