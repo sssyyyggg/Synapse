@@ -119,10 +119,10 @@ public class GraphService {
         // 9. 간선 중복 제거를 위한 Map 생성
         Map<EdgeKey, GraphEdgeDto> edgeMap = new HashMap<>();
 
-        // 10. 자동 간선 추가 (threshold 이상만)
+        // 10. 자동 간선 추가 (threshold 이상만) // 현재 threshold -> mean으로 변경
         Double EDGE_THRESHOLD = userPrivateThresholdRepository
                 .findByUser_UserId(userId)
-                .map(UserPrivateThreshold::getThreshold)
+                .map(UserPrivateThreshold::getMean)
                 .orElse(0.2); // 기본값
 
         for (Edge edge : autoEdges) {
