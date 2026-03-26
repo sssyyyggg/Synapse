@@ -193,7 +193,7 @@ const WorkspacePage = () => {
         title: title,
         content: LOADING_NOTE_CONTENT,
         categoryId: null,
-        visibility: 'PRIVATE',
+        visibility: getNoteVisibility(noteIdStr),
         isCore: false,
         authorId: placeholderAuthorId,
         createdAt: new Date().toISOString(),
