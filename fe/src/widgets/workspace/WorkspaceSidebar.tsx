@@ -44,7 +44,7 @@ const HighlightText = ({ text, term }: { text: string, term: string }) => {
   }
 };
 
-const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility, isSelected, searchTerm }: { note: any, onSelect: () => void, onDelete: () => void, onToggleVisibility: (noteId: number, currentVis: string) => void, isSelected?: boolean, searchTerm?: string }) => {
+const DraggableNote = ({ note, onSelect, onDoubleClick, onDelete, onToggleVisibility, isSelected, searchTerm }: { note: any, onSelect: () => void, onDoubleClick?: () => void, onDelete: () => void, onToggleVisibility: (noteId: number, currentVis: string) => void, isSelected?: boolean, searchTerm?: string }) => {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: `note-${note.noteId}`,
     data: { note }
@@ -64,8 +64,10 @@ const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility, isSelecte
       style={style}
       {...attributes}
       {...listeners}
+      data-note-id={note.noteId}
       className={`group/note flex items-center justify-between cursor-grab px-2 py-1.5 rounded transition-colors ${isSelected ? 'bg-blue-500/20 ring-1 ring-blue-500/50' : 'hover:bg-white/5'} ${isDragging ? 'bg-white/10 shadow-lg cursor-grabbing' : ''}`}
       onClick={onSelect}
+      onDoubleClick={onDoubleClick}
     >
       <div className="flex items-center truncate min-w-0 pr-2">
         {isPublic ? (
@@ -108,14 +110,18 @@ interface WorkspaceSidebarProps {
   onToggle: () => void;
   categories: CategoryNoteResponse[];
   onNoteSelect: (noteId: string, title?: string) => void;
+  onOpenEditor?: (noteId: string, title?: string) => void;
   onRefresh: () => void;
   onCreateNoteInCategory: (categoryId: number | null) => void;
   onDeleteNote: (noteId: number, noteTitle: string) => void;
   onToggleVisibility?: (noteId: number, currentVis: string) => void;
   selectedNodeId?: string | null;
+  focusEvent?: { id: string, timestamp: number } | null;
+  isMultiSelectMode?: boolean;
+  multiSelectedNodeIds?: string[];
 }
 
-const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote, onToggleVisibility, selectedNodeId }) => {
+const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onOpenEditor, onRefresh, onCreateNoteInCategory, onDeleteNote, onToggleVisibility, selectedNodeId, focusEvent, isMultiSelectMode, multiSelectedNodeIds }) => {
   const navigate = useNavigate();
   const logoutStore = useAuthStore(state => state.logout);
 
@@ -128,7 +134,42 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
     logoutStore();
     navigate('/');
   };
-  
+
+  // Sync focusEvent with sidebar expansion and scroll
+  React.useEffect(() => {
+    if (!focusEvent) return;
+    const targetNodeId = focusEvent.id;
+
+    // 1. Find the folder containing the selected note
+    let targetCategoryId: string | null = null;
+    for (const category of categories) {
+      if (category.notes.some(n => n.noteId.toString() === targetNodeId)) {
+        targetCategoryId = category.categoryId === null ? 'uncategorized' : category.categoryId.toString();
+        break;
+      }
+    }
+
+    // 2. Expand the folder if it's not already expanded
+    if (targetCategoryId) {
+      setExpandedCategories(prev => {
+        if (prev[targetCategoryId!] === false) {
+          return { ...prev, [targetCategoryId!]: true };
+        }
+        return prev;
+      });
+    }
+
+    // 3. Scroll into view (defer to allow expansion animation if any)
+    const timer = setTimeout(() => {
+      const element = document.querySelector(`[data-note-id="${targetNodeId}"]`);
+      if (element) {
+        element.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }, 100);
+
+    return () => clearTimeout(timer);
+  }, [focusEvent, categories]);
+
   const [isAdding, setIsAdding] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -157,7 +198,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
 
     const term = searchTerm.toLowerCase();
     const matchFolder = (folder.categoryName || '').toLowerCase().includes(term);
-    
+
     const matchedNotes = folder.notes.filter(note => {
       const matchTitle = note.title.toLowerCase().includes(term);
       const matchContent = (note.content || '').toLowerCase().includes(term);
@@ -180,7 +221,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
     const matchContent = (note.content || '').toLowerCase().includes(term);
     const matchAuthor = (note.authorName || '').toLowerCase().includes(term);
     const matchUncategorized = "미분류".includes(term) || "uncategorized".includes(term);
-    
+
     return matchTitle || matchContent || matchAuthor || matchUncategorized;
   });
 
@@ -336,7 +377,12 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
 
         {/* Notes Header */}
         <div className="px-5 py-2 text-[11px] uppercase tracking-wider font-semibold text-slate-400 bg-[#141b2b] border-y border-white/5 flex justify-between items-center shadow-sm">
-          <span>Notes</span>
+          <div className="flex items-center space-x-2">
+            <span>Notes</span>
+            {isMultiSelectMode && (
+              <span className="bg-blue-500/80 text-white text-[9px] px-1.5 py-0.5 rounded-sm animate-pulse">MULTI</span>
+            )}
+          </div>
           <button
             onClick={() => setIsAdding(true)}
             className="flex items-center space-x-1 hover:text-white hover:bg-white/10 rounded px-1.5 py-0.5 transition-colors text-slate-500"
@@ -453,9 +499,10 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                         key={note.noteId}
                         note={note}
                         onSelect={() => onNoteSelect(note.noteId.toString(), note.title)}
+                        onDoubleClick={() => onOpenEditor && onOpenEditor(note.noteId.toString(), note.title)}
                         onDelete={() => onDeleteNote(note.noteId, note.title)}
                         onToggleVisibility={handleToggleVisibility}
-                        isSelected={selectedNodeId === note.noteId.toString()}
+                        isSelected={selectedNodeId === note.noteId.toString() || multiSelectedNodeIds?.includes(note.noteId.toString())}
                         searchTerm={searchTerm}
                       />
                     ))}
@@ -486,9 +533,10 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                         key={note.noteId}
                         note={note}
                         onSelect={() => onNoteSelect(note.noteId.toString(), note.title)}
+                        onDoubleClick={() => onOpenEditor && onOpenEditor(note.noteId.toString(), note.title)}
                         onDelete={() => onDeleteNote(note.noteId, note.title)}
                         onToggleVisibility={handleToggleVisibility}
-                        isSelected={selectedNodeId === note.noteId.toString()}
+                        isSelected={selectedNodeId === note.noteId.toString() || multiSelectedNodeIds?.includes(note.noteId.toString())}
                         searchTerm={searchTerm}
                       />
                     ))}
@@ -504,9 +552,9 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
       {/* Footer moved strictly to the bottom of the outer container so it persists when closed */}
       <div className="mt-auto px-2 py-4 flex items-center justify-between border-t border-white/10 bg-[#0a0f18]/50 w-full">
         {isOpen && (
-          <button 
+          <button
             onClick={() => setIsSettingsModalOpen(true)} // 💡 설정 모달 띄우기 함수 연결
-            className="text-slate-500 hover:text-white hover:bg-white/10 p-2 rounded transition-colors" 
+            className="text-slate-500 hover:text-white hover:bg-white/10 p-2 rounded transition-colors"
             title="Settings"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
@@ -539,7 +587,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
       />
 
       {/* 💡 Settings Modal */}
-      <SettingsModal 
+      <SettingsModal
         isOpen={isSettingsModalOpen}
         onClose={() => setIsSettingsModalOpen(false)}
       />
