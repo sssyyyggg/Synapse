@@ -304,15 +304,21 @@ const WorkspacePage = () => {
     ]);
   };
 
-  const handleUpdateDraft = (noteId: number, title: string, content: string, categoryId?: number | null) => {
+  const handleUpdateDraft = (noteId: number, title: string, content: string, categoryId?: number | null, visibility?: 'PUBLIC' | 'PRIVATE') => {
     const idStr = noteId.toString();
     setOpenNotesData(prev => {
       if (!prev[idStr]) return prev;
       // If nothing changed, return same instance to avoid re-renders
-      if (prev[idStr].title === title && prev[idStr].content === content && prev[idStr].categoryId === categoryId) return prev;
+      if (
+        prev[idStr].title === title && 
+        prev[idStr].content === content && 
+        prev[idStr].categoryId === categoryId &&
+        prev[idStr].visibility === visibility
+      ) return prev;
 
       const updatedNote = { ...prev[idStr], title, content };
       if (categoryId !== undefined) updatedNote.categoryId = categoryId;
+      if (visibility !== undefined) updatedNote.visibility = visibility;
 
       return { ...prev, [idStr]: updatedNote };
     });
@@ -493,7 +499,8 @@ const WorkspacePage = () => {
         const res = await createNoteMutation.mutateAsync({
           title,
           content,
-          categoryId: draftNote.categoryId
+          categoryId: draftNote.categoryId,
+          visibility: draftNote.visibility as 'PUBLIC' | 'PRIVATE'
         });
 
         if (res.success) {
@@ -792,7 +799,8 @@ const WorkspacePage = () => {
       const res = await createNoteMutation.mutateAsync({
         title: prompt.length > 50 ? prompt.substring(0, 50) + '...' : prompt,
         content: answer,
-        categoryId: null
+        categoryId: null,
+        visibility: 'PRIVATE'
       });
       if (res.success) {
         const newNoteIdStr = res.data.noteId.toString();
