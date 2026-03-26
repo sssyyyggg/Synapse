@@ -134,7 +134,7 @@ const WorkspacePage = () => {
         noteId: note.noteId.toString(),
         title: note.title,
         isCore: false,
-        clusterId: null,
+        clusterId: note.clusterId ?? null,
         visibility: note.visibility // Already normalized via categoriesWithVisibility
       });
     }
