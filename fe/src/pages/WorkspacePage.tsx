@@ -436,6 +436,12 @@ const WorkspacePage = () => {
                   onLLMComplete={handleLLMComplete}
                   selectedNodeId={selectedNodeId}
                   onNodeFocus={setSelectedNodeId}
+                  onDeleteNode={async (noteIdStr, title) => {
+                    const confirmed = await useConfirmStore.getState().showConfirm(`'${title}' 노트를 정말 삭제하시겠습니까?`);
+                    if (confirmed) {
+                      handleDeleteNote(Number(noteIdStr));
+                    }
+                  }}
                 />
               )}
             </div>

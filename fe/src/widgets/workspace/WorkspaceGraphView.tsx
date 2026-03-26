@@ -37,9 +37,10 @@ interface WorkspaceGraphViewProps {
   onLLMComplete?: (title: string, content: string, sourceNodeIds: string[]) => void;
   selectedNodeId: string | null;
   onNodeFocus: (nodeId: string | null) => void;
+  onDeleteNode?: (noteId: string, title?: string) => void;
 }
 
-const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, onManualConnect, onManualDisconnect, onLLMComplete, selectedNodeId, onNodeFocus }) => {
+const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, onManualConnect, onManualDisconnect, onLLMComplete, selectedNodeId, onNodeFocus, onDeleteNode }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
 
@@ -638,6 +639,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
             <button
               className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-red-900/50 hover:border-red-500 hover:scale-110 transition-all text-red-400"
               title="Delete"
+              onClick={() => {
+                if (selectedNodeRef.current && selectedNodeRef.current.noteId && onDeleteNode) {
+                  onDeleteNode(selectedNodeRef.current.noteId, selectedNodeRef.current.title);
+                }
+              }}
             >
               <span className="text-[16px]">🗑️</span>
             </button>
