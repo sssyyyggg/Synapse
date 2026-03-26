@@ -202,12 +202,12 @@ const LandingPage = () => {
 
       <div className="flex w-full max-w-5xl mt-32 relative z-10 items-center justify-between pointer-events-none">
 
-        {/* Telescope SVG (Left Side) - scales massively when zooming into the eyepiece hole */}
+        {/* 💡 수정: 망원경 애니메이션 클래스 교체 (줌인 -> 페이드아웃) */}
         <div className="flex-1 flex justify-end mr-10 md:mr-24 items-center pointer-events-none">
           <div className="w-[300px] h-[300px] md:w-[450px] md:h-[450px] relative">
             <TelescopeSvg
               className={`w-full h-full opacity-90 pointer-events-auto transition-all 
-                ${animationStage === 'idle' ? 'drop-shadow-[0_0_30px_rgba(56,189,248,0.15)] fade-in zoom-in duration-1000 hover:scale-[1.03] hover:drop-shadow-[0_0_50px_rgba(56,189,248,0.4)]' : 'telescope-zoom-active drop-shadow-none'}
+                ${animationStage === 'idle' ? 'drop-shadow-[0_0_30px_rgba(56,189,248,0.15)] fade-in duration-1000 hover:scale-[1.03] hover:drop-shadow-[0_0_50px_rgba(56,189,248,0.4)]' : 'telescope-fade-out drop-shadow-none'}
                 ${animationStage === 'closing' ? 'telescope-shrinking' : ''}`}
             />
           </div>
