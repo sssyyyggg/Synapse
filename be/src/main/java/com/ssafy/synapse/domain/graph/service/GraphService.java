@@ -254,6 +254,7 @@ public class GraphService {
 
         // 이미 connect 존재하면 종료
         if (manualConnectRepository.findByUserUserIdAndNote1IdAndNote2Id(userId, n1, n2).isPresent()) {
+            stringRedisTemplate.delete("personal-graph:user:" + userId);
             return;
         }
 
@@ -288,6 +289,7 @@ public class GraphService {
 
         // 이미 disconnect 존재하면 종료
         if (manualDisconnectRepository.findByUserUserIdAndNote1IdAndNote2Id(userId, n1, n2).isPresent()) {
+            stringRedisTemplate.delete("personal-graph:user:" + userId);
             return;
         }
 
