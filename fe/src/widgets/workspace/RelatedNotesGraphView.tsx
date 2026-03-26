@@ -3,11 +3,13 @@ import * as d3 from 'd3';
 import { Planet } from 'react-planet';
 import StarryBackground from '../../shared/components/StarryBackground';
 import { expandGraph, appendExpandedNotes } from '../../shared/api/graph';
+import { useSettingsStore } from '@/shared/store/settingsStore'; // 💡 전역 설정 임포트
 
 interface RelatedNotesGraphViewProps {
   nodeId: string;
   originX?: number;
   originY?: number;
+  prefetchedData?: any; // Added to avoid white screen loading
   onBack: () => void;
   onAppendComplete?: () => void;
   onDataLoaded?: (core: any, publicNotes: any[]) => void;
@@ -18,7 +20,6 @@ interface GraphNode extends d3.SimulationNodeDatum {
   id: string;
   isCenter: boolean;
   title: string;
-  colorType?: 'cyan' | 'orange';
 }
 
 interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
@@ -26,7 +27,7 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
   target: string | GraphNode;
 }
 
-const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, originX, originY, onBack, onAppendComplete, onDataLoaded, onNoteSelect }) => {
+const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, originX, originY, prefetchedData, onBack, onAppendComplete, onDataLoaded, onNoteSelect }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
 
@@ -43,6 +44,12 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
   const transformRef = useRef<d3.ZoomTransform>(d3.zoomIdentity);
   const svgSelectionRef = useRef<any>(null);
 
+  // 💡 SVG 효과 토글 상태 가져오기
+  const { enableEffects } = useSettingsStore();
+
+  // 💡 확장 뷰 전용 신비로운 오로라 색상
+  const NEW_NODE_COLOR = '#00f2fe'; 
+
   useEffect(() => {
     isMultiSelectModeRef.current = isMultiSelectMode;
   }, [isMultiSelectMode]);
@@ -52,10 +59,15 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
 
     let simulation: d3.Simulation<GraphNode, undefined> | null = null;
     
-    setLoading(true);
-    expandGraph({ baseNoteId: Number(nodeId) })
-      .then(res => {
-        const responseData = res.data;
+    const initGraph = async () => {
+      setLoading(true);
+      try {
+        let responseData = prefetchedData;
+        if (!responseData) {
+          const res = await expandGraph({ baseNoteId: Number(nodeId) });
+          responseData = res.data;
+        }
+
         if (!responseData || !responseData.nodes || responseData.nodes.length === 0) {
            console.error("No node data returned");
            setLoading(false);
@@ -79,30 +91,22 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
 
         const nodes: GraphNode[] = (responseData.nodes || [])
           .filter((n: any) => n && n.noteId != null)
-          .map((n, i) => ({
+          .map((n) => ({
             id: n.noteId.toString(),
             isCenter: n.noteId.toString() === nodeId,
             title: n.title,
-            colorType: i % 2 === 0 ? 'cyan' : 'orange',
             ...(n.noteId.toString() === nodeId && { fx: cx, fy: cy })
           }));
         
         const nodeIdSet = new Set(nodes.map(n => n.id));
 
-        // 2. 엣지 가공 및 필터링
         const links: GraphLink[] = (responseData.edges || [])
           .map((e: any) => {
-            // 💡 [Antigravity 전략] 백엔드가 어떤 이름을 쓰든 다 찾아냅니다.
-            // 1순위: fromNoteId/toNoteId (현재 Expand API 유력 후보)
-            // 2순위: sourceNoteId/targetNoteId (기존 API 규격)
-            // 3순위: note1Id/note2Id (JPA 엔티티 필드 규격)
             const s = (e.fromNoteId ?? e.sourceNoteId ?? e.note1Id ?? e.source)?.toString();
             const t = (e.toNoteId ?? e.targetNoteId ?? e.note2Id ?? e.target)?.toString();
-            
             return { source: s, target: t };
           })
           .filter(link => {
-            // 🛡️ [최종 수비] 양쪽 노드가 현재 화면(nodes)에 실제로 존재할 때만 선을 긋습니다.
             return link.source && link.target && nodeIdSet.has(link.source) && nodeIdSet.has(link.target);
           });
 
@@ -113,20 +117,48 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .attr('viewBox', [0, 0, width, height]);
 
         svgSelectionRef.current = svg;
-
         const defs = svg.append("defs");
-        const createGlow = (id: string, stdDeviation: string = "8") => {
+
+        // 💡 1. 렌더링 성능을 위해 feMergeNode 깊이 최소화
+        const createGlow = (id: string, stdDeviation: string = "12") => {
           const filter = defs.append("filter").attr("id", id).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
           filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
           const feMerge = filter.append("feMerge");
-          feMerge.append("feMergeNode").attr("in", "coloredBlur");
+          feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 1겹
           feMerge.append("feMergeNode").attr("in", "SourceGraphic");
         };
         
-        createGlow("glow-core", "15");
-        createGlow("glow-cyan", "8");
-        createGlow("glow-orange", "8");
+        createGlow("glow-core", "12");
         createGlow("glow-selected", "12");
+
+        // 주변 노드용 오로라 글로우
+        if (defs.select(`#glow-public`).empty()) {
+          const filter = defs.append("filter").attr("id", "glow-public").attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
+          filter.append("feGaussianBlur").attr("stdDeviation", "12").attr("result", "coloredBlur");
+          filter.append("feFlood").attr("flood-color", NEW_NODE_COLOR).attr("result", "glowColor");
+          filter.append("feComposite").attr("in", "glowColor").attr("in2", "coloredBlur").attr("operator", "in").attr("result", "coloredBlur");
+          
+          const feMerge = filter.append("feMerge");
+          feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 1겹
+          feMerge.append("feMergeNode").attr("in", "SourceGraphic");
+        }
+
+        // 💡 2. 진짜 별 같은 방사형 그라데이션 (은은한 중심부)
+        if (enableEffects) {
+          const gradId = "star-grad-public";
+          if (defs.select(`#${gradId}`).empty()) {
+            const gradient = defs.append("radialGradient")
+              .attr("id", gradId)
+              .attr("cx", "50%")
+              .attr("cy", "50%")
+              .attr("r", "50%");
+            
+            gradient.append("stop").attr("offset", "0%").attr("stop-color", "#ffffff");
+            gradient.append("stop").attr("offset", "5%").attr("stop-color", "#ffffff");
+            gradient.append("stop").attr("offset", "35%").attr("stop-color", NEW_NODE_COLOR);
+            gradient.append("stop").attr("offset", "100%").attr("stop-color", "rgba(0,0,0,0)");
+          }
+        }
 
         const g = svg.append('g');
 
@@ -135,6 +167,16 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .on('zoom', (event) => {
             g.attr('transform', event.transform);
             transformRef.current = event.transform;
+
+            // 💡 줌아웃 시 글자 숨김 통일 (raf 활용)
+            const currentScale = event.transform.k;
+            requestAnimationFrame(() => {
+              g.selectAll('.public-title')
+                .style('opacity', currentScale < 0.6 ? 0 : 1);
+              g.selectAll('.core-title')
+                .style('opacity', currentScale < 0.6 ? 0 : 1);
+            });
+
             if (planetWrapperRef.current && selectedNodeRef.current) {
               const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
               const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
@@ -169,12 +211,14 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .force('charge', d3.forceManyBody().strength(-400))
           .force('collide', d3.forceCollide().radius(d => (d as GraphNode).isCenter ? 75 : 40));
 
+        // 💡 엣지 색상 은은한 회색 통일
         const link = g.append('g')
-          .attr('stroke', '#475569')
+          .attr('stroke', 'rgba(148, 163, 184, 0.4)')
           .attr('stroke-opacity', 0.6)
           .selectAll('line')
           .data(links)
           .join('line')
+          .attr('stroke-dasharray', '5,5') // 주변 노드와의 연결이므로 점선으로 통일
           .attr('stroke-width', 1.5);
 
         const node = g.append('g')
@@ -184,7 +228,9 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
             .attr('class', 'cursor-pointer node-group')
             .call(drag(simulation) as any)
             .on('mouseover', function(_event, d) {
-              if (!d.isCenter) d3.select(this).select('.public-title').style('opacity', 1);
+              if (!d.isCenter && transformRef.current.k >= 0.6) {
+                d3.select(this).select('.public-title').style('opacity', 1);
+              }
             })
             .on('mouseout', function(_event, d) {
               if (!d.isCenter) d3.select(this).select('.public-title').style('opacity', 0);
@@ -203,7 +249,6 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
               } else {
                 selectedNodeRef.current = d;
                 setSelectedNodeId(d.id);
-                // Also set this node as multiSelect if they toggle mode
                 setSelectedNodeIds([numId]);
                 
                 setTimeout(() => {
@@ -218,7 +263,6 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
               }
             });
 
-        // Click outside to clear menu
         svg.on('click', () => {
           selectedNodeRef.current = null;
           setSelectedNodeId(null);
@@ -226,23 +270,26 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           setSelectedNodeIds([]);
         });
 
+        // 💡 중심 노드 렌더링 (하얗게, 테두리 제거)
         const centerGroup = node.filter(d => d.isCenter);
         centerGroup.append('circle')
           .attr('r', 45)
           .attr('fill', '#ffffff')
-          .attr('filter', 'url(#glow-core)')
-          .attr('stroke', 'rgba(255,255,255,0.8)')
-          .attr('stroke-width', 0);
+          .attr('filter', enableEffects ? 'url(#glow-core)' : 'none')
+          .attr('stroke-width', 0); // 테두리 없음
 
         centerGroup.append('text')
+          .attr('class', 'core-title')
           .attr('dy', 70)
           .attr('text-anchor', 'middle')
           .text(d => d.title)
           .attr('fill', '#ffffff')
           .attr('font-size', '15px')
           .attr('font-weight', '700')
-          .attr('letter-spacing', '1px');
+          .attr('letter-spacing', '1px')
+          .style('transition', 'opacity 0.2s ease-in-out');
 
+        // 💡 주변 노드 렌더링 (오로라 색상, 그라데이션, 테두리 제거)
         const publicGroup = node.filter(d => !d.isCenter);
         
         publicGroup.append('circle')
@@ -251,16 +298,15 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .attr('fill', 'rgba(56, 189, 248, 0.15)')
           .attr('stroke', '#38bdf8')
           .attr('stroke-width', 3)
-          .attr('filter', 'url(#glow-selected)')
+          .attr('filter', enableEffects ? 'url(#glow-selected)' : 'none')
           .style('opacity', 0)
           .style('pointer-events', 'none');
 
         publicGroup.append('circle')
           .attr('r', 16)
-          .attr('fill', d => d.colorType === 'cyan' ? '#67e8f9' : '#fdba74')
-          .attr('filter', d => d.colorType === 'cyan' ? 'url(#glow-cyan)' : 'url(#glow-orange)')
-          .attr('stroke', '#ffffff')
-          .attr('stroke-width', 1.5);
+          .attr('fill', enableEffects ? 'url(#star-grad-public)' : NEW_NODE_COLOR)
+          .attr('filter', enableEffects ? 'url(#glow-public)' : 'none')
+          .attr('stroke-width', 0); // 테두리 없음
 
         publicGroup.append('text')
           .attr('class', 'public-title')
@@ -293,16 +339,17 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         });
 
         setLoading(false);
-      })
-      .catch(err => {
+      } catch (err) {
         console.error("Expand graph error:", err);
         setLoading(false);
-      });
+      }
+    };
+    initGraph();
 
     return () => {
       if (simulation) simulation.stop();
     };
-  }, [nodeId, originX, originY]);
+  }, [nodeId, originX, originY, enableEffects, prefetchedData]); // 💡 enableEffects 의존성 추가
 
   // Sync D3 visual selection smoothly
   useEffect(() => {

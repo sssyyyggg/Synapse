@@ -152,7 +152,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
   };
 
   const handleClose = async () => {
-    if (isDirty) {
+    if (!isReadOnly && isDirty) {
       const confirmed = await useConfirmStore.getState().showConfirm(
         "저장되지 않은 변경 사항이 있습니다. \n정말 에디터를 닫으시겠습니까?"
       );

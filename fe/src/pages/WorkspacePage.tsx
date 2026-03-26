@@ -25,7 +25,7 @@ const WorkspacePage = () => {
   const [editorMode, setEditorMode] = useState<'hidden' | 'side' | 'full'>('hidden');
   const [openNoteIds, setOpenNoteIds] = useState<string[]>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number } | null>(null);
+  const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number, prefetchedData?: any } | null>(null);
 
   const [openNotesData, setOpenNotesData] = useState<Record<string, NoteResponse>>({});
   const [originalNotesData, setOriginalNotesData] = useState<Record<string, NoteResponse>>({});
@@ -150,7 +150,10 @@ const WorkspacePage = () => {
     const hasChanges = current && original && (current.title !== original.title || current.content !== original.content || current.categoryId !== original.categoryId);
     const isNewDraft = current && current.noteId < 0;
 
-    if (hasChanges || isNewDraft) {
+    // 다른 사람의 노트(Read-only)인 경우 확인창 생략
+    const isReadOnly = original ? (original.authorId !== undefined && original.authorId !== null && original.authorId !== userId) : false;
+
+    if (!isReadOnly && (hasChanges || isNewDraft)) {
       const confirmed = await useConfirmStore.getState().showConfirm(
         "저장되지 않은 변경 사항이 있습니다. \n정말 이 탭을 닫으시겠습니까?"
       );
@@ -715,6 +718,7 @@ const WorkspacePage = () => {
                   nodeId={relatedNodeState.id}
                   originX={relatedNodeState.x}
                   originY={relatedNodeState.y}
+                  prefetchedData={relatedNodeState.prefetchedData}
                   onAppendComplete={handleAppendComplete}
                   onBack={() => setRelatedNodeState(null)}
                   onNoteSelect={handleNoteSelect}
@@ -724,7 +728,7 @@ const WorkspacePage = () => {
                   nodesData={nodesForGraph}
                   edgesData={graphEdges} // 💡 엣지 데이터는 graphEdges 그대로 들어갑니다 (type 속성 이미 포함됨)
                   onNoteSelect={handleNoteSelect}
-                  onShowRelated={(nodeId, x, y) => setRelatedNodeState({ id: nodeId, x, y })}
+                  onShowRelated={(nodeId, x, y, prefetchedData) => setRelatedNodeState({ id: nodeId, x, y, prefetchedData })}
                   onManualConnect={handleManualConnect}
                   onManualDisconnect={handleManualDisconnect}
                   onLLMComplete={handleLLMComplete}
