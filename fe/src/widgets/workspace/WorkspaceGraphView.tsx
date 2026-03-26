@@ -3,6 +3,8 @@ import * as d3 from 'd3';
 import { Planet } from 'react-planet';
 import BigBangTransition from '@/shared/components/BigBangTransition';
 import LLMBottomPanel from './LLMBottomPanel';
+import { useSettingsStore } from '@/shared/store/settingsStore';
+import { getClusterColor } from '@/shared/utils/colorUtils';
 
 // Types for D3 simulation
 interface GraphNodeData {
@@ -10,7 +12,7 @@ interface GraphNodeData {
   noteId: string | null;
   title: string;
   isCore?: boolean;
-  visibility?: string;
+  clusterId?: number | null; // 👈 추가된 속성
 }
 
 interface GraphNode extends d3.SimulationNodeDatum {
@@ -19,18 +21,19 @@ interface GraphNode extends d3.SimulationNodeDatum {
   title: string;
   isCore?: boolean;
   colorType?: 'cyan' | 'orange';
-  isNew?: boolean;
-  visibility?: string;
+  isNew?: boolean; 
+  clusterId?: number | null; // 👈 추가된 속성
 }
 
 interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
   source: string | GraphNode;
   target: string | GraphNode;
+  type?: 'AUTO' | 'MANUAL' | 'CANDIDATE'; // 👈 추가된 속성 (엣지 색상용)
 }
 
 interface WorkspaceGraphViewProps {
   nodesData: GraphNodeData[];
-  edgesData?: { sourceNoteId: number; targetNoteId: number }[];
+  edgesData?: { sourceNoteId: number; targetNoteId: number; type?: 'AUTO' | 'MANUAL' | 'CANDIDATE' }[]; // 👈 type 추가
   onNoteSelect: (noteId: string) => void;
   onShowRelated: (noteId: string, x?: number, y?: number) => void;
 
@@ -55,7 +58,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   const isMultiSelectModeRef = useRef(isMultiSelectMode);
   const multiSelectedNodeIdsRef = useRef(multiSelectedNodeIds);
 
-
+  // 💡 전역 설정 상태 가져오기 (척력, 맥박 주기, 시각 효과 토글)
+  const { repulsionStrength, pulseFrequency, enableEffects } = useSettingsStore();
 
   useEffect(() => {
     isMultiSelectModeRef.current = isMultiSelectMode;
@@ -115,6 +119,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
             .duration(1900)
             .ease(d3.easeExpIn)
             .attr('fill', '#ffffff')
+            // 💡 글로우는 항상 켜두지만, 토글에 따라 다른 효과 적용(여기선 그대로 글로우 적용)
             .attr('filter', 'url(#glow-core)');
 
           // Fade out the node's title text so the camera doesn't zoom into giant text
@@ -237,6 +242,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         noteId: data.noteId,
         title: data.title,
         isCore: data.isCore,
+        clusterId: data.clusterId, // 👈 데이터 매핑 추가
         colorType: idx % 2 === 0 ? 'cyan' : 'orange',
         isNew: isInitialRender.current ? false : !oldNode,
         visibility: data.visibility,
@@ -252,7 +258,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     // Connect links based on backend edge data
     const links: GraphLink[] = edgesData.map(edge => ({
       source: edge.sourceNoteId.toString(),
-      target: edge.targetNoteId.toString()
+      target: edge.targetNoteId.toString(),
+      type: edge.type // 👈 엣지 타입 추가
     }));
 
     const svg = d3.select(containerRef.current)
@@ -264,18 +271,62 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     // Define Glow Filters
     const defs = svg.append("defs");
 
-    const createGlow = (id: string, stdDeviation: string = "8") => {
+    // 💡 3. 후광(Glow)은 항상 유지 (feMergeNode 중복으로 레이어 추가하여 더 진하게)
+    const createGlow = (id: string, stdDeviation: string = "12") => {
       const filter = defs.append("filter").attr("id", id).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
       filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
       const feMerge = filter.append("feMerge");
       feMerge.append("feMergeNode").attr("in", "coloredBlur");
+      feMerge.append("feMergeNode").attr("in", "coloredBlur");
+      feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 👈 빛 레이어 추가 (더 진하게)
       feMerge.append("feMergeNode").attr("in", "SourceGraphic");
     };
-
     createGlow("glow-core", "12");
     createGlow("glow-cyan", "6");
     createGlow("glow-orange", "6");
     createGlow("glow-selected", "12"); // Stronger glow for selection bubble
+
+    // 💡 클러스터 아이디별 동적 후광(Glow) 생성 (더 진하게 적용, 항상 유지)
+    nodes.forEach(n => {
+      if (n.clusterId != null) {
+        const glowId = `glow-cluster-${n.clusterId}`;
+        if (defs.select(`#${glowId}`).empty()) {
+          const filter = defs.append("filter").attr("id", glowId).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
+          filter.append("feGaussianBlur").attr("stdDeviation", "10").attr("result", "coloredBlur"); // 👈 10으로 범위 증가
+          filter.append("feFlood").attr("flood-color", getClusterColor(n.clusterId)).attr("result", "glowColor");
+          filter.append("feComposite").attr("in", "glowColor").attr("in2", "coloredBlur").attr("operator", "in").attr("result", "coloredBlur");
+          
+          const feMerge = filter.append("feMerge");
+          feMerge.append("feMergeNode").attr("in", "coloredBlur");
+          feMerge.append("feMergeNode").attr("in", "coloredBlur");
+          feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 👈 빛 레이어 추가 (더 진하게)
+          feMerge.append("feMergeNode").attr("in", "SourceGraphic");
+        }
+      }
+    });
+
+    // 💡 [새로운 효과] enableEffects가 켜져 있을 때 진짜 별처럼 보이게 하는 방사형 그라데이션(Radial Gradient)
+    if (enableEffects) {
+      nodes.forEach(n => {
+        const gradId = `star-grad-${n.clusterId ?? 'default'}`;
+        if (defs.select(`#${gradId}`).empty()) {
+          const color = getClusterColor(n.clusterId);
+          const gradient = defs.append("radialGradient")
+            .attr("id", gradId)
+            .attr("cx", "50%")
+            .attr("cy", "50%")
+            .attr("r", "50%");
+          
+          // 중앙은 하얗게 타오르고
+          gradient.append("stop").attr("offset", "0%").attr("stop-color", "#ffffff");
+          gradient.append("stop").attr("offset", "5%").attr("stop-color", "#ffffff");
+          // 중간은 클러스터 색상
+          gradient.append("stop").attr("offset", "35%").attr("stop-color", color);
+          // 바깥쪽은 색상이 퍼지면서 투명해짐
+          gradient.append("stop").attr("offset", "100%").attr("stop-color", "rgba(0,0,0,0)");
+        }
+      });
+    }
 
     // Zoom container
     const g = svg.append('g');
@@ -286,6 +337,12 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .on('zoom', (event) => {
         g.attr('transform', event.transform);
         transformRef.current = event.transform;
+
+        // 💡 1. 줌아웃 시 제목 숨기기
+        const currentScale = event.transform.k;
+        g.selectAll('.node-text')
+          .style('opacity', currentScale < 0.6 ? 0 : 1)
+          .style('transition', 'opacity 0.2s ease');
 
         // Update planet position if it's open
         if (planetWrapperRef.current && selectedNodeRef.current) {
@@ -308,25 +365,25 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     svgSelectionRef.current = svg;
     zoomBehaviorRef.current = zoom;
 
-    // Setup Simulation
+    // Setup Simulation (초기 렌더링 시에는 현재 설정된 repulsionStrength 사용)
     const simulation = d3.forceSimulation<GraphNode>(nodes)
       .alpha(0.3) // Start gently to prevent violent explosion of existing nodes
-      .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(120).strength(0.3)) // Pull connected nodes
-      .force('charge', d3.forceManyBody().strength(-500))
+      .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(Math.abs(repulsionStrength) * 0.3).strength(0.3)) // Pull connected nodes
+      .force('charge', d3.forceManyBody().strength(repulsionStrength)) 
       .force('center', d3.forceCenter(width / 2, height / 2))
       .force('x', d3.forceX(width / 2).strength(0.03))
       .force('y', d3.forceY(height / 2).strength(0.03))
       .force('collide', d3.forceCollide<GraphNode>().radius(50));
 
-    // Draw Links
+    // Draw Links (💡 엣지 타입에 따른 색상 및 점선 적용)
     const link = g.append('g')
-      .attr('stroke', '#64748b') // slate-500
       .attr('stroke-opacity', 0.6)
       .selectAll('line')
       .data(links)
       .join('line')
-      .attr('class', 'link-item')
-      .attr('stroke-width', 1.5)
+      .attr('stroke', 'rgba(148, 163, 184, 0.4)')
+      .attr('stroke-width', (d) => d.type === 'MANUAL' ? 2 : 1.5)
+      .attr('stroke-dasharray', (d) => d.type === 'AUTO' ? '5,5' : 'none')
       .attr('x1', d => (d.source as GraphNode).x!)
       .attr('y1', d => (d.source as GraphNode).y!)
       .attr('x2', d => (d.target as GraphNode).x!)
@@ -348,6 +405,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .attr('fill', 'rgba(56, 189, 248, 0.15)') // Light sky blue fill
       .attr('stroke', '#38bdf8') // Bright sky blue outline
       .attr('stroke-width', 4)
+      // 글로우 효과는 항상 유지
       .attr('filter', 'url(#glow-selected)')
       .style('opacity', 0)
       .style('pointer-events', 'none');
@@ -376,14 +434,23 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .attr('r', (d: any) => d.isNew ? 0 : (d.isCore ? 35 : 12))
       .attr('fill', d => {
         if (d.isCore) return '#ffffff';
-        return d.colorType === 'cyan' ? '#67e8f9' : '#fdba74';
+        // 💡 1 & 2. enableEffects가 켜져 있으면 방사형 그라데이션 적용, 꺼져 있으면 단색 클러스터 색상 적용
+        if (enableEffects) {
+           return `url(#star-grad-${d.clusterId ?? 'default'})`;
+        } else {
+           return getClusterColor(d.clusterId);
+        }
       })
       .attr('filter', d => {
+        // 💡 후광(Glow)은 항상 유지 (이펙트 설정과 무관)
         if (d.isCore) return 'url(#glow-core)';
+        if (d.clusterId != null) return `url(#glow-cluster-${d.clusterId})`;
         return d.colorType === 'cyan' ? 'url(#glow-cyan)' : 'url(#glow-orange)';
       })
-      .attr('stroke', d => d.isCore ? 'rgba(255,255,255,0.8)' : '#ffffff')
-      .attr('stroke-width', d => d.isCore ? 0 : 1.5)
+      // 💡 테두리(stroke) 완전히 제거 (빛의 덩어리처럼 보이게)
+      .attr('stroke-width', 0) 
+      // 💡 코어 노드에만 인라인 애니메이션 적용 (맥박 주기)
+      .style('animation', d => d.isCore ? `corePulseAnim ${pulseFrequency}s ease-in-out infinite alternate` : 'none')
       .on('click', (event, d) => {
         event.stopPropagation();
         if (d.isCore) return; // Ignore click on core
@@ -437,12 +504,17 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .attr('r', (d: any) => d.isCore ? 35 : 12)
       .attr('fill', (d: any) => {
         if (d.isCore) return '#ffffff';
-        return d.colorType === 'cyan' ? '#67e8f9' : '#fdba74';
+        // 등장 시에도 설정에 따라 색상/그라데이션 유지
+        if (enableEffects) {
+           return `url(#star-grad-${d.clusterId ?? 'default'})`;
+        } else {
+           return getClusterColor(d.clusterId);
+        }
       });
 
     // Node Labels
     node.append('text')
-      .attr('class', d => `node-text-${d.id}`)
+      .attr('class', d => `node-text node-text-${d.id}`) // 💡 줌아웃 시 숨기기 위해 클래스 추가
       .attr('dy', d => d.isCore ? 55 : 28)
       .attr('text-anchor', 'middle')
       .text(d => d.title.length > 20 ? d.title.substring(0, 20) + '...' : d.title)
@@ -450,6 +522,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .attr('font-size', d => d.isCore ? '13px' : '11px')
       .attr('font-weight', d => d.isCore ? '700' : '400')
       .attr('letter-spacing', '0.5px')
+      .style('opacity', transformRef.current.k < 0.6 ? 0 : 1)
       .style('pointer-events', 'none');
 
     svg.on('click', () => {
@@ -522,7 +595,34 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       resizeObserver.disconnect();
       simulation.stop();
     };
-  }, [nodesHash, edgesHash]); // Rebuild graph when nodes or edges change
+  }, [nodesHash, enableEffects]); // 💡 여기서 전역 상태를 빼서 리렌더링 방지, enableEffects는 의존성에 추가
+
+  // 💡 실시간 척력(중력) 업데이트 (그래프 리렌더링 없이 부드럽게 간격만 조절)
+  useEffect(() => {
+    if (simulationRef.current) {
+      // 1. 척력 업데이트
+      simulationRef.current.force('charge', d3.forceManyBody().strength(repulsionStrength));
+      
+      // 2. 💡 엣지 길이 실시간 업데이트
+      const linkForce = simulationRef.current.force('link') as d3.ForceLink<GraphNode, GraphLink>;
+      if (linkForce) {
+        linkForce.distance(Math.abs(repulsionStrength) * 0.3); // 척력이 세지면 선도 같이 길어짐
+      }
+
+      // 부드럽게 다시 자리 잡기 시작
+      simulationRef.current.alpha(0.3).restart(); 
+    }
+  }, [repulsionStrength]);
+
+  // 💡 실시간 맥박 주기 업데이트
+  useEffect(() => {
+    if (containerRef.current) {
+      d3.select(containerRef.current)
+        .selectAll('.node-circle')
+        .filter((d: any) => d.isCore)
+        .style('animation', `corePulseAnim ${pulseFrequency}s ease-in-out infinite alternate`);
+    }
+  }, [pulseFrequency]);
 
   // Sync D3 visual selection state smoothly without re-rendering SVG
   useEffect(() => {
@@ -609,8 +709,6 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
   }, [isMultiSelectMode, multiSelectedNodeIds, selectedNodeId, nodesHash, edgesHash]);
 
-
-
   // Drag behavior generator
   function drag(simulation: d3.Simulation<GraphNode, undefined>) {
     return d3.drag<SVGGElement, GraphNode>()
@@ -646,6 +744,14 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
   return (
     <div className="w-full h-full relative bg-transparent overflow-hidden">
+      {/* 💡 맥박 애니메이션을 더 역동적으로(스케일 범위 확대, 밝기 극대화) 수정했습니다 */}
+      <style>{`
+        @keyframes corePulseAnim {
+          0% { transform: scale(0.9); opacity: 0.8; filter: brightness(1); }
+          100% { transform: scale(1.25); opacity: 1; filter: brightness(2.5); }
+        }
+      `}</style>
+      
       {/* Container for SVG */}
       <div ref={containerRef} className="w-full h-full absolute inset-0 z-0"></div>
 
@@ -745,6 +851,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       {bigBangState.active && (
         <BigBangTransition
           isActive={true}
+          isReady={true} // 💡 기존의 빅뱅 동작을 위해 임시로 true 부여
           originX={bigBangState.x}
           originY={bigBangState.y}
           onAnimationTriggerNavigate={() => {
