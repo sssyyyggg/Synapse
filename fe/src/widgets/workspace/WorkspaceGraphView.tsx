@@ -38,9 +38,10 @@ interface WorkspaceGraphViewProps {
   selectedNodeId: string | null;
   onNodeFocus: (nodeId: string | null) => void;
   onDeleteNode?: (noteId: string, title?: string) => void;
+  onDeleteSelected?: (selectedNodeIds: string[]) => void;
 }
 
-const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, onManualConnect, onManualDisconnect, onLLMComplete, selectedNodeId, onNodeFocus, onDeleteNode }) => {
+const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, onManualConnect, onManualDisconnect, onLLMComplete, selectedNodeId, onNodeFocus, onDeleteNode, onDeleteSelected }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
 
@@ -686,8 +687,13 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         isMultiSelectMode={isMultiSelectMode}
         selectedNodeIds={validNoteIdsForBusiness}
         onDeleteAll={() => {
-          setMultiSelectedNodeIds([]);
-          setIsMultiSelectMode(false);
+          if (onDeleteSelected && validNoteIdsForBusiness.length > 0) {
+            onDeleteSelected(validNoteIdsForBusiness);
+            setMultiSelectedNodeIds([]);
+            setIsMultiSelectMode(false);
+            onNodeFocus(null);
+            selectedNodeRef.current = null;
+          }
         }}
         onManualConnect={() => {
           if (onManualConnect) {
