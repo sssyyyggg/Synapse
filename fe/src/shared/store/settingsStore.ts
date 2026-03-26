@@ -10,7 +10,7 @@ interface SettingsState {
 }
 
 export const useSettingsStore = create<SettingsState>((set) => ({
-  repulsionStrength: -400,
+  repulsionStrength: -850,
   setRepulsionStrength: (strength) => set({ repulsionStrength: strength }),
   
   pulseFrequency: 1.5,

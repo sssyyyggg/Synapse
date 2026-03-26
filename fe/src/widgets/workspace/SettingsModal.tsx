@@ -77,9 +77,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
             </div>
             <input 
               type="range" 
-              min="50"  /* 좌측(50) = 약한 척력 */
-              max="1000" /* 우측(1000) = 강한 척력 */
-              step="10"
+              min="200"  /* 좌측(50) = 약한 척력 */
+              max="3000" /* 우측(1000) = 강한 척력 */
+              step="20"
               value={Math.abs(localRepulsion)} // 절대값으로 표시
               onChange={(e) => setLocalRepulsion(-Number(e.target.value))} // 저장할 땐 마이너스로
               className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-400"

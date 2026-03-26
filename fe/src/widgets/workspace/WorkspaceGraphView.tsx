@@ -162,11 +162,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
               } else {
                 // Failure: Scatter and return
                 setBigBangState(prev => ({ ...prev, phase: 'scattering' }));
-                zoomBehaviorRef.current.scaleExtent([0.1, 4]);
+                zoomBehaviorRef.current.scaleExtent([0.1, 2.5]);
               }
             }).catch(() => {
               setBigBangState(prev => ({ ...prev, phase: 'scattering' }));
-              zoomBehaviorRef.current.scaleExtent([0.1, 4]);
+              zoomBehaviorRef.current.scaleExtent([0.1, 2.5]);
             });
           });
         });
@@ -378,7 +378,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
     // Setup Zoom
     const zoom = d3.zoom<SVGSVGElement, unknown>()
-      .scaleExtent([0.1, 4])
+      .scaleExtent([0.1, 2.5])
       .on('zoom', (event) => {
         g.attr('transform', event.transform);
         transformRef.current = event.transform;
