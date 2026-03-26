@@ -229,7 +229,7 @@ const WorkspacePage = () => {
       });
 
       queryClient.setQueryData(['categories'], (old: any) => {
-        if (!old || !old.data) return old;
+        if (!old || !old.data || !Array.isArray(old.data)) return old;
         return {
           ...old,
           data: old.data.map((cat: any) => ({
@@ -316,6 +316,18 @@ const WorkspacePage = () => {
       await deleteNoteMutation.mutateAsync(noteId);
       const strId = noteId.toString();
       setOpenNoteIds(prev => prev.filter(id => id !== strId));
+      
+      setOpenNotesData(prev => {
+        const newData = { ...prev };
+        delete newData[strId];
+        return newData;
+      });
+
+      setOriginalNotesData(prev => {
+        const newData = { ...prev };
+        delete newData[strId];
+        return newData;
+      });
       
       if (activeTab === strId) handleTabSelect('graph');
       if (selectedNodeId === strId) setSelectedNodeId(null);
