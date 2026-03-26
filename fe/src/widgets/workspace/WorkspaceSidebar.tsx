@@ -23,7 +23,7 @@ const DroppableFolder = ({ categoryId, children, isUncategorized }: { categoryId
   );
 };
 
-const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility, isSelected }: { note: any, onSelect: () => void, onDelete: () => void, onToggleVisibility: (noteId: number, currentVis: string) => void, isSelected?: boolean }) => {
+const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility, isSelected, isExpandedView }: { note: any, onSelect: () => void, onDelete: () => void, onToggleVisibility: (noteId: number, currentVis: string) => void, isSelected?: boolean, isExpandedView?: boolean }) => {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: `note-${note.noteId}`,
     data: { note }
@@ -56,28 +56,32 @@ const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility, isSelecte
           {note.title.length > 15 ? note.title.substring(0, 15) + '...' : note.title}
         </span>
       </div>
-      <div className="hidden group-hover/note:flex items-center shrink-0">
-        <button
-          onClick={(e) => e.stopPropagation()}
-          onPointerDown={async (e) => { e.stopPropagation(); await onToggleVisibility(note.noteId, note.visibility || 'PRIVATE'); }}
-          className="text-slate-500 hover:text-blue-400 hover:bg-white/10 rounded p-1 transition-colors mr-0.5"
-          title={isPublic ? "비공개로 변경" : "공개로 변경"}
-        >
-          {isPublic ? (
-            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
-          ) : (
-            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-          )}
-        </button>
-        <button
-          onClick={(e) => e.stopPropagation()}
-          onPointerDown={(e) => { e.stopPropagation(); onDelete(); }}
-          className="text-slate-500 hover:text-red-400 hover:bg-white/10 rounded p-1 transition-colors"
-          title="노트 삭제"
-        >
-          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-        </button>
-      </div>
+
+      {/* 💡 전달받은 isExpandedView를 사용하여 다른 사람의 노트일 땐 액션 버튼 숨김 */}
+      {(!isExpandedView && (note.categoryId === undefined || note.categoryId >= 0)) && (
+        <div className="hidden group-hover/note:flex items-center shrink-0">
+          <button
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={async (e) => { e.stopPropagation(); await onToggleVisibility(note.noteId, note.visibility || 'PRIVATE'); }}
+            className="text-slate-500 hover:text-blue-400 hover:bg-white/10 rounded p-1 transition-colors mr-0.5"
+            title={isPublic ? "비공개로 변경" : "공개로 변경"}
+          >
+            {isPublic ? (
+              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+            ) : (
+              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            )}
+          </button>
+          <button
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => { e.stopPropagation(); onDelete(); }}
+            className="text-slate-500 hover:text-red-400 hover:bg-white/10 rounded p-1 transition-colors"
+            title="노트 삭제"
+          >
+            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+          </button>
+        </div>
+      )}
     </div>
   );
 };
@@ -92,9 +96,10 @@ interface WorkspaceSidebarProps {
   onDeleteNote: (noteId: number, noteTitle: string) => void;
   onToggleVisibility?: (noteId: number, currentVis: string) => void;
   selectedNodeId?: string | null;
+  isExpandedView?: boolean; // 👈 이 부분을 추가하세요!
 }
 
-const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote, onToggleVisibility, selectedNodeId }) => {
+const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote, onToggleVisibility, selectedNodeId, isExpandedView }) => {
   const navigate = useNavigate();
   const logoutStore = useAuthStore(state => state.logout);
 
@@ -107,7 +112,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
     logoutStore();
     navigate('/');
   };
-  
+
   const [isAdding, setIsAdding] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -126,7 +131,15 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
     return expandedCategories[id] !== false;
   };
 
-  const folders = [...categories].filter(c => c.categoryId !== null).sort((a, b) => (a.categoryName || '').localeCompare(b.categoryName || ''));
+  const folders = [...categories]
+    .filter(c => c.categoryId !== null)
+    .sort((a, b) => {
+      // isExpandedView일 때 만들어진 -1, -2 카테고리는 정렬하지 않고 원본 순서(categoryId 오름차순) 유지
+      if (a.categoryId !== null && a.categoryId < 0 && b.categoryId !== null && b.categoryId < 0) {
+        return b.categoryId - a.categoryId; // -1이 위, -2가 아래
+      }
+      return (a.categoryName || '').localeCompare(b.categoryName || '');
+    });
   const uncategorizedCategory = categories.find(c => c.categoryId === null);
   const uncategorizedNotes = uncategorizedCategory ? uncategorizedCategory.notes : [];
 
@@ -400,6 +413,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                         onDelete={() => onDeleteNote(note.noteId, note.title)}
                         onToggleVisibility={handleToggleVisibility}
                         isSelected={selectedNodeId === note.noteId.toString()}
+                        isExpandedView={isExpandedView} // 👈 이 줄을 추가하세요!
                       />
                     ))}
                   </div>
@@ -432,6 +446,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                         onDelete={() => onDeleteNote(note.noteId, note.title)}
                         onToggleVisibility={handleToggleVisibility}
                         isSelected={selectedNodeId === note.noteId.toString()}
+                        isExpandedView={isExpandedView}
                       />
                     ))}
                   </div>
@@ -446,9 +461,9 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
       {/* Footer moved strictly to the bottom of the outer container so it persists when closed */}
       <div className="mt-auto px-2 py-4 flex items-center justify-between border-t border-white/10 bg-[#0a0f18]/50 w-full">
         {isOpen && (
-          <button 
+          <button
             onClick={() => setIsSettingsModalOpen(true)} // 💡 설정 모달 띄우기 함수 연결
-            className="text-slate-500 hover:text-white hover:bg-white/10 p-2 rounded transition-colors" 
+            className="text-slate-500 hover:text-white hover:bg-white/10 p-2 rounded transition-colors"
             title="Settings"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
@@ -481,7 +496,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
       />
 
       {/* 💡 Settings Modal */}
-      <SettingsModal 
+      <SettingsModal
         isOpen={isSettingsModalOpen}
         onClose={() => setIsSettingsModalOpen(false)}
       />
