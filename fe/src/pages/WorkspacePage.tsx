@@ -119,15 +119,31 @@ const WorkspacePage = () => {
     }
   };
 
-  const handleNoteSelect = async (noteIdStr: string) => {
+  const handleNoteSelect = async (noteIdStr: string, title?: string) => {
     setSelectedNodeId(noteIdStr);
 
     if (!openNoteIds.includes(noteIdStr)) {
       setOpenNoteIds(prev => [...prev, noteIdStr]);
     }
+    
+    // 만약 제목 정보가 있다면, API 로딩 전이라도 탭 바와 에디터에 즉시 표시되도록 임시 데이터 주입
+    if (title && !openNotesData[noteIdStr]) {
+      const placeholderNote: NoteResponse = {
+        noteId: Number(noteIdStr),
+        title: title,
+        content: '내용을 불러오는 중...',
+        categoryId: null,
+        visibility: 'PUBLIC', // 관련 노특 그래프에서 왔으므로 PUBLIC 가정
+        isCore: false,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      setOpenNotesData(prev => ({ ...prev, [noteIdStr]: placeholderNote }));
+    }
+
     handleTabSelect(noteIdStr);
 
-    if (!openNotesData[noteIdStr]) {
+    if (!openNotesData[noteIdStr] || openNotesData[noteIdStr].content === '내용을 불러오는 중...') {
       try {
         const res = await getNote(Number(noteIdStr));
         if (res.success) {

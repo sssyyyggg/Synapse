@@ -13,7 +13,7 @@ interface RelatedNotesGraphViewProps {
   onBack: () => void;
   onAppendComplete?: () => void;
   onDataLoaded?: (core: any, publicNotes: any[]) => void;
-  onNoteSelect?: (noteId: string) => void;
+  onNoteSelect?: (noteId: string, title?: string) => void;
 }
 
 interface GraphNode extends d3.SimulationNodeDatum {
@@ -36,6 +36,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
   const [isAppending, setIsAppending] = useState<boolean>(false);
 
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [selectedNodeTitle, setSelectedNodeTitle] = useState<string>('');
   const [isMultiSelectMode, setIsMultiSelectMode] = useState<boolean>(false);
 
   // Refs for D3 tracking without stale closures
@@ -249,6 +250,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
               } else {
                 selectedNodeRef.current = d;
                 setSelectedNodeId(d.id);
+                setSelectedNodeTitle(d.title);
                 setSelectedNodeIds([numId]);
                 
                 setTimeout(() => {
@@ -439,7 +441,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
                 className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
                 title="노트 상세보기"
                 onClick={() => {
-                  if (onNoteSelect) onNoteSelect(selectedNodeId);
+                  if (onNoteSelect) onNoteSelect(selectedNodeId, selectedNodeTitle);
                 }}
               >
                 <span className="text-[16px]">📝</span>
