@@ -15,5 +15,6 @@ python-dotenv==1.0.1
 numpy==2.1.1
 scikit-learn==1.5.2
 
+tqdm==4.66.1
 # 💡 [핵심 변경 사항]
 # aiokafka==0.10.0  <-- Public 서버는 동기 API 호출(WebClient)을 사용하므로 카프카 패키지를 제거했습니다!
