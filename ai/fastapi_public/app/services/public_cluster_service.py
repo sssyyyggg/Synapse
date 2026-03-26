@@ -13,6 +13,9 @@ from app.models.clustering_session import ClusteringSession
 from app.models.note import Note
 from app.models.note_cluster_mapping import NoteClusterMapping
 from app.models.note_embedding import NoteEmbedding
+from tqdm import tqdm
+
+from app.core.timing import log_execution_time
 
 logger = logging.getLogger(__name__)
 
@@ -126,7 +129,7 @@ class PublicClusterService:
             .filter(NoteEmbedding.embed1.isnot(None))
             .all()
         )
-
+    @log_execution_time("PublicClusterService.backfill_public_note_cluster_mapping")
     def backfill_public_note_cluster_mapping(self, db: Session) -> dict[str, int]:
         active_clusters = self.get_active_public_clusters(db)
         active_cluster_ids = {c.cluster_id for c in active_clusters}
@@ -143,7 +146,7 @@ class PublicClusterService:
         scanned = 0
         assigned = 0
         skipped_no_embedding = 0
-        for note_id, embed1, mapped_cluster_id in rows:
+        for note_id, embed1, mapped_cluster_id in tqdm(rows, desc="Backfilling public note cluster mappings"):
             scanned += 1
             if not embed1:
                 skipped_no_embedding += 1
