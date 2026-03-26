@@ -45,8 +45,14 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
   const transformRef = useRef<d3.ZoomTransform>(d3.zoomIdentity);
   const svgSelectionRef = useRef<any>(null);
 
-  // 💡 SVG 효과 토글 상태 가져오기
-  const { enableEffects } = useSettingsStore();
+  // 💡 [버그 픽스] 설정 변경 시 물리 엔진 재시작에 필요한 참조 추가
+  const simulationRef = useRef<d3.Simulation<GraphNode, undefined> | null>(null);
+
+  // 💡 첫 렌더링(애니메이션) 여부 판별용 Ref 추가
+  const isInitialRender = useRef<boolean>(true);
+
+  // 💡 SVG 효과 토글 및 선 밝기 상태 가져오기
+  const { enableEffects, linkOpacity } = useSettingsStore();
 
   // 💡 확장 뷰 전용 신비로운 오로라 색상
   const NEW_NODE_COLOR = '#00f2fe'; 
@@ -88,16 +94,35 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         const cx = originX !== undefined ? originX : (width / 2);
         const cy = originY !== undefined ? originY : (height / 2);
 
+        // 💡 [버그 픽스] 설정 변경 시 노드들이 중앙에서 다시 폭발하며 줌아웃되는 현상을 막기 위해 이전 좌표 저장
+        const oldNodesMap = new Map<string, GraphNode>();
+        if (simulationRef.current) {
+          simulationRef.current.nodes().forEach(oldNode => {
+            oldNodesMap.set(oldNode.id, oldNode);
+          });
+        }
+
         d3.select(containerRef.current!).select("svg").remove();
 
         const nodes: GraphNode[] = (responseData.nodes || [])
           .filter((n: any) => n && n.noteId != null)
-          .map((n) => ({
-            id: n.noteId.toString(),
-            isCenter: n.noteId.toString() === nodeId,
-            title: n.title,
-            ...(n.noteId.toString() === nodeId && { fx: cx, fy: cy })
-          }));
+          .map((n: any) => {
+            const idStr = n.noteId.toString();
+            const isCenter = idStr === nodeId;
+            const oldNode = oldNodesMap.get(idStr);
+            
+            return {
+              id: idStr,
+              isCenter,
+              title: n.title,
+              // 💡 이전 좌표가 있으면 유지하여 폭발(줌아웃) 현상 방지
+              x: oldNode ? oldNode.x : (isCenter ? cx : cx + (Math.random() - 0.5) * 30),
+              y: oldNode ? oldNode.y : (isCenter ? cy : cy + (Math.random() - 0.5) * 30),
+              vx: oldNode ? oldNode.vx : 0,
+              vy: oldNode ? oldNode.vy : 0,
+              ...(isCenter && { fx: cx, fy: cy })
+            };
+          });
         
         const nodeIdSet = new Set(nodes.map(n => n.id));
 
@@ -166,7 +191,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         let zoomRafId: number | null = null; // 💡 [메모리 누수 최적화] 프레임 취소용
 
         const zoom = d3.zoom<SVGSVGElement, unknown>()
-          .scaleExtent([0.1, 200])
+          .scaleExtent([0.1, 4])
           .on('zoom', (event) => {
             g.attr('transform', event.transform);
             transformRef.current = event.transform;
@@ -196,18 +221,31 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         const targetTx = (width / 2) - targetScale * cx;
         const targetTy = (height / 2) - targetScale * cy;
 
-        if (originX !== undefined && originY !== undefined) {
+        // 💡 [수정] 설정 변경 시 줌 초기화/애니메이션 재발동 방지 처리
+        if (isInitialRender.current && originX !== undefined && originY !== undefined) {
           const startScale = 150;
           const startTx = originX - startScale * cx;
           const startTy = originY - startScale * cy;
 
+          // 처음 접속 시에만 빅뱅 축소 애니메이션 재생
           svg.call(zoom.transform as any, d3.zoomIdentity.translate(startTx, startTy).scale(startScale));
           svg.transition()
              .duration(1200)
              .ease(d3.easeExpOut)
-             .call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale));
+             .call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale))
+             .on('end', () => {
+               zoom.scaleExtent([0.1, 4]); // 애니메이션 끝난 후 4배 제한
+             });
+             
+          isInitialRender.current = false; // 첫 렌더링 마킹 완료
         } else {
-          svg.call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale));
+          // 설정 변경 등 리렌더링 시 기존 줌/이동 위치 완벽하게 복구
+          if (transformRef.current && transformRef.current !== d3.zoomIdentity) {
+            svg.call(zoom.transform as any, transformRef.current);
+          } else {
+            svg.call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale));
+          }
+          zoom.scaleExtent([0.1, 4]);
         }
 
         simulation = d3.forceSimulation<GraphNode>(nodes)
@@ -216,15 +254,16 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .force('charge', d3.forceManyBody().strength(-400).theta(1.5)) // 💡 [최적화] Barnes-Hut 오차 범위 완화
           .force('collide', d3.forceCollide().radius(d => (d as GraphNode).isCenter ? 75 : 40));
 
-        // 💡 엣지 색상 은은한 회색 통일
+        // 💡 엣지 색상 밝기 상향 및 전역 투명도 적용 (점선/실선 유지)
         const link = g.append('g')
-          .attr('stroke', 'rgba(148, 163, 184, 0.4)')
-          .attr('stroke-opacity', 0.6)
+          .attr('class', 'graph-link-group')
+          .attr('stroke', '#ccd4df') // 💡 점선 기본 밝기 상향 (가시성 증가)
           .selectAll('line')
           .data(links)
           .join('line')
           .attr('stroke-dasharray', '5,5') // 주변 노드와의 연결이므로 점선으로 통일
-          .attr('stroke-width', 1.5);
+          .attr('stroke-width', 1.5)
+          .style('stroke-opacity', linkOpacity); // 💡 초기 렌더링 투명도 연동
 
         const node = g.append('g')
           .selectAll('g')
@@ -279,6 +318,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         // 💡 중심 노드 렌더링 (하얗게, 테두리 제거)
         const centerGroup = node.filter(d => d.isCenter);
         centerGroup.append('circle')
+          .attr('class', 'core-node-circle')
           .attr('r', 45)
           .attr('fill', '#ffffff')
           .attr('filter', enableEffects ? 'url(#glow-core)' : 'none')
@@ -299,6 +339,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         const publicGroup = node.filter(d => !d.isCenter);
         
         publicGroup.append('circle')
+          .attr('class', 'public-node-circle')
           .attr('class', d => `selection-ring selection-ring-${d.id}`)
           .attr('r', 24)
           .attr('fill', 'rgba(56, 189, 248, 0.15)')
@@ -351,6 +392,9 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           }
         });
 
+        // 💡 시뮬레이션 참조 저장
+        simulationRef.current = simulation;
+
         setLoading(false);
       } catch (err) {
         console.error("Expand graph error:", err);
@@ -360,12 +404,37 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
     initGraph();
 
     return () => {
-      if (simulation) {
-        simulation.on('tick', null); // 💡 [메모리 누수 최적화] 좀비 리스너 제거
-        simulation.stop();
+      if (simulationRef.current) {
+        simulationRef.current.on('tick', null); // 💡 [메모리 누수 최적화] 좀비 리스너 제거
+        simulationRef.current.stop();
       }
     };
-  }, [nodeId, originX, originY, enableEffects, prefetchedData]); // 💡 enableEffects 의존성 추가
+  }, [nodeId, originX, originY, prefetchedData]); // 💡 의존성 배열 유지 (리렌더 방지)
+
+  // 💡 [수정] 실시간 선 밝기 업데이트 로직 (전체 렌더링 없이 DOM 속성만 조작)
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+    const svg = d3.select(containerRef.current);
+    
+    svg.selectAll('.core-node-circle')
+       .attr('filter', enableEffects ? 'url(#glow-core)' : 'none');
+       
+    svg.selectAll('.public-node-circle')
+       .attr('fill', enableEffects ? 'url(#star-grad-public)' : NEW_NODE_COLOR)
+       .attr('filter', enableEffects ? 'url(#glow-public)' : 'none');
+
+    svg.selectAll('.selection-ring')
+       .attr('filter', enableEffects ? 'url(#glow-selected)' : 'none');
+  }, [enableEffects]);
+
+  useEffect(() => {
+    if (containerRef.current) {
+      d3.select(containerRef.current)
+        .selectAll('line')
+        .style('stroke-opacity', linkOpacity);
+    }
+  }, [linkOpacity]);
 
   // Sync D3 visual selection smoothly
   useEffect(() => {

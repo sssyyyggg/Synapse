@@ -61,8 +61,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   const isMultiSelectModeRef = useRef(isMultiSelectMode);
   const multiSelectedNodeIdsRef = useRef(multiSelectedNodeIds);
 
-  // 💡 전역 설정 상태 가져오기 (척력, 맥박 주기, 시각 효과 토글)
-  const { repulsionStrength, pulseFrequency, enableEffects } = useSettingsStore();
+  // 💡 수정됨: 전역 설정 상태에서 선 밝기(linkOpacity) 가져오기 추가
+  const { repulsionStrength, pulseFrequency, enableEffects, linkOpacity } = useSettingsStore();
 
   useEffect(() => {
     isMultiSelectModeRef.current = isMultiSelectMode;
@@ -102,6 +102,9 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
       // Hide planet menu instantly so it doesn't distract
       onNodeFocus(null);
+
+      // 💡 빅뱅 애니메이션 150배 확대를 위해 일시적으로 줌 제한 해제
+      zoomBehaviorRef.current.scaleExtent([0.1, 200]);
 
       // 1. Move the node to the absolute center of the screen smoothly
       // Pause pointer events to heavily optimize rendering load during complex animation
@@ -159,9 +162,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
               } else {
                 // Failure: Scatter and return
                 setBigBangState(prev => ({ ...prev, phase: 'scattering' }));
+                zoomBehaviorRef.current.scaleExtent([0.1, 2.5]);
               }
             }).catch(() => {
               setBigBangState(prev => ({ ...prev, phase: 'scattering' }));
+              zoomBehaviorRef.current.scaleExtent([0.1, 2.5]);
             });
           });
         });
@@ -376,7 +381,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
     // Setup Zoom
     const zoom = d3.zoom<SVGSVGElement, unknown>()
-      .scaleExtent([0.1, 200])
+      .scaleExtent([0.1, 2.5])
       .on('zoom', (event) => {
         g.attr('transform', event.transform);
         transformRef.current = event.transform;
@@ -428,9 +433,10 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .data(links)
       .join('line')
       .attr('class', 'link-item') // 👈 하이라이트 로직을 위해 클래스 추가
-      .attr('stroke', 'rgba(148, 163, 184, 0.4)')
-      .attr('stroke-width', (d) => d.type === 'MANUAL' ? 2 : 1.5)
-      .attr('stroke-dasharray', (d) => d.type === 'AUTO' ? '5,5' : 'none')
+      .attr('stroke', '#ccd4df')
+      .style('stroke-opacity', linkOpacity) // 💡 수정됨: 초기 렌더링 시 전역 설정의 밝기로 렌더링
+      .attr('stroke-width', (d) => d.type === 'AUTO' ? 2 : 1.5)
+      .attr('stroke-dasharray', (d) => d.type === 'MANUAL' ? '5,5' : 'none')
       .attr('x1', d => (d.source as GraphNode).x!)
       .attr('y1', d => (d.source as GraphNode).y!)
       .attr('x2', d => (d.target as GraphNode).x!)
@@ -651,7 +657,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       simulation.on('tick', null); // 💡 [메모리 누수 최적화] 좀비 리스너 제거
       simulation.stop();
     };
-  }, [nodesHash, edgesHash, enableEffects]); // Graph structure changes in edges must also trigger an SVG rebuild.
+  }, [nodesHash, edgesHash, enableEffects, linkOpacity]); // 💡 수정됨: 여기서 전역 상태(linkOpacity)를 추가
 
   // 💡 실시간 척력(중력) 업데이트 (그래프 리렌더링 없이 부드럽게 간격만 조절)
   useEffect(() => {
@@ -742,7 +748,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .transition()
       .duration(300)
       .style('stroke-opacity', (d: any) => {
-        if (!isSelected) return 0.6;
+        if (!isSelected) return linkOpacity; // 💡 수정됨: 하드코딩된 0.6 대신 전역 상태(linkOpacity) 반환!
         const sId = (d.source as any).id || d.source;
         const tId = (d.target as any).id || d.target;
 
@@ -763,7 +769,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         return isRelated ? 3 : 1;
       });
 
-  }, [isMultiSelectMode, multiSelectedNodeIds, selectedNodeId, nodesHash, edgesHash]);
+  }, [isMultiSelectMode, multiSelectedNodeIds, selectedNodeId, nodesHash, edgesHash, linkOpacity]); // 💡 수정됨: 의존성 배열에 linkOpacity 추가
 
   // Drag behavior generator
   function drag(simulation: d3.Simulation<GraphNode, undefined>) {
