@@ -32,6 +32,8 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
   const isClosingRef = useRef(false);
   const editorRef = useRef<HTMLDivElement>(null);
   const lastSyncedNoteIdRef = useRef<number | null>(null);
+  const latestTitleRef = useRef('');
+  const latestContentRef = useRef('');
   const queryClient = useQueryClient();
   const [isCategoryPickerOpen, setIsCategoryPickerOpen] = useState(false);
 
@@ -54,11 +56,12 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const markdown = (editor.storage as any).markdown.getMarkdown();
       setLocalContent(markdown);
+      latestContentRef.current = markdown;
       if (note && onUpdateDraft) {
-        onUpdateDraft(note.noteId, localTitle, markdown, note.categoryId, note.visibility as 'PUBLIC' | 'PRIVATE');
+        onUpdateDraft(note.noteId, latestTitleRef.current || note.title || '', markdown, note.categoryId, note.visibility as 'PUBLIC' | 'PRIVATE');
       }
     },
-  });
+  }, [note?.noteId, note?.updatedAt, isReadOnly]);
 
   // Sync editor and local state when current note switches
   useEffect(() => {
@@ -70,9 +73,11 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
   useEffect(() => {
     if (note) {
       setLocalTitle(note.title || '');
-
+      latestTitleRef.current = note.title || '';
+      
       const safeContent = note.content || '';
       setLocalContent(safeContent);
+      latestContentRef.current = safeContent;
 
       if (editor) {
         // Compare against the editor's markdown, not plain text, so note switches
@@ -279,7 +284,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
           <div className="flex items-center space-x-2">
             {!isReadOnly && isDirty && note && (
               <button
-                onClick={() => onSaveNote(note.noteId, localTitle, localContent)}
+              onClick={() => onSaveNote(note.noteId, localTitle, localContent)}
                 className="px-3 py-1.5 bg-blue-500/20 hover:bg-blue-500/40 text-blue-400 border border-blue-500/50 rounded shadow-[0_0_15px_rgba(59,130,246,0.2)] transition-all text-xs font-semibold flex items-center"
                 title="Save Changes"
               >
@@ -313,12 +318,13 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                 readOnly={isReadOnly}
                 value={localTitle}
                 onChange={(e) => {
-                  const newTitle = e.target.value;
-                  setLocalTitle(newTitle);
-                  if (note && onUpdateDraft) {
-                    onUpdateDraft(note.noteId, newTitle, localContent, note.categoryId, note.visibility as 'PUBLIC' | 'PRIVATE');
-                  }
-                }}
+                const newTitle = e.target.value;
+                setLocalTitle(newTitle);
+                latestTitleRef.current = newTitle;
+                if (note && onUpdateDraft) {
+                  onUpdateDraft(note.noteId, newTitle, latestContentRef.current, note.categoryId, note.visibility as 'PUBLIC' | 'PRIVATE');
+                }
+              }}
                 className="w-full text-4xl lg:text-5xl font-bold text-slate-100 mb-4 focus:outline-none placeholder-slate-700 bg-transparent tracking-tight"
                 placeholder={isReadOnly ? "제목 없음" : "제목 없는 문서"}
               />
