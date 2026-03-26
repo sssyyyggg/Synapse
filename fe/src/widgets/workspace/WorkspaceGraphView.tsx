@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { Planet } from 'react-planet';
 import BigBangTransition from '@/shared/components/BigBangTransition';
-import LLMBottomPanel from './LLMBottomPanel';
 import { useSettingsStore } from '@/shared/store/settingsStore';
 import { getClusterColor } from '@/shared/utils/colorUtils';
 
@@ -39,14 +38,10 @@ interface WorkspaceGraphViewProps {
   onNoteSelect: (noteId: string, title?: string, isCtrl?: boolean) => void;
   onOpenEditor?: (noteId: string, title?: string) => void;
   onShowRelated: (noteId: string, x?: number, y?: number, prefetchedData?: any) => void;
-  onManualConnect?: (nodeIds: string[]) => void;
-  onManualDisconnect?: (selectedNodeIds: string[]) => void;
-  onLLMComplete?: (title: string, content: string, sourceNodeIds: string[]) => void;
   selectedNodeId: string | null;
   focusEvent?: { id: string, timestamp: number } | null;
   onNodeFocus: (nodeId: string | null) => void;
   onDeleteNode?: (noteId: string, title?: string) => void;
-  onDeleteSelected?: (selectedNodeIds: string[]) => void;
   onToggleVisibility?: (noteId: number, currentVis: string) => Promise<void>;
   isMultiSelectMode: boolean;
   multiSelectedNodeIds: string[];
@@ -54,7 +49,7 @@ interface WorkspaceGraphViewProps {
   setMultiSelectedNodeIds: (ids: string[] | ((prev: string[]) => string[])) => void;
 }
 
-const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onOpenEditor, onShowRelated, onManualConnect, onManualDisconnect, onLLMComplete, selectedNodeId, focusEvent, onNodeFocus, onDeleteNode, onDeleteSelected, onToggleVisibility, isMultiSelectMode, multiSelectedNodeIds, setIsMultiSelectMode, setMultiSelectedNodeIds }) => {
+const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onOpenEditor, onShowRelated, selectedNodeId, focusEvent, onNodeFocus, onDeleteNode, onToggleVisibility, isMultiSelectMode, multiSelectedNodeIds, setIsMultiSelectMode, setMultiSelectedNodeIds }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
 
@@ -811,14 +806,6 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       });
   }
 
-  // Map selected graph node IDs to note IDs expected by business APIs.
-  // multiSelectedNodeIds에는 이미 d.noteId || d.id 형태의 유효한 문자열 ID가 들어있으므로, 안전하게 존재하는지만 확인합니다.
-  const validNoteIdsForBusiness = multiSelectedNodeIds
-    .map(graphId => {
-      const node = nodesData.find(n => n.noteId === graphId || n.id === graphId);
-      return node ? node.noteId : null;
-    })
-    .filter(Boolean) as string[];
 
   return (
     <div className="w-full h-full relative bg-transparent overflow-hidden">
@@ -977,40 +964,6 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
           }}
         />
       )}
-
-      {/* LLM Bottom Panel */}
-      <LLMBottomPanel
-        isVisible={!!selectedNodeId || isMultiSelectMode}
-        isMultiSelectMode={isMultiSelectMode}
-        selectedNodeIds={validNoteIdsForBusiness}
-        onDeleteAll={() => {
-          if (onDeleteSelected && validNoteIdsForBusiness.length > 0) {
-            onDeleteSelected(validNoteIdsForBusiness);
-            resetGraphState();
-          }
-        }}
-        onManualConnect={() => {
-          if (onManualConnect) {
-            onManualConnect(validNoteIdsForBusiness);
-          }
-        }}
-        onManualDisconnect={() => {
-          if (onManualDisconnect) {
-            onManualDisconnect(validNoteIdsForBusiness);
-          }
-        }}
-        existingEdges={edgesData}
-        onClearAll={() => setMultiSelectedNodeIds([])}
-        onCancelMode={() => {
-          resetGraphState();
-        }}
-        onSendComplete={(prompt, answer) => {
-          if (onLLMComplete) {
-            onLLMComplete(prompt, answer, validNoteIdsForBusiness);
-          }
-          resetGraphState();
-        }}
-      />
     </div>
   );
 };

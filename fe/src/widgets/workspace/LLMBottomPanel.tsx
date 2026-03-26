@@ -12,6 +12,8 @@ interface LLMBottomPanelProps {
   onManualConnect?: () => void;
   onManualDisconnect?: () => void;
   existingEdges?: any[];
+  editorMode?: 'hidden' | 'side' | 'full';
+  editorWidth?: number;
 }
 
 const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
@@ -24,7 +26,9 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
   onDeleteAll,
   onManualConnect,
   onManualDisconnect,
-  existingEdges = []
+  existingEdges = [],
+  editorMode = 'hidden',
+  editorWidth = 520
 }) => {
   const [prompt, setPrompt] = useState('');
   const [isSending, setIsSending] = useState(false);
@@ -61,14 +65,19 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
   const handleInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setPrompt(e.target.value);
     if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = Math.min(Math.max(textareaRef.current.scrollHeight, 48), 200) + 'px';
+      textareaRef.current.style.height = 'auto'; // 💡 높이 초기화 후 실제 scrollHeight 계산
+      const nextHeight = Math.min(Math.max(textareaRef.current.scrollHeight, 48), 200);
+      textareaRef.current.style.height = nextHeight + 'px';
+      
+      // 💡 200px(최대 높이)를 넘을 때만 스크롤바가 생기도록 동적 제어
+      textareaRef.current.style.overflowY = textareaRef.current.scrollHeight > 200 ? 'auto' : 'hidden';
     }
   };
 
   useEffect(() => {
     if (prompt === '' && textareaRef.current) {
       textareaRef.current.style.height = '48px';
+      textareaRef.current.style.overflowY = 'hidden'; // 💡 초기화 시 스크롤 제거
     }
   }, [prompt]);
 
@@ -89,10 +98,20 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
     return (s === id1 && t === id2) || (s === id2 && t === id1);
   });
 
+  // 💡 Compute dynamic position based on editor state
+  const isEditorSide = editorMode === 'side';
+  const containerStyle: React.CSSProperties = {
+    // 💡 사이드바(0)로부터 최소한 자신의 절반 너비(300px)만큼은 떨어져 있도록 보장하여 가려짐 방지
+    left: isEditorSide ? `calc(max(300px, 50% - ${editorWidth / 2}px))` : '50%',
+    width: '600px',
+    maxWidth: isEditorSide ? `calc(100vw - ${editorWidth}px - 40px)` : '90vw'
+  };
+
   return (
     <div 
-      className={`absolute bottom-10 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-3 w-[600px] max-w-[90vw] transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] select-none
-        ${isVisible ? 'translate-y-0 opacity-100 pointer-events-auto' : 'translate-y-12 opacity-0 pointer-events-none'}`}
+      className={`absolute bottom-10 -translate-x-1/2 z-50 flex flex-col items-center gap-3 transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] select-none
+        ${isVisible && editorMode !== 'full' ? 'translate-y-0 opacity-100 pointer-events-auto' : 'translate-y-12 opacity-0 pointer-events-none'}`}
+      style={containerStyle}
     >
       
       {/* Selection Info & Controls */}
@@ -159,14 +178,14 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
       </div>
 
       {/* Main Panel */}
-      <div className="w-full bg-slate-900/90 backdrop-blur-xl border border-slate-600/60 shadow-[0_8px_32px_rgba(0,0,0,0.6)] rounded-2xl p-2.5 flex items-end gap-2 transition-all">
+      <div className="w-full bg-slate-900/90 backdrop-blur-xl border border-slate-600/60 shadow-[0_8px_32px_rgba(0,0,0,0.6)] rounded-2xl p-2.5 flex items-center gap-3 transition-all">
 
         {/* Text Input */}
-        <div className="flex-1 relative flex items-center">
+        <div className="flex-1 relative flex items-center min-h-[48px]">
           <textarea
             ref={textareaRef}
-            className="w-full bg-slate-950/50 border border-slate-700 text-slate-100 placeholder-slate-400 rounded-xl px-4 py-[14px] focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all shadow-inner resize-none leading-relaxed select-text"
-            style={{ height: '48px', minHeight: '48px', maxHeight: '200px', overflowY: 'auto' }}
+            className="w-full bg-slate-950/50 border border-slate-700 text-slate-100 placeholder-slate-400 rounded-xl px-4 py-[13px] focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all shadow-inner resize-none leading-relaxed select-text overflow-hidden custom-scrollbar"
+            style={{ height: '48px', minHeight: '48px', maxHeight: '200px' }}
             placeholder={isOverLimit ? `LLM 전송은 최대 ${MAX_LLM_NODES}개까지만 가능합니다.` : "선택한 노트들에 대해 질문하거나 지시하세요..."}
             value={prompt}
             onChange={handleInput}
