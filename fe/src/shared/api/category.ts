@@ -14,6 +14,7 @@ export interface NodeBriefResponse {
   title: string;
   content?: string;
   visibility?: 'PUBLIC' | 'PRIVATE';
+  authorName?: string; // 💡 검색 필터링을 위한 필드 추가
 }
 
 export interface CategoryNoteResponse {
