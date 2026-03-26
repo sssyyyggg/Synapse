@@ -260,11 +260,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
           
           // 중앙은 하얗게 타오르고
           gradient.append("stop").attr("offset", "0%").attr("stop-color", "#ffffff");
-          gradient.append("stop").attr("offset", "25%").attr("stop-color", "#ffffff");
+          gradient.append("stop").attr("offset", "5%").attr("stop-color", "#ffffff");
           // 중간은 클러스터 색상
-          gradient.append("stop").attr("offset", "50%").attr("stop-color", color);
+          gradient.append("stop").attr("offset", "35%").attr("stop-color", color);
           // 바깥쪽은 색상이 퍼지면서 투명해짐
-          gradient.append("stop").attr("offset", "100%").attr("stop-color", d3.color(color)?.darker(0.5)?.toString() || color);
+          gradient.append("stop").attr("offset", "100%").attr("stop-color", "rgba(0,0,0,0)");
         }
       });
     }
