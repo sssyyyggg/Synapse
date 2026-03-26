@@ -7,8 +7,11 @@ import { updateNoteCategory, updateNoteVisibility } from '../../shared/api/note'
 import { useAlertStore } from '../../shared/store/alertStore';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import UserProfileModal from './UserProfileModal';
-import SettingsModal from './SettingsModal'; // 💡 새로 추가될 설정 모달 임포트
+import SettingsModal from './SettingsModal'; 
 import { DndContext, type DragEndEvent, useDraggable, useDroppable, PointerSensor, useSensor, useSensors } from '@dnd-kit/core';
+import { useQuery } from '@tanstack/react-query';
+import { getUserIdFromToken } from '../../shared/utils/jwt';
+import { getUserInfo } from '../../shared/api/user';
 
 // dnd-kit을 위해 분리된 컴포넌트
 const DroppableFolder = ({ categoryId, children, isUncategorized }: { categoryId: number | null, children: React.ReactNode, isUncategorized?: boolean }) => {
@@ -123,7 +126,17 @@ interface WorkspaceSidebarProps {
 
 const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onOpenEditor, onRefresh, onCreateNoteInCategory, onDeleteNote, onToggleVisibility, selectedNodeId, focusEvent, isMultiSelectMode, multiSelectedNodeIds }) => {
   const navigate = useNavigate();
+  const token = useAuthStore(state => state.accessToken);
+  const userId = getUserIdFromToken(token);
   const logoutStore = useAuthStore(state => state.logout);
+
+  // Fetch user info for initial avatar
+  const { data: userDataResponse } = useQuery({
+    queryKey: ['userInfo', userId],
+    queryFn: () => getUserInfo(userId!),
+    enabled: !!userId,
+  });
+  const userData = userDataResponse?.data;
 
   const handleLogoutClick = async () => {
     try {
@@ -350,13 +363,20 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
         {/* Top Part: User info & Search */}
         <div className="p-4 pt-6 shrink-0">
           <div className="flex items-center justify-between mb-4">
-            {/* Profile Circle (with subtle inner shadow) */}
             <div
-              className="w-10 h-10 rounded-full bg-slate-700 shadow-[inset_0_2px_4px_rgba(0,0,0,0.6)] flex items-center justify-center cursor-pointer hover:bg-slate-600 transition-colors ring-1 ring-white/10"
+              className="w-10 h-10 rounded-full bg-blue-500/10 border border-blue-500/30 flex items-center justify-center cursor-pointer hover:bg-blue-500/20 transition-all ring-1 ring-blue-500/10 shadow-[0_0_10px_rgba(59,130,246,0.1)] overflow-hidden"
               onClick={() => setIsProfileModalOpen(true)}
               title="User Profile Settings"
             >
-              <svg className="w-6 h-6 text-slate-400" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" /></svg>
+              {userData?.profileImage ? (
+                <img src={userData.profileImage} alt="Profile" className="w-full h-full object-cover" />
+              ) : (
+                <span className="text-sm font-bold text-blue-400 uppercase">
+                  {userData?.nickname ? userData.nickname.charAt(0) : (
+                    <svg className="w-5 h-5 text-slate-500" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" /></svg>
+                  )}
+                </span>
+              )}
             </div>
 
             <button onClick={onToggle} className="text-slate-400 hover:text-white transition-colors bg-white/5 hover:bg-white/10 p-1.5 rounded" title="Collapse Sidebar">

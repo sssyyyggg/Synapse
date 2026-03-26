@@ -105,6 +105,10 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
       showAlert('새 비밀번호는 8자 이상이어야 합니다.', 'warning');
       return;
     }
+    if (newPassword.length > 20) {
+      showAlert('새 비밀번호는 20자를 넘을 수 없습니다.', 'warning');
+      return;
+    }
     if (newPassword !== confirmPassword) {
       showAlert('새 비밀번호 재입력이 일치하지 않습니다.', 'warning');
       return;
@@ -211,17 +215,19 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
           {activeTab === 'profile' && userData && (
             <form onSubmit={handleUpdateProfile} className="space-y-5 animate-fadeIn">
 
-              <div className="flex items-center space-x-4 mb-2">
-                <div className="w-16 h-16 rounded-full bg-slate-800 border border-white/10 flex items-center justify-center overflow-hidden shrink-0 shadow-inner">
+              <div className="flex items-center space-x-5 mb-4 px-2">
+                <div className="w-16 h-16 rounded-full bg-blue-500/10 border border-blue-500/30 flex items-center justify-center overflow-hidden shrink-0 shadow-[0_0_15px_rgba(59,130,246,0.1)]">
                   {userData.profileImage ? (
                     <img src={userData.profileImage} alt="Profile" className="w-full h-full object-cover" />
                   ) : (
-                    <svg className="w-8 h-8 text-slate-500" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" /></svg>
+                    <span className="text-2xl font-bold text-blue-400 uppercase tracking-wider">
+                      {userData.nickname ? userData.nickname.charAt(0) : '?'}
+                    </span>
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-slate-300">Profile Picture</p>
-                  <p className="text-xs text-slate-500 truncate mt-0.5">Feature available in future updates</p>
+                  <p className="text-lg font-bold text-white truncate tracking-wide">{userData.nickname}</p>
+                  <p className="text-[10px] text-slate-500 font-bold uppercase tracking-[0.2em] mt-1 opacity-70">Synapse Explorer</p>
                 </div>
               </div>
 
@@ -298,10 +304,15 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
                   type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full bg-[#1a2133] border border-slate-600 rounded-md px-3 py-2 text-sm text-slate-200 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all font-mono"
-                  placeholder="8자 이상 입력"
+                  className={`w-full bg-[#1a2133] border ${newPassword.length > 20 ? 'border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-blue-500'} rounded-md px-3 py-2 text-sm text-slate-200 outline-none focus:ring-1 transition-all font-mono`}
+                  placeholder="8자 ~ 20자 입력"
                   autoComplete="new-password"
                 />
+                {newPassword.length > 20 && (
+                  <p className="text-[10px] text-red-500 mt-1 pl-1">
+                    비밀번호는 최대 20자까지 가능합니다. ({newPassword.length}/20)
+                  </p>
+                )}
               </div>
 
               <div>
@@ -310,10 +321,15 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
                   type="password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className={`w-full bg-[#1a2133] border ${confirmPassword && newPassword !== confirmPassword ? 'border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-blue-500'} rounded-md px-3 py-2 text-sm text-slate-200 outline-none focus:ring-1 transition-all font-mono`}
+                  className={`w-full bg-[#1a2133] border ${confirmPassword.length > 20 || (confirmPassword && newPassword !== confirmPassword) ? 'border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-blue-500'} rounded-md px-3 py-2 text-sm text-slate-200 outline-none focus:ring-1 transition-all font-mono`}
                   placeholder="비밀번호 재입력"
                   autoComplete="new-password"
                 />
+                {confirmPassword.length > 20 && (
+                  <p className="text-[10px] text-red-500 mt-1 pl-1">
+                    비밀번호는 최대 20자까지 가능합니다. ({confirmPassword.length}/20)
+                  </p>
+                )}
               </div>
 
               <div className="pt-3 flex justify-end">
