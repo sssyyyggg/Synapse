@@ -105,13 +105,10 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
       
       const safeContent = note.content || '';
       setLocalContent(safeContent);
-<<<<<<< HEAD
       latestContentRef.current = safeContent;
       latestVisibilityRef.current = (note.visibility as 'PUBLIC' | 'PRIVATE') || 'PRIVATE';
       latestCategoryIdRef.current = note.categoryId;
 
-=======
->>>>>>> 0a87a01974300a14ebb9bad4138b84916c0a7e7d
       if (editor) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const currentMarkdown = (editor.storage as any).markdown?.getMarkdown?.() ?? '';
