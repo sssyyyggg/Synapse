@@ -20,12 +20,13 @@ interface WorkspaceEditorViewProps {
   onCloseEditor: () => void;
   note?: NoteResponse | null;
   isDirty?: boolean;
+  isReadOnly?: boolean;
   onUpdateDraft?: (noteId: number, title: string, content: string, categoryId?: number | null) => void;
   onSaveNote: (noteId: number, title: string, content: string) => void;
   onDeleteNote?: (noteId: number) => void;
 }
 
-const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggleFullWidth, onCloseEditor, note, isDirty, onUpdateDraft, onSaveNote, onDeleteNote }) => {
+const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggleFullWidth, onCloseEditor, note, isDirty, isReadOnly, onUpdateDraft, onSaveNote, onDeleteNote }) => {
   const [width, setWidth] = useState(500); // Initial side mode width
   const isResizing = useRef(false);
   const queryClient = useQueryClient();
@@ -36,6 +37,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
   const [localContent, setLocalContent] = useState('');
 
   const editor = useEditor({
+    editable: !isReadOnly,
     extensions: [
       Placeholder.configure({ placeholder: '여기에 내용을 작성하세요.' }),
       StarterKit,
@@ -56,6 +58,12 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
   });
 
   // Sync editor and local state when current note switches
+  useEffect(() => {
+    if (editor) {
+      editor.setEditable(!isReadOnly);
+    }
+  }, [isReadOnly, editor]);
+
   useEffect(() => {
     if (note) {
       setLocalTitle(note.title);
@@ -201,7 +209,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
             </button>
           </div>
           <div className="flex items-center space-x-2">
-            {isDirty && note && (
+            {!isReadOnly && isDirty && note && (
               <button
                 onClick={() => onSaveNote(note.noteId, localTitle, localContent)}
                 className="px-3 py-1.5 bg-blue-500/20 hover:bg-blue-500/40 text-blue-400 border border-blue-500/50 rounded shadow-[0_0_15px_rgba(59,130,246,0.2)] transition-all text-xs font-semibold flex items-center"
@@ -211,7 +219,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                 저장하기
               </button>
             )}
-            {onDeleteNote && note && (
+            {!isReadOnly && onDeleteNote && note && (
               <button
                 onClick={async () => {
                   const confirmed = await useConfirmStore.getState().showConfirm("이 노트를 삭제하시겠습니까?");
@@ -233,6 +241,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
           <div className="flex-1 overflow-y-auto w-full max-w-4xl mx-auto p-8 lg:p-12 custom-scrollbar">
             <input
               type="text"
+              readOnly={isReadOnly}
               value={localTitle}
               onChange={(e) => {
                 const newTitle = e.target.value;
@@ -242,7 +251,8 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                 }
               }}
               className="w-full text-4xl lg:text-5xl font-bold text-slate-100 mb-4 focus:outline-none placeholder-slate-700 bg-transparent tracking-tight"
-              placeholder="제목 없는 문서"
+              placeholder={isReadOnly ? "제목 없음" : "제목 없는 문서"}
+
             />
 
             <div className="flex flex-col space-y-3 mb-8">
@@ -253,26 +263,34 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                   {currentCategory ? (
                     <div className="flex items-center px-1.5 py-0.5 rounded border border-blue-500/20 bg-blue-500/10 text-blue-400 text-[11px] font-medium transition-all group/tag">
                       <span 
-                        className="cursor-pointer hover:text-blue-300 hover:underline underline-offset-2"
-                        onClick={() => setIsCategoryPickerOpen(!isCategoryPickerOpen)}
+                        className={isReadOnly ? "" : "cursor-pointer hover:text-blue-300 hover:underline underline-offset-2"}
+                        onClick={() => !isReadOnly && setIsCategoryPickerOpen(!isCategoryPickerOpen)}
                       >
                         {currentCategory.categoryName || '미분류'}
                       </span>
-                      <button 
-                        onClick={(e) => { e.stopPropagation(); handleUpdateCategory(null); }}
-                        className="ml-1 opacity-40 hover:opacity-100 hover:text-red-400 transition-all"
-                        title="분류 제거"
-                      >
-                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-                      </button>
+                      {!isReadOnly && (
+                        <button 
+                          onClick={(e) => { e.stopPropagation(); handleUpdateCategory(null); }}
+                          className="ml-1 opacity-40 hover:opacity-100 hover:text-red-400 transition-all"
+                          title="분류 제거"
+                        >
+                          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                        </button>
+                      )}
                     </div>
                   ) : (
-                    <button 
-                      onClick={() => setIsCategoryPickerOpen(!isCategoryPickerOpen)}
-                      className="text-[10px] font-bold text-slate-500 hover:text-slate-300 transition-colors uppercase tracking-widest border border-dashed border-white/10 px-2.5 py-1 rounded bg-white/5"
-                    >
-                      + ADD FOLDER
-                    </button>
+                    !isReadOnly ? (
+                      <button 
+                        onClick={() => setIsCategoryPickerOpen(!isCategoryPickerOpen)}
+                        className="text-[10px] font-bold text-slate-500 hover:text-slate-300 transition-colors uppercase tracking-widest border border-dashed border-white/10 px-2.5 py-1 rounded bg-white/5"
+                      >
+                        + ADD FOLDER
+                      </button>
+                    ) : (
+                      <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-2.5 py-1">
+                        미분류
+                      </span>
+                    )
                   )}
 
                   {/* Category Selection Dropdown */}

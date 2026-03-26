@@ -601,6 +601,9 @@ const WorkspacePage = () => {
   ) : false;
 
   const isNewNote = activeNoteDraft ? activeNoteDraft.noteId < 0 : false;
+  
+  // Checking if the note belongs to another user
+  const isReadOnlyNote = activeNoteOriginal ? (activeNoteOriginal.authorId !== undefined && activeNoteOriginal.authorId !== null && activeNoteOriginal.authorId !== userId) : false;
 
   return (
     <div className="w-full h-screen flex bg-gradient-to-br from-[#030712] via-[#0f172a] to-[#1e1b4b] text-slate-200 overflow-hidden relative">
@@ -669,6 +672,7 @@ const WorkspacePage = () => {
             onCloseEditor={handleCloseEditor}
             note={activeNoteDraft}
             isDirty={isModified || isNewNote}
+            isReadOnly={isReadOnlyNote}
             onUpdateDraft={handleUpdateDraft}
             onSaveNote={handleSaveNote}
             onDeleteNote={handleDeleteNote}
