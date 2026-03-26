@@ -67,7 +67,6 @@ public class GraphService {
             stringRedisTemplate.delete(rdsKey);
         }
 
-
         // 1. 활성 EdgeSession 조회
         EdgeSession edgeSession = edgeSessionRepository
                 .findActiveSession(userId)
