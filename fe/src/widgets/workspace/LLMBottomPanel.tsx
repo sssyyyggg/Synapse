@@ -10,6 +10,8 @@ interface LLMBottomPanelProps {
   onSendComplete?: (prompt: string, answer: string) => void;
   onDeleteAll?: () => void;
   onManualConnect?: () => void;
+  onManualDisconnect?: () => void;
+  existingEdges?: any[];
 }
 
 const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
@@ -20,7 +22,9 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
   onCancelMode,
   onSendComplete,
   onDeleteAll,
-  onManualConnect
+  onManualConnect,
+  onManualDisconnect,
+  existingEdges = []
 }) => {
   const [prompt, setPrompt] = useState('');
   const [isSending, setIsSending] = useState(false);
@@ -71,6 +75,15 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
     }
   };
 
+  // Check if an edge exists between the first two selected nodes
+  const isConnected = selectedNodeIds.length === 2 && existingEdges.some(edge => {
+    const s = edge.sourceNoteId.toString();
+    const t = edge.targetNoteId.toString();
+    const id1 = selectedNodeIds[0];
+    const id2 = selectedNodeIds[1];
+    return (s === id1 && t === id2) || (s === id2 && t === id1);
+  });
+
   return (
     <div 
       className={`absolute bottom-10 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-3 w-[600px] max-w-[90vw] transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]
@@ -86,12 +99,21 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
         {isMultiSelectMode && (
           <div className="flex gap-2">
             {selectedNodeIds.length === 2 && (
-              <button
-                onClick={onManualConnect}
-                className="text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-pink-500 backdrop-blur-md px-3 py-1.5 rounded-full border border-purple-500 hover:scale-105 transition-all shadow-[0_0_15px_rgba(168,85,247,0.4)] shrink-0"
-              >
-                수동 연결
-              </button>
+              isConnected ? (
+                <button
+                  onClick={onManualDisconnect}
+                  className="text-xs font-bold text-white bg-gradient-to-r from-red-600 to-orange-500 backdrop-blur-md px-3 py-1.5 rounded-full border border-red-500 hover:scale-105 transition-all shadow-[0_0_15px_rgba(239,68,68,0.4)] shrink-0"
+                >
+                  연결 해제
+                </button>
+              ) : (
+                <button
+                  onClick={onManualConnect}
+                  className="text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-pink-500 backdrop-blur-md px-3 py-1.5 rounded-full border border-purple-500 hover:scale-105 transition-all shadow-[0_0_15px_rgba(168,85,247,0.4)] shrink-0"
+                >
+                  수동 연결
+                </button>
+              )
             )}
             <button 
               onClick={onDeleteAll}

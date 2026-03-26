@@ -8,7 +8,7 @@ import RelatedNotesGraphView from '../widgets/workspace/RelatedNotesGraphView';
 
 import { getCategoryNotes } from '../shared/api/category';
 import { createNote, getNote, updateNote, deleteNote, type NoteResponse } from '../shared/api/note';
-import { getPersonalGraph, connectNotes } from '../shared/api/graph';
+import { getPersonalGraph, connectNotes, disconnectNotes } from '../shared/api/graph';
 import { useConfirmStore } from '../shared/store/confirmStore';
 import { useAuthStore } from '../shared/store/authStore';
 import { getUserIdFromToken } from '../shared/utils/jwt';
@@ -310,6 +310,33 @@ const WorkspacePage = () => {
     }
   };
 
+  const manualDisconnectMutation = useMutation({
+    mutationFn: (variables: { source: number, target: number }) =>
+      disconnectNotes(userId!, {
+        noteId1: variables.source,
+        noteId2: variables.target,
+        type: 'DISCONNECT'
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
+      showAlert('노트 연결이 해제되었습니다.', 'success');
+    },
+    onError: () => {
+      showAlert('노트 연결 해제에 실패했습니다.', 'error');
+    }
+  });
+
+  const handleManualDisconnect = (selectedNodeIds: string[]) => {
+    if (!userId || selectedNodeIds.length < 2) return;
+    const source = Number(selectedNodeIds[0]);
+    for (let i = 1; i < selectedNodeIds.length; i++) {
+      const target = Number(selectedNodeIds[i]);
+      if (!isNaN(source) && !isNaN(target)) {
+        manualDisconnectMutation.mutate({ source, target });
+      }
+    }
+  };
+
   const handleLLMComplete = async (prompt: string, answer: string, sourceNodeIds: string[]) => {
     try {
       const res = await createNoteMutation.mutateAsync({
@@ -393,6 +420,7 @@ const WorkspacePage = () => {
                   onNoteSelect={handleNoteSelect}
                   onShowRelated={(nodeId, x, y) => setRelatedNodeState({ id: nodeId, x, y })}
                   onManualConnect={handleManualConnect}
+                  onManualDisconnect={handleManualDisconnect}
                   onLLMComplete={handleLLMComplete}
                 />
               )}
