@@ -86,7 +86,7 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
 
   return (
     <div 
-      className={`absolute bottom-10 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-3 w-[600px] max-w-[90vw] transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)]
+      className={`absolute bottom-10 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-3 w-[600px] max-w-[90vw] transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] select-none
         ${isVisible ? 'translate-y-0 opacity-100 pointer-events-auto' : 'translate-y-12 opacity-0 pointer-events-none'}`}
     >
       
@@ -144,7 +144,7 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
         <div className="flex-1 relative flex items-center">
           <textarea
             ref={textareaRef}
-            className="w-full bg-slate-950/50 border border-slate-700 text-slate-100 placeholder-slate-400 rounded-xl px-4 py-[14px] focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all shadow-inner resize-none leading-relaxed"
+            className="w-full bg-slate-950/50 border border-slate-700 text-slate-100 placeholder-slate-400 rounded-xl px-4 py-[14px] focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all shadow-inner resize-none leading-relaxed select-text"
             style={{ height: '48px', minHeight: '48px', maxHeight: '200px', overflowY: 'auto' }}
             placeholder="선택한 노트들에 대해 질문하거나 지시하세요..."
             value={prompt}

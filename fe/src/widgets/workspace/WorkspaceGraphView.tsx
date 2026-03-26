@@ -567,6 +567,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .attr('font-weight', d => d.isCore ? '700' : '400')
       .attr('letter-spacing', '0.5px')
       .style('opacity', transformRef.current.k < 0.6 ? 0 : 1)
+      .style('user-select', 'none') // 👈 드래그/선택 방지 추가
       .style('pointer-events', 'none');
 
     svg.on('click', () => {
@@ -817,7 +818,9 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
             width: '50px',
             height: '50px',
             transform: `scale(${transformRef.current.k})`,
-          }}
+            userSelect: 'none',
+            WebkitUserDrag: 'none',
+          } as React.CSSProperties}
         >
           {(() => {
             // 💡 최신 nodesData에서 현재 선택된 노드의 최신 상태를 가져옴 (visibility 동기화용)
