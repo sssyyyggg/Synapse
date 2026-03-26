@@ -14,6 +14,11 @@ import { updateNoteCategory, updateNoteVisibility } from '../../shared/api/note'
 
 import type { NoteResponse } from '../../shared/api/note';
 
+const TITLE_MAX_LENGTH = 50;
+const CONTENT_MAX_LENGTH = 5000;
+
+const countChars = (value: string) => Array.from(value).length;
+
 interface WorkspaceEditorViewProps {
   mode: 'hidden' | 'side' | 'full';
   onToggleFullWidth: () => void;
@@ -30,16 +35,29 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
   const [width, setWidth] = useState(420); // Reduced default width to avoid overlap with search bar
   const isResizing = useRef(false);
   const isClosingRef = useRef(false);
+  const limitMessageTimeoutRef = useRef<number | null>(null);
   const editorRef = useRef<HTMLDivElement>(null);
   const lastSyncedNoteIdRef = useRef<number | null>(null);
   const latestTitleRef = useRef('');
   const latestContentRef = useRef('');
   const queryClient = useQueryClient();
   const [isCategoryPickerOpen, setIsCategoryPickerOpen] = useState(false);
+  const [limitMessage, setLimitMessage] = useState<string | null>(null);
 
   // Local state for auto-save
   const [localTitle, setLocalTitle] = useState('');
   const [localContent, setLocalContent] = useState('');
+
+  const showLimitMessage = (message: string) => {
+    setLimitMessage(message);
+    if (limitMessageTimeoutRef.current) {
+      window.clearTimeout(limitMessageTimeoutRef.current);
+    }
+    limitMessageTimeoutRef.current = window.setTimeout(() => {
+      setLimitMessage(null);
+      limitMessageTimeoutRef.current = null;
+    }, 2000);
+  };
 
   const editor = useEditor({
     editable: !isReadOnly,
@@ -55,6 +73,14 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
     onUpdate: ({ editor }) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const markdown = (editor.storage as any).markdown.getMarkdown();
+      const plainText = editor.getText({ blockSeparator: '\n' });
+
+      if (countChars(plainText) > CONTENT_MAX_LENGTH) {
+        editor.commands.setContent(latestContentRef.current, { emitUpdate: false });
+        showLimitMessage(`본문은 ${CONTENT_MAX_LENGTH}자까지 입력할 수 있습니다.`);
+        return;
+      }
+
       setLocalContent(markdown);
       latestContentRef.current = markdown;
       if (note && onUpdateDraft) {
@@ -92,6 +118,14 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
       }
     }
   }, [note?.noteId, note?.content, note?.title, editor]);
+
+  useEffect(() => {
+    return () => {
+      if (limitMessageTimeoutRef.current) {
+        window.clearTimeout(limitMessageTimeoutRef.current);
+      }
+    };
+  }, []);
 
 
   useEffect(() => {
@@ -233,6 +267,11 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
     onCloseEditor();
   };
 
+  const titleCharCount = countChars(localTitle);
+  const contentCharCount = countChars(editor?.getText({ blockSeparator: '\n' }) || '');
+  const isTitleAtLimit = titleCharCount >= TITLE_MAX_LENGTH;
+  const isContentAtLimit = contentCharCount >= CONTENT_MAX_LENGTH;
+
   return (
     <div
       ref={editorRef}
@@ -316,18 +355,31 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
               <input
                 type="text"
                 readOnly={isReadOnly}
+                maxLength={TITLE_MAX_LENGTH}
                 value={localTitle}
                 onChange={(e) => {
-                const newTitle = e.target.value;
-                setLocalTitle(newTitle);
-                latestTitleRef.current = newTitle;
-                if (note && onUpdateDraft) {
-                  onUpdateDraft(note.noteId, newTitle, latestContentRef.current, note.categoryId, note.visibility as 'PUBLIC' | 'PRIVATE');
-                }
-              }}
+                  const rawTitle = e.target.value;
+                  const newTitle = Array.from(rawTitle).slice(0, TITLE_MAX_LENGTH).join('');
+                  if (countChars(rawTitle) > TITLE_MAX_LENGTH) {
+                    showLimitMessage(`제목은 ${TITLE_MAX_LENGTH}자까지 입력할 수 있습니다.`);
+                  }
+                  setLocalTitle(newTitle);
+                  latestTitleRef.current = newTitle;
+                  if (note && onUpdateDraft) {
+                    onUpdateDraft(note.noteId, newTitle, latestContentRef.current, note.categoryId, note.visibility as 'PUBLIC' | 'PRIVATE');
+                  }
+                }}
                 className="w-full text-4xl lg:text-5xl font-bold text-slate-100 mb-4 focus:outline-none placeholder-slate-700 bg-transparent tracking-tight"
                 placeholder={isReadOnly ? "제목 없음" : "제목 없는 문서"}
               />
+              <div className="mb-4 flex items-center justify-between gap-4 text-[11px]">
+                <span className={`transition-colors ${limitMessage ? 'text-amber-400' : 'text-slate-500'}`}>
+                  {limitMessage || '제목 50자, 본문 5000자까지 입력할 수 있습니다.'}
+                </span>
+                <span className={`shrink-0 transition-colors ${isTitleAtLimit ? 'text-amber-400' : 'text-slate-500'}`}>
+                  {titleCharCount}/{TITLE_MAX_LENGTH}
+                </span>
+              </div>
 
               <div className="flex flex-col space-y-3 mb-8">
                 {/* Category Property */}
@@ -468,6 +520,11 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
               {/* Markdown Content */}
               <div className="w-full h-full min-h-[500px]">
                 <EditorContent editor={editor} />
+              </div>
+              <div className="mt-3 flex justify-end text-[11px]">
+                <span className={`transition-colors ${isContentAtLimit ? 'text-amber-400' : 'text-slate-500'}`}>
+                  {contentCharCount}/{CONTENT_MAX_LENGTH}
+                </span>
               </div>
             </div>
           </div>
