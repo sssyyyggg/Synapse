@@ -172,7 +172,10 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
   // 💡 성능 최적화: JSON.stringify 대신 가벼운 해시 생성 (ID 조인)
   const nodesHash = React.useMemo(() => nodesData.map(n => n.id).join(','), [nodesData]);
-  const edgesHash = React.useMemo(() => edgesData.map(e => `${e.sourceNoteId}-${e.targetNoteId}`).join(','), [edgesData]);
+  const edgesHash = React.useMemo(
+    () => edgesData.map(e => `${e.sourceNoteId}-${e.targetNoteId}-${e.type ?? 'AUTO'}`).join(','),
+    [edgesData]
+  );
 
   const isInitialRender = useRef(true);
 
@@ -286,9 +289,15 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       }
     }
     // Connect links based on backend edge data
+    const noteIdToGraphId = new Map<string, string>();
+    nodes.forEach(node => {
+      if (node.noteId) {
+        noteIdToGraphId.set(node.noteId, node.id);
+      }
+    });
     const links: GraphLink[] = edgesData.map(edge => ({
-      source: edge.sourceNoteId.toString(),
-      target: edge.targetNoteId.toString(),
+      source: noteIdToGraphId.get(edge.sourceNoteId.toString()) ?? edge.sourceNoteId.toString(),
+      target: noteIdToGraphId.get(edge.targetNoteId.toString()) ?? edge.targetNoteId.toString(),
       type: edge.type // 👈 엣지 타입 추가
     }));
 
