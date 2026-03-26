@@ -9,6 +9,7 @@ interface RelatedNotesGraphViewProps {
   originX?: number;
   originY?: number;
   onBack: () => void;
+  onAppendComplete?: () => void;
   onDataLoaded?: (core: any, publicNotes: any[]) => void;
   onNoteSelect?: (noteId: string) => void;
 }
@@ -25,7 +26,7 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
   target: string | GraphNode;
 }
 
-const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, originX, originY, onBack, onDataLoaded, onNoteSelect }) => {
+const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, originX, originY, onBack, onAppendComplete, onDataLoaded, onNoteSelect }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
 
@@ -350,6 +351,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
     setIsAppending(true);
     try {
       await appendExpandedNotes({ baseNoteId: Number(nodeId), targetNoteIds: selectedNodeIds });
+      onAppendComplete?.();
       onBack();
     } catch (e) {
       console.error(e);
