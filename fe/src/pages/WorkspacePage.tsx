@@ -48,15 +48,26 @@ const WorkspacePage = () => {
   const graphNodes = graphData?.success ? graphData.data.nodes : [];
   const graphEdges = graphData?.success ? graphData.data.edges : [];
 
+  // Helper to find note visibility from fetched categories or cached data
+  const getNoteVisibility = (noteId: string) => {
+    if (openNotesData[noteId]?.visibility) return openNotesData[noteId].visibility;
+    for (const cat of categories) {
+      const found = cat.notes.find((n: any) => n.noteId.toString() === noteId);
+      if (found?.visibility) return found.visibility;
+    }
+    return 'PRIVATE';
+  };
+
   // Prepare nodes for GraphView using backend note IDs as stable graph IDs.
-  const nodesForGraph: { id: string, noteId: string | null, title: string, isCore?: boolean }[] = [];
+  const nodesForGraph: { id: string, noteId: string | null, title: string, isCore?: boolean, visibility?: string }[] = [];
 
   graphNodes.forEach((gn) => {
     nodesForGraph.push({
       id: gn.noteId.toString(),
       noteId: gn.noteId.toString(),
       title: gn.title || 'Core Node',
-      isCore: gn.isCore || false
+      isCore: gn.isCore || false,
+      visibility: gn.isCore ? 'PUBLIC' : getNoteVisibility(gn.noteId.toString())
     });
   });
 
@@ -68,7 +79,8 @@ const WorkspacePage = () => {
         id: `temp-${note.noteId}`, // Fake ID for D3 unlinked node
         noteId: note.noteId.toString(),
         title: note.title,
-        isCore: false
+        isCore: false,
+        visibility: note.visibility || 'PRIVATE'
       });
     }
   });
