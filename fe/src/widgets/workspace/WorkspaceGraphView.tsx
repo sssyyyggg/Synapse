@@ -514,6 +514,24 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .attr('stroke-width', 0)
       .remove();
 
+    node.append('circle')
+      .attr('class', 'hitbox-circle')
+      // 실제 크기보다 2배~3배 크게 설정 (코어는 55, 일반은 30 반경)
+      .attr('r', (d: any) => d.isCore ? 55 : 30)
+      .attr('fill', 'transparent')
+      .style('cursor', 'pointer')
+      // 본체 원에 있던 클릭 이벤트를 Hitbox가 다 흡수합니다!
+      .on('click', (event, d) => {
+        event.stopPropagation();
+        if (d.isCore) return; // Ignore click on core
+
+        const targetId = d.noteId || d.id;
+        // Delegate: Single select (toggle), Multi-select, and FocusEvent issuing are handled by parent
+        if (onNoteSelectRef.current) {
+          onNoteSelectRef.current(targetId, d.title, event.ctrlKey || event.metaKey);
+        }
+      });
+
     // 👇 2. Node Circles 본체
     const nodeCircles = node.append('circle')
       .attr('class', d => `node-circle node-circle-${d.id}`)
@@ -537,16 +555,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .attr('stroke-width', 0)
       // 💡 코어 노드에만 인라인 애니메이션 적용 (맥박 주기)
       .style('animation', d => d.isCore ? `corePulseAnim ${pulseFrequency}s ease-in-out infinite alternate` : 'none')
-      .on('click', (event, d) => {
-        event.stopPropagation();
-        if (d.isCore) return; // Ignore click on core
-
-        const targetId = d.noteId || d.id;
-        // Delegate: Single select (toggle), Multi-select, and FocusEvent issuing are handled by parent
-        if (onNoteSelectRef.current) {
-          onNoteSelectRef.current(targetId, d.title, event.ctrlKey || event.metaKey);
-        }
-      });
+      .style('pointer-events', 'none');
 
     // 👇 3. 새 노드 본체 통통 튀며 등장(Bounce)하는 애니메이션
     nodeCircles.filter((d: any) => d.isNew)

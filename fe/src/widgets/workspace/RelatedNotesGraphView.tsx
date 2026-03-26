@@ -318,11 +318,18 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         // 💡 중심 노드 렌더링 (하얗게, 테두리 제거)
         const centerGroup = node.filter(d => d.isCenter);
         centerGroup.append('circle')
+          .attr('class', 'hitbox-circle')
+          .attr('r', 65)
+          .attr('fill', 'transparent')
+          .style('cursor', 'pointer');
+
+        centerGroup.append('circle')
           .attr('class', 'core-node-circle')
           .attr('r', 45)
           .attr('fill', '#ffffff')
           .attr('filter', enableEffects ? 'url(#glow-core)' : 'none')
-          .attr('stroke-width', 0); // 테두리 없음
+          .attr('stroke-width', 0) // 테두리 없음
+          .style('pointer-events', 'none');
 
         centerGroup.append('text')
           .attr('class', 'core-title')
@@ -338,6 +345,13 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         // 💡 주변 노드 렌더링 (오로라 색상, 그라데이션, 테두리 제거)
         const publicGroup = node.filter(d => !d.isCenter);
         
+        // [추가] 주변 노드 투명 Hitbox (반경 35)
+        publicGroup.append('circle')
+          .attr('class', 'hitbox-circle')
+          .attr('r', 35)
+          .attr('fill', 'transparent')
+          .style('cursor', 'pointer');
+
         publicGroup.append('circle')
           .attr('class', 'public-node-circle')
           .attr('class', d => `selection-ring selection-ring-${d.id}`)
