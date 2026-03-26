@@ -212,7 +212,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
         const width = containerRef.current.clientWidth;
         const height = containerRef.current.clientHeight;
-        const targetK = Math.max(transformRef.current.k, 1.2);
+        // const targetK = Math.max(transformRef.current.k, 1.2);
+        const targetK = 0.8;
 
         const centerTx = (width / 2) - node.x * targetK;
         const centerTy = (height / 2) - node.y * targetK;
