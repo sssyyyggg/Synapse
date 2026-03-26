@@ -143,6 +143,13 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   // Use a stringified version of the data to avoid infinite re-renders 
   // from parent components passing new array references on every render.
   const nodesHash = JSON.stringify(nodesData);
+
+  // Safety sync for node deletion or external reset
+  useEffect(() => {
+    if (!selectedNodeId) {
+      selectedNodeRef.current = null;
+    }
+  }, [selectedNodeId]);
   const edgesHash = JSON.stringify(edgesData);
 
   // Sync incoming selectedNodeId with internal selection state and trigger camera move
