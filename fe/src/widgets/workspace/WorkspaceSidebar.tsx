@@ -23,7 +23,7 @@ const DroppableFolder = ({ categoryId, children, isUncategorized }: { categoryId
   );
 };
 
-const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility, isSelected }: { note: any, onSelect: () => void, onDelete: () => void, onToggleVisibility: (noteId: number, currentVis: string) => Promise<void>, isSelected?: boolean }) => {
+const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility, isSelected }: { note: any, onSelect: () => void, onDelete: () => void, onToggleVisibility: (noteId: number, currentVis: string) => void, isSelected?: boolean }) => {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: `note-${note.noteId}`,
     data: { note }
@@ -90,10 +90,11 @@ interface WorkspaceSidebarProps {
   onRefresh: () => void;
   onCreateNoteInCategory: (categoryId: number | null) => void;
   onDeleteNote: (noteId: number, noteTitle: string) => void;
+  onToggleVisibility?: (noteId: number, currentVis: string) => void;
   selectedNodeId?: string | null;
 }
 
-const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote, selectedNodeId }) => {
+const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote, onToggleVisibility, selectedNodeId }) => {
   const navigate = useNavigate();
   const logoutStore = useAuthStore(state => state.logout);
 
@@ -213,13 +214,18 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
   };
 
   const handleToggleVisibility = async (noteId: number, currentVis: string) => {
-    const nextVis = currentVis === 'PUBLIC' ? 'PRIVATE' : 'PUBLIC';
-    try {
-      await updateNoteVisibility(noteId, { visibility: nextVis });
-      onRefresh();
-    } catch (e) {
-      console.error('Failed to change note visibility', e);
-      useAlertStore.getState().showAlert('공개 범위 변경에 실패했습니다.', 'error');
+    if (onToggleVisibility) {
+      onToggleVisibility(noteId, currentVis);
+    } else {
+      // Fallback if not provided (shouldn't happen with new sync logic)
+      const nextVis = currentVis === 'PUBLIC' ? 'PRIVATE' : 'PUBLIC';
+      try {
+        await updateNoteVisibility(noteId, { visibility: nextVis });
+        onRefresh();
+      } catch (e) {
+        console.error('Failed to change note visibility', e);
+        useAlertStore.getState().showAlert('공개 범위 변경에 실패했습니다.', 'error');
+      }
     }
   };
 

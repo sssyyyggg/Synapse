@@ -13,6 +13,7 @@ export interface NodeBriefResponse {
   noteId: number;
   title: string;
   content?: string;
+  visibility?: 'PUBLIC' | 'PRIVATE';
 }
 
 export interface CategoryNoteResponse {
