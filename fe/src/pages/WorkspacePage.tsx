@@ -840,6 +840,8 @@ const WorkspacePage = () => {
                   }}
                   onNoteSelect={handleNoteSelect}
                   onDataLoaded={(core, others) => setExpandedNodes({ core, others })}
+                  selectedNodeId={selectedNodeId} 
+                  onNodeFocus={setSelectedNodeId}
                 />
               ) : (
                 <WorkspaceGraphView

@@ -14,6 +14,8 @@ interface RelatedNotesGraphViewProps {
   onAppendComplete?: () => void;
   onDataLoaded?: (core: any, publicNotes: any[]) => void;
   onNoteSelect?: (noteId: string, title?: string) => void;
+  selectedNodeId?: string | null; // 💡 이슈 2 해결: 부모로부터 selectedNodeId 받기
+  onNodeFocus?: (nodeId: string | null) => void; // 💡 이슈 2 해결: 부모에게 선택 상태 알리기
 }
 
 interface GraphNode extends d3.SimulationNodeDatum {
@@ -27,7 +29,7 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
   target: string | GraphNode;
 }
 
-const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, originX, originY, prefetchedData, onBack, onAppendComplete, onDataLoaded, onNoteSelect }) => {
+const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, originX, originY, prefetchedData, onBack, onAppendComplete, onDataLoaded, onNoteSelect, selectedNodeId, onNodeFocus }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
 
@@ -35,7 +37,8 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
   const [selectedNodeIds, setSelectedNodeIds] = useState<number[]>([]);
   const [isAppending, setIsAppending] = useState<boolean>(false);
 
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  // 💡 이슈 2 해결: selectedNodeId는 이제 부모 프롭스를 사용하므로 로컬 state 삭제
+  // const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null); 
   const [selectedNodeTitle, setSelectedNodeTitle] = useState<string>('');
   const [isMultiSelectMode, setIsMultiSelectMode] = useState<boolean>(false);
 
@@ -170,20 +173,19 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         }
 
         // 💡 2. 진짜 별 같은 방사형 그라데이션 (은은한 중심부)
-        if (enableEffects) {
-          const gradId = "star-grad-public";
-          if (defs.select(`#${gradId}`).empty()) {
-            const gradient = defs.append("radialGradient")
-              .attr("id", gradId)
-              .attr("cx", "50%")
-              .attr("cy", "50%")
-              .attr("r", "50%");
-            
-            gradient.append("stop").attr("offset", "0%").attr("stop-color", "#ffffff");
-            gradient.append("stop").attr("offset", "5%").attr("stop-color", "#ffffff");
-            gradient.append("stop").attr("offset", "35%").attr("stop-color", NEW_NODE_COLOR);
-            gradient.append("stop").attr("offset", "100%").attr("stop-color", "rgba(0,0,0,0)");
-          }
+        // (토글 상관없이 무조건 생성해 둡니다)
+        const gradId = "star-grad-public";
+        if (defs.select(`#${gradId}`).empty()) {
+          const gradient = defs.append("radialGradient")
+            .attr("id", gradId)
+            .attr("cx", "50%")
+            .attr("cy", "50%")
+            .attr("r", "50%");
+          
+          gradient.append("stop").attr("offset", "0%").attr("stop-color", "#ffffff");
+          gradient.append("stop").attr("offset", "5%").attr("stop-color", "#ffffff");
+          gradient.append("stop").attr("offset", "35%").attr("stop-color", NEW_NODE_COLOR);
+          gradient.append("stop").attr("offset", "100%").attr("stop-color", "rgba(0,0,0,0)");
         }
 
         const g = svg.append('g');
@@ -292,7 +294,9 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
                 });
               } else {
                 selectedNodeRef.current = d;
-                setSelectedNodeId(d.id);
+                
+                // 💡 이슈 2 해결: 로컬 state 대신 부모의 onNodeFocus 호출
+                if (onNodeFocus) onNodeFocus(d.id); 
                 setSelectedNodeTitle(d.title);
                 setSelectedNodeIds([numId]);
                 
@@ -310,7 +314,8 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
 
         svg.on('click', () => {
           selectedNodeRef.current = null;
-          setSelectedNodeId(null);
+          // 💡 이슈 2 해결: 부모의 onNodeFocus 호출하여 선택 해제
+          if (onNodeFocus) onNodeFocus(null); 
           setIsMultiSelectMode(false);
           setSelectedNodeIds([]);
         });
@@ -321,7 +326,8 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .attr('class', 'core-node-circle')
           .attr('r', 45)
           .attr('fill', '#ffffff')
-          .attr('filter', enableEffects ? 'url(#glow-core)' : 'none')
+          // 💡 이슈 3 해결: 스위치 끄더라도 기본 후광 유지
+          .attr('filter', 'url(#glow-core)') 
           .attr('stroke-width', 0); // 테두리 없음
 
         centerGroup.append('text')
@@ -345,14 +351,16 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .attr('fill', 'rgba(56, 189, 248, 0.15)')
           .attr('stroke', '#38bdf8')
           .attr('stroke-width', 3)
-          .attr('filter', enableEffects ? 'url(#glow-selected)' : 'none')
+          // 💡 이슈 3 해결: 기본 후광 유지
+          .attr('filter', 'url(#glow-selected)') 
           .style('opacity', 0)
           .style('pointer-events', 'none');
 
         publicGroup.append('circle')
           .attr('r', 16)
           .attr('fill', enableEffects ? 'url(#star-grad-public)' : NEW_NODE_COLOR)
-          .attr('filter', enableEffects ? 'url(#glow-public)' : 'none')
+          // 💡 이슈 3 해결: 기본 후광 유지
+          .attr('filter', 'url(#glow-public)') 
           .attr('stroke-width', 0); // 테두리 없음
 
         publicGroup.append('text')
@@ -417,15 +425,10 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
     if (!containerRef.current) return;
     const svg = d3.select(containerRef.current);
     
-    svg.selectAll('.core-node-circle')
-       .attr('filter', enableEffects ? 'url(#glow-core)' : 'none');
-       
+    // 💡 이슈 3 해결: 후광은 건드리지 않고, 방사형 그라데이션 효과(fill)만 토글시킵니다.
     svg.selectAll('.public-node-circle')
-       .attr('fill', enableEffects ? 'url(#star-grad-public)' : NEW_NODE_COLOR)
-       .attr('filter', enableEffects ? 'url(#glow-public)' : 'none');
+       .attr('fill', enableEffects ? 'url(#star-grad-public)' : NEW_NODE_COLOR);
 
-    svg.selectAll('.selection-ring')
-       .attr('filter', enableEffects ? 'url(#glow-selected)' : 'none');
   }, [enableEffects]);
 
   useEffect(() => {
@@ -452,6 +455,60 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         return isSelected ? 1 : 0;
       });
   }, [isMultiSelectMode, selectedNodeIds, selectedNodeId]);
+
+  // 💡 이슈 2 해결: selectedNodeId가 외부(사이드바)에서 변경될 때 시점 이동 및 동기화 처리
+  useEffect(() => {
+    if (!simulationRef.current || !containerRef.current || !transformRef.current) return;
+
+    if (selectedNodeId) {
+      // 1. 노드 찾기
+      const node = simulationRef.current.nodes().find(n => n.id === selectedNodeId);
+      
+      if (node && node.x !== undefined && node.y !== undefined && !node.isCenter) {
+        // 2. 내부 참조 업데이트 (멀티 셀렉트 아닐 때만)
+        if (!isMultiSelectModeRef.current) {
+          selectedNodeRef.current = node;
+          setSelectedNodeIds([Number(node.id)]);
+
+          // 플래닛 메뉴 위치 강제 동기화
+          setTimeout(() => {
+            if (planetWrapperRef.current && selectedNodeRef.current === node && transformRef.current) {
+              const sx = transformRef.current.applyX(node.x!);
+              const sy = transformRef.current.applyY(node.y!);
+              planetWrapperRef.current.style.left = `${sx - 25}px`;
+              planetWrapperRef.current.style.top = `${sy - 25}px`;
+              planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+            }
+          }, 0);
+        }
+
+        // 3. 카메라 이동 애니메이션 (선택된 노드를 화면 중앙으로)
+        const width = containerRef.current.clientWidth;
+        const height = containerRef.current.clientHeight;
+        const targetK = 0.8; // 줌 배율
+
+        const centerTx = (width / 2) - node.x * targetK;
+        const centerTy = (height / 2) - node.y * targetK;
+
+        // D3 zoomBehavior 인스턴스가 없어서 svg.call(zoom.transform) 호출이 불가능하므로 transition만 적용
+        d3.select(containerRef.current).select('svg')
+          .transition()
+          .duration(800)
+          .ease(d3.easeCubicOut)
+          // 내부적으로 transform 업데이트
+          .tween("zoom", function() {
+            const i = d3.interpolate(transformRef.current, d3.zoomIdentity.translate(centerTx, centerTy).scale(targetK));
+            return function(t) {
+              transformRef.current = i(t);
+              d3.select(containerRef.current).select('g').attr('transform', transformRef.current as any);
+            };
+          });
+      }
+    } else {
+      // 선택 해제 시
+      selectedNodeRef.current = null;
+    }
+  }, [selectedNodeId]);
 
   function drag(simulation: d3.Simulation<GraphNode, undefined>) {
     return d3.drag<SVGGElement, GraphNode>()
@@ -564,7 +621,8 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
             onClick={() => {
                setIsMultiSelectMode(false);
                setSelectedNodeIds([]);
-               setSelectedNodeId(null);
+               // 💡 이슈 2 해결: 선택 해제 시 부모 콜백 호출
+               if (onNodeFocus) onNodeFocus(null);
                selectedNodeRef.current = null;
             }}
             className="w-auto h-12 px-4 rounded-full border border-slate-400/50 bg-[#0f172a]/80 flex items-center justify-center hover:bg-[#1e293b] transition-all group"
