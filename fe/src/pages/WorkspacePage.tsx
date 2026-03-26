@@ -24,6 +24,7 @@ const WorkspacePage = () => {
   const [activeTab, setActiveTab] = useState('graph');
   const [editorMode, setEditorMode] = useState<'hidden' | 'side' | 'full'>('hidden');
   const [openNoteIds, setOpenNoteIds] = useState<string[]>([]);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number } | null>(null);
 
 
@@ -101,6 +102,8 @@ const WorkspacePage = () => {
   };
 
   const handleNoteSelect = async (noteIdStr: string) => {
+    setSelectedNodeId(noteIdStr);
+
     if (!openNoteIds.includes(noteIdStr)) {
       setOpenNoteIds(prev => [...prev, noteIdStr]);
     }
@@ -394,6 +397,7 @@ const WorkspacePage = () => {
         onNoteSelect={handleNoteSelect}
         onRefresh={() => queryClient.invalidateQueries({ queryKey: ['categories'] })}
         onCreateNoteInCategory={handleCreateNoteInCategory}
+        selectedNodeId={selectedNodeId}
         onDeleteNote={async (noteId, title) => {
           const confirmed = await useConfirmStore.getState().showConfirm(`'${title}' 노트를 정말 삭제하시겠습니까?`);
           if (confirmed) {
@@ -430,6 +434,8 @@ const WorkspacePage = () => {
                   onManualConnect={handleManualConnect}
                   onManualDisconnect={handleManualDisconnect}
                   onLLMComplete={handleLLMComplete}
+                  selectedNodeId={selectedNodeId}
+                  onNodeFocus={setSelectedNodeId}
                 />
               )}
             </div>

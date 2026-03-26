@@ -22,7 +22,7 @@ const DroppableFolder = ({ categoryId, children, isUncategorized }: { categoryId
   );
 };
 
-const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility }: { note: any, onSelect: () => void, onDelete: () => void, onToggleVisibility: (noteId: number, currentVis: string) => Promise<void> }) => {
+const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility, isSelected }: { note: any, onSelect: () => void, onDelete: () => void, onToggleVisibility: (noteId: number, currentVis: string) => Promise<void>, isSelected?: boolean }) => {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: `note-${note.noteId}`,
     data: { note }
@@ -42,7 +42,7 @@ const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility }: { note:
       style={style}
       {...attributes}
       {...listeners}
-      className={`group/note flex items-center justify-between cursor-grab hover:bg-white/5 px-2 py-1.5 rounded transition-colors ${isDragging ? 'bg-white/10 shadow-lg cursor-grabbing' : ''}`}
+      className={`group/note flex items-center justify-between cursor-grab px-2 py-1.5 rounded transition-colors ${isSelected ? 'bg-blue-500/20 ring-1 ring-blue-500/50' : 'hover:bg-white/5'} ${isDragging ? 'bg-white/10 shadow-lg cursor-grabbing' : ''}`}
       onClick={onSelect}
     >
       <div className="flex items-center truncate min-w-0 pr-2">
@@ -89,9 +89,10 @@ interface WorkspaceSidebarProps {
   onRefresh: () => void;
   onCreateNoteInCategory: (categoryId: number | null) => void;
   onDeleteNote: (noteId: number, noteTitle: string) => void;
+  selectedNodeId?: string | null;
 }
 
-const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote }) => {
+const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onRefresh, onCreateNoteInCategory, onDeleteNote, selectedNodeId }) => {
   const navigate = useNavigate();
   const logoutStore = useAuthStore(state => state.logout);
 
@@ -390,6 +391,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                         onSelect={() => onNoteSelect(note.noteId.toString())}
                         onDelete={() => onDeleteNote(note.noteId, note.title)}
                         onToggleVisibility={handleToggleVisibility}
+                        isSelected={selectedNodeId === note.noteId.toString()}
                       />
                     ))}
                   </div>
@@ -421,6 +423,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                         onSelect={() => onNoteSelect(note.noteId.toString())}
                         onDelete={() => onDeleteNote(note.noteId, note.title)}
                         onToggleVisibility={handleToggleVisibility}
+                        isSelected={selectedNodeId === note.noteId.toString()}
                       />
                     ))}
                   </div>

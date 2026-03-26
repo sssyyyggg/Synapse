@@ -35,12 +35,13 @@ interface WorkspaceGraphViewProps {
   onManualConnect?: (nodeIds: string[]) => void;
   onManualDisconnect?: (selectedNodeIds: string[]) => void;
   onLLMComplete?: (title: string, content: string, sourceNodeIds: string[]) => void;
+  selectedNodeId: string | null;
+  onNodeFocus: (nodeId: string | null) => void;
 }
 
-const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, onManualConnect, onManualDisconnect, onLLMComplete }) => {
+const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, onManualConnect, onManualDisconnect, onLLMComplete, selectedNodeId, onNodeFocus }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
   // Multi-select state
   const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
@@ -81,7 +82,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       const centerTy = (height / 2) - nodeY * currentK;
 
       // Hide planet menu instantly so it doesn't distract
-      setSelectedNodeId(null);
+      onNodeFocus(null);
 
       // 1. Move the node to the absolute center of the screen smoothly
       // Pause pointer events to heavily optimize rendering load during complex animation
@@ -142,6 +143,52 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   // from parent components passing new array references on every render.
   const nodesHash = JSON.stringify(nodesData);
   const edgesHash = JSON.stringify(edgesData);
+
+  // Sync incoming selectedNodeId with internal selection state and trigger camera move
+  useEffect(() => {
+    if (!simulationRef.current || !containerRef.current || !svgSelectionRef.current || !zoomBehaviorRef.current) return;
+
+    if (selectedNodeId && selectedNodeId !== 'graph') {
+      const node = simulationRef.current.nodes().find(n => n.noteId === selectedNodeId || n.id === selectedNodeId);
+      if (node && node.x !== undefined && node.y !== undefined && !node.isCore) {
+        // Only select internally if not in multi-select mode
+        if (!isMultiSelectModeRef.current) {
+          selectedNodeRef.current = node;
+          setMultiSelectedNodeIds([node.id]);
+
+          // Explicitly update PlanetWrapper immediately to show it during the transition
+          setTimeout(() => {
+            if (planetWrapperRef.current && selectedNodeRef.current === node && transformRef.current) {
+              const sx = transformRef.current.applyX(node.x!);
+              const sy = transformRef.current.applyY(node.y!);
+              planetWrapperRef.current.style.left = `${sx - 25}px`;
+              planetWrapperRef.current.style.top = `${sy - 25}px`;
+              planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+            }
+          }, 0);
+        }
+
+        const width = containerRef.current.clientWidth;
+        const height = containerRef.current.clientHeight;
+        const targetK = Math.max(transformRef.current.k, 1.2);
+
+        const centerTx = (width / 2) - node.x * targetK;
+        const centerTy = (height / 2) - node.y * targetK;
+
+        svgSelectionRef.current
+          .transition()
+          .duration(800)
+          .ease(d3.easeCubicOut)
+          .call(zoomBehaviorRef.current.transform, d3.zoomIdentity.translate(centerTx, centerTy).scale(targetK));
+      }
+    } else if (!selectedNodeId) {
+      // Deselect
+      selectedNodeRef.current = null;
+      // We DO NOT clear multi-select here, because they have their own close handler.
+      // The user said selectedNodeId governs the graph, but multi-select is a separate mode 
+      // that bypasses the single selectedNodeId.
+    }
+  }, [selectedNodeId]);
 
 
   useEffect(() => {
@@ -341,7 +388,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         }
 
         selectedNodeRef.current = d;
-        setSelectedNodeId(d.id);
+        onNodeFocus(d.noteId || d.id);
 
         // Also update multi-select array purely for tracking single selection
         // so if they click toggle, it starts with this node
@@ -390,7 +437,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     // Click on background clears selection
     svg.on('click', () => {
       selectedNodeRef.current = null;
-      setSelectedNodeId(null);
+      onNodeFocus(null);
       setIsMultiSelectMode(false);
       setMultiSelectedNodeIds([]);
     });
@@ -474,14 +521,14 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         if (d.isCore) return 0;
         const isSelected = isMultiSelectMode
           ? multiSelectedNodeIds.includes(d.id)
-          : selectedNodeId === d.id;
+          : (selectedNodeId && (d.noteId === selectedNodeId || d.id === selectedNodeId));
         return isSelected ? 1 : 0;
       })
       .attr('r', (d: any) => {
         if (d.isCore) return 0;
         const isSelected = isMultiSelectMode
           ? multiSelectedNodeIds.includes(d.id)
-          : selectedNodeId === d.id;
+          : (selectedNodeId && (d.noteId === selectedNodeId || d.id === selectedNodeId));
         return isSelected ? 22 : 0; // Expand from center natively
       });
 
@@ -584,7 +631,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
               title="다중 선택"
               onClick={() => {
                 setIsMultiSelectMode(true);
-                setSelectedNodeId(null);
+                onNodeFocus(null);
               }}
             >
               <span className="text-[16px]">☑️</span>
@@ -635,7 +682,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         onCancelMode={() => {
           setIsMultiSelectMode(false);
           setMultiSelectedNodeIds([]);
-          setSelectedNodeId(null);
+          onNodeFocus(null);
           selectedNodeRef.current = null;
         }}
         onSendComplete={(prompt, answer) => {
@@ -644,7 +691,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
           }
           setMultiSelectedNodeIds([]);
           setIsMultiSelectMode(false);
-          setSelectedNodeId(null);
+          onNodeFocus(null);
           selectedNodeRef.current = null;
         }}
       />
