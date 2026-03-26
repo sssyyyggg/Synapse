@@ -45,8 +45,11 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
   const transformRef = useRef<d3.ZoomTransform>(d3.zoomIdentity);
   const svgSelectionRef = useRef<any>(null);
 
-  // 💡 SVG 효과 토글 상태 가져오기
-  const { enableEffects } = useSettingsStore();
+  // 💡 첫 렌더링(애니메이션) 여부 판별용 Ref 추가
+  const isInitialRender = useRef<boolean>(true);
+
+  // 💡 SVG 효과 토글 및 선 밝기 상태 가져오기
+  const { enableEffects, linkOpacity } = useSettingsStore();
 
   // 💡 확장 뷰 전용 신비로운 오로라 색상
   const NEW_NODE_COLOR = '#00f2fe'; 
@@ -196,18 +199,31 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         const targetTx = (width / 2) - targetScale * cx;
         const targetTy = (height / 2) - targetScale * cy;
 
-        if (originX !== undefined && originY !== undefined) {
+        // 💡 [수정] 설정 변경 시 줌 초기화/애니메이션 재발동 방지 처리
+        if (isInitialRender.current && originX !== undefined && originY !== undefined) {
           const startScale = 150;
           const startTx = originX - startScale * cx;
           const startTy = originY - startScale * cy;
 
+          // 처음 접속 시에만 빅뱅 축소 애니메이션 재생
           svg.call(zoom.transform as any, d3.zoomIdentity.translate(startTx, startTy).scale(startScale));
           svg.transition()
              .duration(1200)
              .ease(d3.easeExpOut)
-             .call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale));
+             .call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale))
+             .on('end', () => {
+               zoom.scaleExtent([0.1, 4]); // 애니메이션 끝난 후 4배 제한
+             });
+             
+          isInitialRender.current = false; // 첫 렌더링 마킹 완료
         } else {
-          svg.call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale));
+          // 설정 변경 등 리렌더링 시 기존 줌/이동 위치 완벽하게 복구
+          if (transformRef.current && transformRef.current !== d3.zoomIdentity) {
+            svg.call(zoom.transform as any, transformRef.current);
+          } else {
+            svg.call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale));
+          }
+          zoom.scaleExtent([0.1, 4]);
         }
 
         simulation = d3.forceSimulation<GraphNode>(nodes)
@@ -216,15 +232,15 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .force('charge', d3.forceManyBody().strength(-400).theta(1.5)) // 💡 [최적화] Barnes-Hut 오차 범위 완화
           .force('collide', d3.forceCollide().radius(d => (d as GraphNode).isCenter ? 75 : 40));
 
-        // 💡 엣지 색상 은은한 회색 통일
+        // 💡 엣지 색상 은은한 회색 통일 + 전역 선 밝기(linkOpacity) 적용
         const link = g.append('g')
           .attr('stroke', 'rgba(148, 163, 184, 0.4)')
-          .attr('stroke-opacity', 0.6)
           .selectAll('line')
           .data(links)
           .join('line')
           .attr('stroke-dasharray', '5,5') // 주변 노드와의 연결이므로 점선으로 통일
-          .attr('stroke-width', 1.5);
+          .attr('stroke-width', 1.5)
+          .style('stroke-opacity', linkOpacity); // 💡 초기 렌더링 시 투명도 설정 적용
 
         const node = g.append('g')
           .selectAll('g')
@@ -365,7 +381,16 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         simulation.stop();
       }
     };
-  }, [nodeId, originX, originY, enableEffects, prefetchedData]); // 💡 enableEffects 의존성 추가
+  }, [nodeId, originX, originY, enableEffects, prefetchedData]); // 💡 의존성 배열 유지 (리렌더 방지)
+
+  // 💡 [수정] 실시간 선 밝기 업데이트 로직 (전체 렌더링 없이 DOM 속성만 조작)
+  useEffect(() => {
+    if (containerRef.current) {
+      d3.select(containerRef.current)
+        .selectAll('line')
+        .style('stroke-opacity', linkOpacity);
+    }
+  }, [linkOpacity]);
 
   // Sync D3 visual selection smoothly
   useEffect(() => {
