@@ -653,7 +653,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       simulation.on('tick', null); // 💡 [메모리 누수 최적화] 좀비 리스너 제거
       simulation.stop();
     };
-  }, [nodesHash, enableEffects]); // 💡 여기서 전역 상태를 빼서 리렌더링 방지, enableEffects는 의존성에 추가
+  }, [nodesHash, enableEffects, linkOpacity]); // 💡 여기서 전역 상태를 빼서 리렌더링 방지, enableEffects는 의존성에 추가
 
   // 💡 실시간 척력(중력) 업데이트 (그래프 리렌더링 없이 부드럽게 간격만 조절)
   useEffect(() => {
@@ -732,7 +732,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .transition()
       .duration(300)
       .style('opacity', (d: any) => {
-        if (!isSelected) return 1;
+        
+        if (!isSelected) return linkOpacity;
         // Robust ID check to handle both stable graph IDs and temp IDs
         const isSel = d.id === selectedNodeId || (d.noteId && d.noteId === selectedNodeId);
         const isTarget = isSel || neighbors.has(d.id);
