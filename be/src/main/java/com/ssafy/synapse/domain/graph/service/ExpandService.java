@@ -78,10 +78,12 @@ public class ExpandService {
 
                 // 3. 해당 cluster에 속한 noteId 리스트 조회
                 List<Long> candidateNoteIds = mappingRepository
-                                .findByClusterClusterId(clusterId).stream()
-                                .map(m -> m.getNote().getNoteId())
-                                .filter(id -> !id.equals(baseNote.getNoteId()))
-                                .toList();
+                        .findByClusterClusterId(clusterId).stream()
+                        .map(NoteClusterMapping::getNote)
+                        .filter(note -> !note.getNoteId().equals(baseNote.getNoteId()))
+                        .filter(note -> !note.getUser().getUserId().equals(baseNote.getUser().getUserId()))
+                        .map(Note::getNoteId)
+                        .toList();
 
                 if (candidateNoteIds.isEmpty()) {
                         throw new BusinessException(ErrorCode.EXPAND_NO_CANDIDATE_NOTES);
