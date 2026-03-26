@@ -1,13 +1,14 @@
-import { useState, useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import WorkspaceSidebar from '../widgets/workspace/WorkspaceSidebar';
 import WorkspaceTabBar from '../widgets/workspace/WorkspaceTabBar';
 import WorkspaceGraphView from '../widgets/workspace/WorkspaceGraphView';
 import WorkspaceEditorView from '../widgets/workspace/WorkspaceEditorView';
 import RelatedNotesGraphView from '../widgets/workspace/RelatedNotesGraphView';
+import GlobalSearchBar from '../widgets/workspace/GlobalSearchBar';
 
 import { getCategoryNotes } from '../shared/api/category';
-import { createNote, getNote, updateNote, deleteNote, deleteNotes, updateNoteVisibility, type NoteResponse } from '../shared/api/note';
+import { createNote, getNote, updateNote, deleteNote, deleteNotes, updateNoteVisibility, appendPublicNote, type NoteResponse } from '../shared/api/note';
 import { getPersonalGraph, connectNotes, disconnectNotes } from '../shared/api/graph';
 import { useConfirmStore } from '../shared/store/confirmStore';
 import { useAuthStore } from '../shared/store/authStore';
@@ -27,6 +28,8 @@ const WorkspacePage = () => {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number, prefetchedData?: any } | null>(null);
   const [expandedNodes, setExpandedNodes] = useState<{ core: any, others: any[] } | null>(null);
+  const noteDetailRequestSeqRef = useRef(0);
+  const latestNoteDetailRequestRef = useRef<Record<string, number>>({});
 
   const [openNotesData, setOpenNotesData] = useState<Record<string, NoteResponse>>({});
   const [originalNotesData, setOriginalNotesData] = useState<Record<string, NoteResponse>>({});
@@ -160,19 +163,23 @@ const WorkspacePage = () => {
     }
   };
 
-  const handleNoteSelect = async (noteIdStr: string, title?: string) => {
-    setSelectedNodeId(noteIdStr);
+  const LOADING_NOTE_CONTENT = '내용을 불러오는 중...';
 
-    if (!openNoteIds.includes(noteIdStr)) {
-      setOpenNoteIds(prev => [...prev, noteIdStr]);
+  const handleNoteSelect = async (noteIdStr: string, title?: string, shouldFocusGraph: boolean = true) => {
+    const cachedNote = openNotesData[noteIdStr];
+
+    if (shouldFocusGraph) {
+      setSelectedNodeId(noteIdStr);
     }
 
+    setOpenNoteIds(prev => prev.includes(noteIdStr) ? prev : [...prev, noteIdStr]);
+
     // 만약 제목 정보가 있다면, API 로딩 전이라도 탭 바와 에디터에 즉시 표시되도록 임시 데이터 주입
-    if (title && !openNotesData[noteIdStr]) {
+    if (title && !cachedNote) {
       const placeholderNote: NoteResponse = {
         noteId: Number(noteIdStr),
         title: title,
-        content: '내용을 불러오는 중...',
+        content: LOADING_NOTE_CONTENT,
         categoryId: null,
         visibility: 'PUBLIC', // 관련 노특 그래프에서 왔으므로 PUBLIC 가정
         isCore: false,
@@ -184,15 +191,35 @@ const WorkspacePage = () => {
 
     handleTabSelect(noteIdStr);
 
-    if (!openNotesData[noteIdStr] || openNotesData[noteIdStr].content === '내용을 불러오는 중...') {
+    if (!cachedNote || cachedNote.content === LOADING_NOTE_CONTENT) {
+      const requestId = ++noteDetailRequestSeqRef.current;
+      latestNoteDetailRequestRef.current[noteIdStr] = requestId;
+
       try {
         const res = await getNote(Number(noteIdStr));
-        if (res.success) {
+        if (res.success && latestNoteDetailRequestRef.current[noteIdStr] === requestId) {
           setOpenNotesData(prev => ({ ...prev, [noteIdStr]: res.data }));
           setOriginalNotesData(prev => ({ ...prev, [noteIdStr]: res.data }));
         }
-      } catch (e) {
+      } catch (e: any) {
         console.error('Failed to fetch note detail', e);
+        
+        // Handle unauthorized or not found as non-loading states
+        const errorMsg = e?.message || '노트 정보를 불러오지 못했습니다.';
+        showAlert(errorMsg, 'error');
+
+        // IF it was a placeholder note (from related graph), remove it from tabs to avoid stuck state
+        if (cachedNote?.content === LOADING_NOTE_CONTENT || !cachedNote) {
+          setOpenNoteIds(prev => prev.filter(id => id !== noteIdStr));
+          setOpenNotesData(prev => {
+            const next = { ...prev };
+            delete next[noteIdStr];
+            return next;
+          });
+          if (activeTab === noteIdStr) {
+            handleTabSelect('graph');
+          }
+        }
       }
     }
   };
@@ -748,6 +775,18 @@ const WorkspacePage = () => {
     }
   };
 
+  const appendNoteMutation = useMutation({
+    mutationFn: (noteId: number) => appendPublicNote(noteId),
+    onSuccess: () => {
+      showAlert('노트가 내 워크스페이스로 복제되었습니다.', 'success');
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
+    },
+    onError: (error: any) => {
+      showAlert(error.message || '노트 가져오기에 실패했습니다.', 'error');
+    }
+  });
+
   const handleLLMComplete = async (prompt: string, answer: string, sourceNodeIds: string[]) => {
     try {
       const res = await createNoteMutation.mutateAsync({
@@ -814,12 +853,19 @@ const WorkspacePage = () => {
         }}
       />
 
+
+
       <div className="flex-1 flex flex-col bg-transparent overflow-hidden relative h-full">
         <WorkspaceTabBar
           tabs={tabs}
           activeTab={activeTab}
           onTabSelect={handleTabSelect}
           onTabClose={handleTabClose}
+        />
+
+        <GlobalSearchBar 
+          onNoteSelect={handleNoteSelect} 
+          onAppend={(noteId) => appendNoteMutation.mutate(noteId)}
         />
 
         <div className="flex-1 bg-transparent overflow-hidden relative h-full w-full">
@@ -867,6 +913,7 @@ const WorkspacePage = () => {
           )}
 
           <WorkspaceEditorView
+            key={activeTab}
             mode={editorMode}
             onToggleFullWidth={handleToggleEditorFullWidth}
             onCloseEditor={handleCloseEditor}
