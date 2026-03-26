@@ -24,6 +24,8 @@ public enum ErrorCode {
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "U001", "사용자를 찾을 수 없습니다."),
     USER_ERROR(HttpStatus.BAD_REQUEST, "U002", "유저 서비스 에러"),
     WRONG_PASSWORD(HttpStatus.BAD_REQUEST, "U003", "비밀번호가 일치하지 않습니다."),
+    SAME_AS_OLD_PASSWORD(HttpStatus.BAD_REQUEST, "U004", "기존 비밀번호와 동일하게 변경할 수 없습니다."),
+
 
     // Note (N)
     NOTE_NOT_FOUND(HttpStatus.NOT_FOUND, "N001", "노트를 찾을 수 없습니다."),

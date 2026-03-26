@@ -69,11 +69,14 @@ public class PasswordResetService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
-        // 비밀번호 검증
-
+        // 기존 비밀번호와 동일한지 체크
+        if (passwordEncoder.matches(newPassword, user.getPassword())) {
+            throw new BusinessException(ErrorCode.SAME_AS_OLD_PASSWORD);
+        }
 
         // 비밀번호 변경
         user.updatePassword(passwordEncoder.encode(newPassword));
+
 
         // 1회 사용
         redisTemplate.delete(key);
