@@ -62,7 +62,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   const multiSelectedNodeIdsRef = useRef(multiSelectedNodeIds);
 
   // 💡 전역 설정 상태 가져오기 (척력, 맥박 주기, 시각 효과 토글)
-  const { repulsionStrength, pulseFrequency, enableEffects } = useSettingsStore();
+  const { repulsionStrength, pulseFrequency, enableEffects, linkOpacity } = useSettingsStore();
 
   useEffect(() => {
     isMultiSelectModeRef.current = isMultiSelectMode;
@@ -430,7 +430,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .data(links)
       .join('line')
       .attr('class', 'link-item') // 👈 하이라이트 로직을 위해 클래스 추가
-      .attr('stroke', 'rgba(204, 212, 223, 0.4)')
+      .attr('stroke', '#ccd4df')
       .attr('stroke-width', (d) => d.type === 'AUTO' ? 2 : 1.5)
       .attr('stroke-dasharray', (d) => d.type === 'MANUAL' ? '5,5' : 'none')
       .attr('x1', d => (d.source as GraphNode).x!)
