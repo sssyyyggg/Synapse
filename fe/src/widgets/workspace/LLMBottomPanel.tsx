@@ -30,8 +30,13 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
   const [isSending, setIsSending] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  // 💡 LLM 전송 최대 개수 설정
+  const MAX_LLM_NODES = 6;
+  const isOverLimit = selectedNodeIds.length > MAX_LLM_NODES;
+
   const handleSend = async () => {
-    if (!prompt.trim() || selectedNodeIds.length === 0) return;
+    // 💡 6개 초과 시 전송 차단 로직 추가
+    if (!prompt.trim() || selectedNodeIds.length === 0 || isOverLimit) return;
     
     setIsSending(true);
     try {
@@ -71,7 +76,7 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
     if (e.key === 'Enter' && !e.shiftKey) {
       if (e.nativeEvent.isComposing) return;
       e.preventDefault();
-      handleSend();
+      handleSend(); // 💡 handleSend 내부에 isOverLimit 방어 로직이 있으므로 엔터키도 안전하게 막힘
     }
   };
 
@@ -92,8 +97,24 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
       
       {/* Selection Info & Controls */}
       <div className="flex justify-between items-center w-full px-2">
-        <span className="text-sm font-medium text-slate-300 bg-slate-800/80 backdrop-blur-md px-4 py-1.5 rounded-full border border-slate-700 shadow-lg flex items-center gap-2">
-          선택된 노트: <span className="text-sky-400 font-bold text-base">{selectedNodeIds.length}</span>개
+        {/* 💡 카운팅 및 6개 초과 시 붉은색 경고 UI 변경 */}
+        <span className={`text-sm font-medium bg-slate-800/80 backdrop-blur-md px-4 py-1.5 rounded-full border shadow-lg flex items-center gap-1.5 transition-colors
+          ${isOverLimit ? 'border-red-500/50 text-red-200' : 'border-slate-700 text-slate-300'}`}
+        >
+          선택된 노트: 
+          <span className={`font-bold text-base ${isOverLimit ? 'text-red-400' : 'text-sky-400'}`}>
+            {selectedNodeIds.length}
+          </span>
+          개
+          {isOverLimit ? (
+            <span className="text-[11px] font-bold text-red-400 ml-1 tracking-wide animate-pulse">
+              (LLM 요청은 최대 {MAX_LLM_NODES}개까지만 가능)
+            </span>
+          ) : (
+            <span className="text-xs text-slate-500 ml-1">
+              / LLM 최대 {MAX_LLM_NODES}개
+            </span>
+          )}
         </span>
         
         {isMultiSelectMode && (
@@ -146,7 +167,7 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
             ref={textareaRef}
             className="w-full bg-slate-950/50 border border-slate-700 text-slate-100 placeholder-slate-400 rounded-xl px-4 py-[14px] focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all shadow-inner resize-none leading-relaxed select-text"
             style={{ height: '48px', minHeight: '48px', maxHeight: '200px', overflowY: 'auto' }}
-            placeholder="선택한 노트들에 대해 질문하거나 지시하세요..."
+            placeholder={isOverLimit ? `LLM 전송은 최대 ${MAX_LLM_NODES}개까지만 가능합니다.` : "선택한 노트들에 대해 질문하거나 지시하세요..."}
             value={prompt}
             onChange={handleInput}
             onKeyDown={handleKeyDown}
@@ -158,9 +179,10 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
         {/* Send Button */}
         <button
           onClick={handleSend}
-          disabled={!prompt.trim() || selectedNodeIds.length === 0 || isSending}
+          // 💡 버튼 비활성화 조건에 isOverLimit 추가
+          disabled={!prompt.trim() || selectedNodeIds.length === 0 || isSending || isOverLimit}
           className={`h-12 w-12 flex items-center justify-center rounded-xl transition-all shrink-0
-            ${!prompt.trim() || selectedNodeIds.length === 0 || isSending 
+            ${!prompt.trim() || selectedNodeIds.length === 0 || isSending || isOverLimit
               ? 'bg-slate-800 border border-slate-700 text-slate-500 cursor-not-allowed opacity-50' 
               : 'bg-blue-600 hover:bg-blue-500 border border-blue-400 text-white shadow-[0_0_15px_rgba(37,99,235,0.4)] hover:scale-105'
           }`}

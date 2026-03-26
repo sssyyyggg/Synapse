@@ -103,6 +103,9 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       // Hide planet menu instantly so it doesn't distract
       onNodeFocus(null);
 
+      // 💡 빅뱅 애니메이션 150배 확대를 위해 일시적으로 줌 제한 해제
+      zoomBehaviorRef.current.scaleExtent([0.1, 200]);
+
       // 1. Move the node to the absolute center of the screen smoothly
       // Pause pointer events to heavily optimize rendering load during complex animation
       svgSelectionRef.current
@@ -159,9 +162,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
               } else {
                 // Failure: Scatter and return
                 setBigBangState(prev => ({ ...prev, phase: 'scattering' }));
+                zoomBehaviorRef.current.scaleExtent([0.1, 4]);
               }
             }).catch(() => {
               setBigBangState(prev => ({ ...prev, phase: 'scattering' }));
+              zoomBehaviorRef.current.scaleExtent([0.1, 4]);
             });
           });
         });
@@ -373,7 +378,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
     // Setup Zoom
     const zoom = d3.zoom<SVGSVGElement, unknown>()
-      .scaleExtent([0.1, 200])
+      .scaleExtent([0.1, 4])
       .on('zoom', (event) => {
         g.attr('transform', event.transform);
         transformRef.current = event.transform;
@@ -425,9 +430,9 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .data(links)
       .join('line')
       .attr('class', 'link-item') // 👈 하이라이트 로직을 위해 클래스 추가
-      .attr('stroke', 'rgba(148, 163, 184, 0.4)')
-      .attr('stroke-width', (d) => d.type === 'MANUAL' ? 2 : 1.5)
-      .attr('stroke-dasharray', (d) => d.type === 'AUTO' ? '5,5' : 'none')
+      .attr('stroke', 'rgba(204, 212, 223, 0.4)')
+      .attr('stroke-width', (d) => d.type === 'AUTO' ? 2 : 1.5)
+      .attr('stroke-dasharray', (d) => d.type === 'MANUAL' ? '5,5' : 'none')
       .attr('x1', d => (d.source as GraphNode).x!)
       .attr('y1', d => (d.source as GraphNode).y!)
       .attr('x2', d => (d.target as GraphNode).x!)

@@ -166,7 +166,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         let zoomRafId: number | null = null; // 💡 [메모리 누수 최적화] 프레임 취소용
 
         const zoom = d3.zoom<SVGSVGElement, unknown>()
-          .scaleExtent([0.1, 200])
+          .scaleExtent([0.1, 8])
           .on('zoom', (event) => {
             g.attr('transform', event.transform);
             transformRef.current = event.transform;
