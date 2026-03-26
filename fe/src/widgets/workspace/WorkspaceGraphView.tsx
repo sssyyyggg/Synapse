@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { Planet } from 'react-planet';
 import BigBangTransition from '@/shared/components/BigBangTransition';
-import LLMBottomPanel from './LLMBottomPanel';
 import { useSettingsStore } from '@/shared/store/settingsStore';
 import { getClusterColor } from '@/shared/utils/colorUtils';
 
@@ -39,14 +38,10 @@ interface WorkspaceGraphViewProps {
   onNoteSelect: (noteId: string, title?: string, options?: { isCtrl?: boolean, shouldFocusGraph?: boolean, shouldOpenEditor?: boolean } | boolean) => void;
   onOpenEditor?: (noteId: string, title?: string) => void;
   onShowRelated: (noteId: string, x?: number, y?: number, prefetchedData?: any) => void;
-  onManualConnect?: (nodeIds: string[]) => void;
-  onManualDisconnect?: (selectedNodeIds: string[]) => void;
-  onLLMComplete?: (title: string, content: string, sourceNodeIds: string[]) => void;
   selectedNodeId: string | null;
   focusEvent?: { id: string, timestamp: number } | null;
   onNodeFocus: (nodeId: string | null) => void;
   onDeleteNode?: (noteId: string, title?: string) => void;
-  onDeleteSelected?: (selectedNodeIds: string[]) => void;
   onToggleVisibility?: (noteId: number, currentVis: string) => Promise<void>;
   isMultiSelectMode: boolean;
   multiSelectedNodeIds: string[];
@@ -57,8 +52,7 @@ interface WorkspaceGraphViewProps {
 
 const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
   nodesData, edgesData = [], onNoteSelect, onOpenEditor, onShowRelated,
-  onManualConnect, onManualDisconnect, onLLMComplete, selectedNodeId,
-  focusEvent, onNodeFocus, onDeleteNode, onDeleteSelected, onToggleVisibility,
+  selectedNodeId, focusEvent, onNodeFocus, onDeleteNode, onToggleVisibility,
   isMultiSelectMode, multiSelectedNodeIds, setIsMultiSelectMode, setMultiSelectedNodeIds,
   showOrbitMenu = false // 💡 추가됨
 }) => {
@@ -219,15 +213,17 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
     }
   }, [selectedNodeId]);
 
-  // Sync incoming selectedNodeId with internal selection state
+  // Sync incoming selectedNodeId with internal selection state and trigger camera move
   useEffect(() => {
     if (!simulationRef.current || !containerRef.current || !svgSelectionRef.current || !zoomBehaviorRef.current) return;
 
     if (selectedNodeId && selectedNodeId !== 'graph') {
       const node = simulationRef.current.nodes().find(n => n.noteId === selectedNodeId || n.id === selectedNodeId);
       if (node && node.x !== undefined && node.y !== undefined && !node.isCore) {
+        // Only select internally if not in multi-select mode
         if (!isMultiSelectModeRef.current) {
           selectedNodeRef.current = node;
+          // 부모(WorkspacePage)와 동일하게 실제 noteId를 다중 선택 목록에 세팅하여 temp- ID 덮어쓰기 방지
           const targetId = node.noteId || node.id;
           setMultiSelectedNodeIds([targetId]);
 
@@ -243,6 +239,9 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
           }, 0);
         }
       }
+    } else if (!selectedNodeId) {
+      // Deselect
+      selectedNodeRef.current = null;
     }
   }, [selectedNodeId, nodesHash]);
 
@@ -985,40 +984,6 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
           }}
         />
       )}
-
-      {/* LLM Bottom Panel */}
-      <LLMBottomPanel
-        isVisible={!!selectedNodeId || isMultiSelectMode}
-        isMultiSelectMode={isMultiSelectMode}
-        selectedNodeIds={validNoteIdsForBusiness}
-        onDeleteAll={() => {
-          if (onDeleteSelected && validNoteIdsForBusiness.length > 0) {
-            onDeleteSelected(validNoteIdsForBusiness);
-            resetGraphState();
-          }
-        }}
-        onManualConnect={() => {
-          if (onManualConnect) {
-            onManualConnect(validNoteIdsForBusiness);
-          }
-        }}
-        onManualDisconnect={() => {
-          if (onManualDisconnect) {
-            onManualDisconnect(validNoteIdsForBusiness);
-          }
-        }}
-        existingEdges={edgesData}
-        onClearAll={() => setMultiSelectedNodeIds([])}
-        onCancelMode={() => {
-          resetGraphState();
-        }}
-        onSendComplete={(prompt, answer) => {
-          if (onLLMComplete) {
-            onLLMComplete(prompt, answer, validNoteIdsForBusiness);
-          }
-          resetGraphState();
-        }}
-      />
     </div>
   );
 };

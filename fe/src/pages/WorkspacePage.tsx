@@ -6,6 +6,7 @@ import WorkspaceGraphView from '../widgets/workspace/WorkspaceGraphView';
 import WorkspaceEditorView from '../widgets/workspace/WorkspaceEditorView';
 import RelatedNotesGraphView from '../widgets/workspace/RelatedNotesGraphView';
 import GlobalSearchBar from '../widgets/workspace/GlobalSearchBar';
+import LLMBottomPanel from '../widgets/workspace/LLMBottomPanel';
 
 import { getCategoryNotes } from '../shared/api/category';
 import { createNote, getNote, updateNote, deleteNote, deleteNotes, updateNoteVisibility, appendPublicNote, type NoteResponse } from '../shared/api/note';
@@ -872,6 +873,13 @@ const WorkspacePage = () => {
     }
   };
 
+  const validSelectedNoteIds = useMemo(() => {
+    if (isMultiSelectMode) {
+      return multiSelectedNodeIds;
+    }
+    return selectedNodeId ? [selectedNodeId] : [];
+  }, [isMultiSelectMode, multiSelectedNodeIds, selectedNodeId]);
+
   const activeNoteDraft = activeTab !== 'graph' ? openNotesData[activeTab] || null : null;
   const activeNoteOriginal = activeTab !== 'graph' ? originalNotesData[activeTab] || null : null;
 
@@ -957,15 +965,12 @@ const WorkspacePage = () => {
                   onDataLoaded={(core, others) => setExpandedNodes({ core, others })}
                 />
               ) : (
-                <WorkspaceGraphView
+                 <WorkspaceGraphView
                   nodesData={nodesForGraph}
                   edgesData={graphEdges} // 💡 엣지 데이터는 graphEdges 그대로 들어갑니다 (type 속성 이미 포함됨)
                   onNoteSelect={handleNoteSelect}
                   onOpenEditor={handleNoteOpen}
                   onShowRelated={(nodeId, x, y, prefetchedData) => setRelatedNodeState({ id: nodeId, x, y, prefetchedData })}
-                  onManualConnect={handleManualConnect}
-                  onManualDisconnect={handleManualDisconnect}
-                  onLLMComplete={handleLLMComplete}
                   selectedNodeId={selectedNodeId}
                   showOrbitMenu={showOrbitMenu}
                   focusEvent={focusEvent}
@@ -974,7 +979,6 @@ const WorkspacePage = () => {
                   setIsMultiSelectMode={setIsMultiSelectMode}
                   setMultiSelectedNodeIds={setMultiSelectedNodeIds}
                   onNodeFocus={setSelectedNodeId}
-                  onDeleteSelected={handleBulkDeleteNotes}
                   onDeleteNode={async (noteIdStr, title) => {
                     const confirmed = await useConfirmStore.getState().showConfirm(`'${title}' 노트를 정말 삭제하시겠습니까?`);
                     if (confirmed) {
@@ -989,6 +993,34 @@ const WorkspacePage = () => {
               )}
             </div>
           )}
+
+          <LLMBottomPanel
+            isVisible={!!selectedNodeId || isMultiSelectMode}
+            isMultiSelectMode={isMultiSelectMode}
+            selectedNodeIds={validSelectedNoteIds}
+            onDeleteAll={() => {
+              if (validSelectedNoteIds.length > 0) {
+                handleBulkDeleteNotes(validSelectedNoteIds);
+              }
+            }}
+            onManualConnect={() => handleManualConnect(validSelectedNoteIds)}
+            onManualDisconnect={() => handleManualDisconnect(validSelectedNoteIds)}
+            existingEdges={graphEdges}
+            onClearAll={() => setMultiSelectedNodeIds([])}
+            onCancelMode={() => {
+              setSelectedNodeId(null);
+              setMultiSelectedNodeIds([]);
+              setIsMultiSelectMode(false);
+            }}
+            onSendComplete={(prompt, answer) => {
+              handleLLMComplete(prompt, answer, validSelectedNoteIds);
+              setSelectedNodeId(null);
+              setMultiSelectedNodeIds([]);
+              setIsMultiSelectMode(false);
+            }}
+            editorMode={editorMode}
+            editorWidth={520} // 기본값 유지, 필요 시 상태 연동 가능
+          />
 
           <WorkspaceEditorView
             mode={editorMode}
