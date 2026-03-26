@@ -424,6 +424,7 @@ const WorkspacePage = () => {
                   originY={relatedNodeState.y}
                   onAppendComplete={handleAppendComplete}
                   onBack={() => setRelatedNodeState(null)}
+                  onNoteSelect={handleNoteSelect}
                 />
               ) : (
                 <WorkspaceGraphView
