@@ -37,6 +37,7 @@ interface WorkspaceGraphViewProps {
   nodesData: GraphNodeData[];
   edgesData?: { sourceNoteId: number; targetNoteId: number; type?: 'AUTO' | 'MANUAL' | 'CANDIDATE' }[]; // 👈 type 추가  
   onNoteSelect: (noteId: string, title?: string, isCtrl?: boolean) => void;
+  onOpenEditor?: (noteId: string, title?: string) => void;
   onShowRelated: (noteId: string, x?: number, y?: number, prefetchedData?: any) => void;
   onManualConnect?: (nodeIds: string[]) => void;
   onManualDisconnect?: (selectedNodeIds: string[]) => void;
@@ -53,7 +54,7 @@ interface WorkspaceGraphViewProps {
   setMultiSelectedNodeIds: (ids: string[] | ((prev: string[]) => string[])) => void;
 }
 
-const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, onManualConnect, onManualDisconnect, onLLMComplete, selectedNodeId, focusEvent, onNodeFocus, onDeleteNode, onDeleteSelected, onToggleVisibility, isMultiSelectMode, multiSelectedNodeIds, setIsMultiSelectMode, setMultiSelectedNodeIds }) => {
+const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onOpenEditor, onShowRelated, onManualConnect, onManualDisconnect, onLLMComplete, selectedNodeId, focusEvent, onNodeFocus, onDeleteNode, onDeleteSelected, onToggleVisibility, isMultiSelectMode, multiSelectedNodeIds, setIsMultiSelectMode, setMultiSelectedNodeIds }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
 
@@ -878,7 +879,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
                   title="Open Editor"
                   onClick={() => {
                     if (selectedNodeRef.current && selectedNodeRef.current.noteId) {
-                      onNoteSelect(selectedNodeRef.current.noteId);
+                      if (onOpenEditor) onOpenEditor(selectedNodeRef.current.noteId, selectedNodeRef.current.title);
+                      else onNoteSelect(selectedNodeRef.current.noteId);
                     }
                   }}
                 >  <span className="text-[16px]">📝</span>
