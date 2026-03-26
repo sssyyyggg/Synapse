@@ -91,6 +91,11 @@ class GPUJobWorker:
             title=note.title,
             content=note.content,
         )
+        print(
+            "[GPU][SUMMARY] embedding-generated published: "
+            f"user_id={user_id}, note_id={note_id}, summary={summary}"
+            f"source_content={note.content}"
+        )
 
         await asyncio.to_thread(
             self._save_embedding,
@@ -120,6 +125,8 @@ class GPUJobWorker:
             "[GPU][WORKER] embedding-generated published: "
             f"note_id={note_id}, partition={metadata.partition}, offset={metadata.offset}"
         )
+        print('=' * 50)
+        print('=' * 50)
 
         await asyncio.to_thread(self._mark_done, job_id)
 
