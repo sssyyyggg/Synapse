@@ -57,7 +57,12 @@ public class UserService {
             throw new BusinessException(ErrorCode.WRONG_PASSWORD);
         }
 
+        if (passwordEncoder.matches(request.newPassword(), user.getPassword())) {
+            throw new BusinessException(ErrorCode.SAME_AS_OLD_PASSWORD);
+        }
+
         user.updatePassword(passwordEncoder.encode(request.newPassword()));
+
     }
 
     @Transactional
