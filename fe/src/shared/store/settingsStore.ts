@@ -20,7 +20,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   pulseFrequency: 1.5,
   setPulseFrequency: (frequency) => set({ pulseFrequency: frequency }),
 
-  enableEffects: false, // 💡 기본값은 효과 켜짐
+  enableEffects: true, // 💡 기본값은 효과 켜짐
   setEnableEffects: (enable) => set({ enableEffects: enable }),
 
   // 💡 추가: 기본 선 밝기를 0.4 (40%) 정도로 설정
