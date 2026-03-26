@@ -59,6 +59,9 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   const isMultiSelectModeRef = useRef(isMultiSelectMode);
   const multiSelectedNodeIdsRef = useRef(multiSelectedNodeIds);
 
+  // 💡 [렌더링 최적화] D3 트랜지션과 react-planet 스프링 애니메이션의 메인 스레드 경합(Starvation) 방지용 속성
+  const [isPlanetOpen, setIsPlanetOpen] = useState(false);
+
   // 💡 전역 설정 상태 가져오기 (척력, 맥박 주기, 시각 효과 토글)
   const { repulsionStrength, pulseFrequency, enableEffects } = useSettingsStore();
 
@@ -180,6 +183,14 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   useEffect(() => {
     if (!selectedNodeId) {
       selectedNodeRef.current = null;
+      setIsPlanetOpen(false); // 💡 노드 선택 해제 시 즉시 닫기
+    } else {
+      // 💡 노드가 선택되면 카메라 이동(800ms)이 끝날 때까지 기다렸다가 렌더링하도록 딜레이 적용
+      setIsPlanetOpen(false);
+      const timer = setTimeout(() => {
+        setIsPlanetOpen(true);
+      }, 700); // 800ms D3 트랜지션 종료 직전에 전개 시작
+      return () => clearTimeout(timer);
     }
   }, [selectedNodeId]);
 
@@ -788,7 +799,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         <div
           key={selectedNodeId}
           ref={planetWrapperRef}
-          className="absolute pointer-events-auto origin-center"
+          className="absolute pointer-events-auto origin-center z-[100]" // 💡 [렌더링 최적화] 노드들이 많을 때 가려지지 않도록 명시적 Z-index 할당
           style={{
             width: '50px',
             height: '50px',
@@ -810,10 +821,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
                       onNodeFocus(null);
                       selectedNodeRef.current = null;
                       setMultiSelectedNodeIds([]);
+                      setIsPlanetOpen(false); // 💡 직접 중앙 닫기 클릭 시 메뉴 닫기
                     }}
                   />
                 }
-                open={true}
+                open={isPlanetOpen} // 💡 [렌더링 최적화] 애니메이션 딜레이 반영
                 hideOrbit={false}
                 orbitRadius={80}
                 bounceOnClose
