@@ -150,7 +150,10 @@ const WorkspacePage = () => {
     const hasChanges = current && original && (current.title !== original.title || current.content !== original.content || current.categoryId !== original.categoryId);
     const isNewDraft = current && current.noteId < 0;
 
-    if (hasChanges || isNewDraft) {
+    // 다른 사람의 노트(Read-only)인 경우 확인창 생략
+    const isReadOnly = original ? (original.authorId !== undefined && original.authorId !== null && original.authorId !== userId) : false;
+
+    if (!isReadOnly && (hasChanges || isNewDraft)) {
       const confirmed = await useConfirmStore.getState().showConfirm(
         "저장되지 않은 변경 사항이 있습니다. \n정말 이 탭을 닫으시겠습니까?"
       );
