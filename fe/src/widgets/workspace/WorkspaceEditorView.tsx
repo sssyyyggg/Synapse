@@ -29,6 +29,7 @@ interface WorkspaceEditorViewProps {
 const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggleFullWidth, onCloseEditor, note, isDirty, isReadOnly, onUpdateDraft, onSaveNote, onDeleteNote }) => {
   const [width, setWidth] = useState(500); // Initial side mode width
   const isResizing = useRef(false);
+  const lastSyncedNoteIdRef = useRef<number | null>(null);
   const queryClient = useQueryClient();
   const [isCategoryPickerOpen, setIsCategoryPickerOpen] = useState(false);
 
@@ -70,9 +71,17 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
       
       const safeContent = note.content || '';
       setLocalContent(safeContent);
-      
-      if (editor && editor.getText() !== safeContent && !editor.isFocused) {
-        editor.commands.setContent(safeContent, { emitUpdate: false });
+
+      if (editor) {
+        // Compare against the editor's markdown, not plain text, so note switches
+        // reliably replace the document even when the visible text looks similar.
+        const currentMarkdown = (editor.storage as any).markdown?.getMarkdown?.() ?? '';
+        const noteChanged = lastSyncedNoteIdRef.current !== note.noteId;
+
+        if (noteChanged || currentMarkdown !== safeContent) {
+          editor.commands.setContent(safeContent, { emitUpdate: false });
+          lastSyncedNoteIdRef.current = note.noteId;
+        }
       }
     }
   }, [note?.noteId, note?.content, note?.title, editor]);
