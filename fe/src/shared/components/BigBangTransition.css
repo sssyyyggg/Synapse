@@ -15,12 +15,8 @@
   height: 0;
 }
 
-/* =========================================
-   1. Gathering Phase (응축 단계)
-   ========================================= */
-
-/* Central Core Pulsing (무한 반복) */
-.bigbang-overlay.gathering .bigbang-core {
+/* 1. Central Core */
+.bigbang-core {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -31,63 +27,62 @@
   background-color: white;
   border-radius: 50%;
   box-shadow: 0 0 20px 10px rgba(255, 255, 255, 0.8), 0 0 50px 20px rgba(100, 200, 255, 0.5);
-  animation: corePulseGather 1.5s ease-in-out infinite alternate;
+  transform: scale(0);
+  animation: corePulse 1.5s ease-in-out forwards;
 }
 
-@keyframes corePulseGather {
-  0% { transform: scale(0.6); opacity: 0.7; }
-  100% { transform: scale(1.2); opacity: 1; filter: brightness(1.5); }
+@keyframes corePulse {
+  0% { transform: scale(0); opacity: 0; }
+  20% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.8); opacity: 0.8; }
+  80% { transform: scale(1.2); opacity: 1; filter: brightness(2); }
+  95% { transform: scale(1.5); opacity: 1; filter: brightness(3); }
+  100% { transform: scale(0); opacity: 0; } /* collapse right before blast */
 }
 
-/* Particles flying in (무한 반복) */
-.bigbang-overlay.gathering .bigbang-particle {
+/* 2. Particles gathering */
+.bigbang-particle {
   position: absolute;
   width: 4px;
   height: 4px;
   background: white;
   border-radius: 50%;
   box-shadow: 0 0 8px white;
+  animation: particleGather 1s cubic-bezier(0.1, 0, 0.8, 1) forwards;
   opacity: 0;
-  animation: particleGather 1.5s cubic-bezier(0.1, 0, 0.8, 1) infinite;
 }
 
 @keyframes particleGather {
   0% { transform: translate(var(--tx-start), var(--ty-start)) scale(1); opacity: 0; }
   20% { opacity: 1; }
-  100% { transform: translate(0, 0) scale(0.1); opacity: 0; }
+  100% { transform: translate(0, 0) scale(0.2); opacity: 0; }
 }
 
-
-/* =========================================
-   2. Exploding Phase (폭발 단계)
-   ========================================= */
-
-/* 폭발 시 코어는 순식간에 수축 */
-.bigbang-overlay.exploding .bigbang-core {
+/* 3. The Explosion Flash */
+.bigbang-flash {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 20px;
-  height: 20px;
-  margin-left: -10px;
-  margin-top: -10px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  margin-top: -5px;
   background-color: white;
   border-radius: 50%;
-  animation: coreCollapse 0.2s forwards;
+  transform: scale(0);
+  opacity: 0;
+  animation: flashExplode 1.5s cubic-bezier(0.25, 0.8, 0.25, 1) 1.4s forwards;
 }
 
-@keyframes coreCollapse {
-  0% { transform: scale(1.2); opacity: 1; }
-  100% { transform: scale(0); opacity: 0; }
+@keyframes flashExplode {
+  0% { transform: scale(1); opacity: 1; }
+  30% { transform: scale(400); opacity: 1; } /* Completely white screen at 1.85s */
+  80% { transform: scale(400); opacity: 1; } /* Hold white for a bit */
+  100% { transform: scale(400); opacity: 0; } /* Fade out revealing content */
 }
 
-/* 폭발 시 파편은 숨김 */
-.bigbang-overlay.exploding .bigbang-particle {
-  display: none;
-}
-
-/* Shockwaves (Rings) */
-.bigbang-overlay.exploding .bigbang-shockwave {
+/* 4. Shockwaves (Rings) */
+.bigbang-shockwave {
   position: absolute;
   top: 50%;
   left: 50%;
@@ -100,34 +95,10 @@
   box-shadow: 0 0 20px white, inset 0 0 20px white;
   transform: scale(0);
   opacity: 0;
-  animation: shockwaveExpand 0.8s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
+  animation: shockwaveExpand 1s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
 }
 
 @keyframes shockwaveExpand {
   0% { transform: scale(0.1); opacity: 1; border-width: 10px; }
   100% { transform: scale(20); opacity: 0; border-width: 1px; }
-}
-
-/* Massive White Flash */
-.bigbang-overlay.exploding .bigbang-flash {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 10px;
-  height: 10px;
-  margin-left: -5px;
-  margin-top: -5px;
-  background-color: white;
-  border-radius: 50%;
-  transform: scale(0);
-  opacity: 0;
-  /* 폭발 애니메이션 즉시 시작 */
-  animation: flashExplode 1.2s cubic-bezier(0.25, 0.8, 0.25, 1) forwards;
-}
-
-@keyframes flashExplode {
-  0% { transform: scale(1); opacity: 1; }
-  30% { transform: scale(400); opacity: 1; } /* 완전히 하얗게 덮이는 절정 구간 */
-  70% { transform: scale(400); opacity: 1; } /* 잠깐 하얀 화면 유지 */
-  100% { transform: scale(400); opacity: 0; } /* 서서히 걷힘 */
 }
