@@ -120,9 +120,14 @@ public class GraphService {
         Map<EdgeKey, GraphEdgeDto> edgeMap = new HashMap<>();
 
         // 10. 자동 간선 추가 (threshold 이상만)
-        Double EDGE_THRESHOLD = userPrivateThresholdRepository
+        // threshold 대신 mean + std 기반 동적 threshold 계산
+        double EDGE_THRESHOLD = userPrivateThresholdRepository
                 .findByUser_UserId(userId)
-                .map(UserPrivateThreshold::getThreshold)
+                .map(t -> {
+                    double mean = t.getMean();
+                    double std = t.getStd();
+                    return mean + std; // 필요 시 가중치 조정 가능
+                })
                 .orElse(0.2); // 기본값
 
         for (Edge edge : autoEdges) {
