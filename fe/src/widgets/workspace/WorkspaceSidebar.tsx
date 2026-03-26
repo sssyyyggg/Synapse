@@ -23,7 +23,28 @@ const DroppableFolder = ({ categoryId, children, isUncategorized }: { categoryId
   );
 };
 
-const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility, isSelected }: { note: any, onSelect: () => void, onDelete: () => void, onToggleVisibility: (noteId: number, currentVis: string) => void, isSelected?: boolean }) => {
+// 검색어 하이라이팅 컴포넌트
+const HighlightText = ({ text, term }: { text: string, term: string }) => {
+  if (!term || !term.trim()) return <>{text}</>;
+  try {
+    const parts = text.split(new RegExp(`(${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
+    return (
+      <>
+        {parts.map((part, i) =>
+          part.toLowerCase() === term.toLowerCase() ? (
+            <mark key={i} className="bg-yellow-500/30 text-yellow-200 rounded-sm px-0.5">{part}</mark>
+          ) : (
+            part
+          )
+        )}
+      </>
+    );
+  } catch (e) {
+    return <>{text}</>;
+  }
+};
+
+const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility, isSelected, searchTerm }: { note: any, onSelect: () => void, onDelete: () => void, onToggleVisibility: (noteId: number, currentVis: string) => void, isSelected?: boolean, searchTerm?: string }) => {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: `note-${note.noteId}`,
     data: { note }
@@ -53,7 +74,7 @@ const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility, isSelecte
           <svg className="w-3.5 h-3.5 mr-2 text-yellow-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><title>Private</title><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
         )}
         <span className="truncate text-xs font-light" title={note.title}>
-          {note.title.length > 15 ? note.title.substring(0, 15) + '...' : note.title}
+          <HighlightText text={note.title} term={searchTerm || ''} />
         </span>
       </div>
       <div className="hidden group-hover/note:flex items-center shrink-0">
@@ -135,14 +156,19 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
     if (!searchTerm) return folder;
 
     const term = searchTerm.toLowerCase();
+    const matchFolder = (folder.categoryName || '').toLowerCase().includes(term);
+    
     const matchedNotes = folder.notes.filter(note => {
       const matchTitle = note.title.toLowerCase().includes(term);
       const matchContent = (note.content || '').toLowerCase().includes(term);
-      return matchTitle || matchContent;
+      // 저자 검색 추가 (있는 경우)
+      const matchAuthor = (note.authorName || '').toLowerCase().includes(term);
+      return matchTitle || matchContent || matchAuthor;
     });
 
-    if (matchedNotes.length > 0) {
-      return { ...folder, notes: matchedNotes };
+    if (matchFolder || matchedNotes.length > 0) {
+      // 폴더명이 일치하면 모든 노트를 보여주고, 아니면 필터링된 노트만 보여줌
+      return { ...folder, notes: matchFolder ? folder.notes : matchedNotes };
     }
     return null;
   }).filter(Boolean) as CategoryNoteResponse[];
@@ -152,7 +178,10 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
     const term = searchTerm.toLowerCase();
     const matchTitle = note.title.toLowerCase().includes(term);
     const matchContent = (note.content || '').toLowerCase().includes(term);
-    return matchTitle || matchContent;
+    const matchAuthor = (note.authorName || '').toLowerCase().includes(term);
+    const matchUncategorized = "미분류".includes(term) || "uncategorized".includes(term);
+    
+    return matchTitle || matchContent || matchAuthor || matchUncategorized;
   });
 
   const handleCreateCategory = async () => {
@@ -427,6 +456,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                         onDelete={() => onDeleteNote(note.noteId, note.title)}
                         onToggleVisibility={handleToggleVisibility}
                         isSelected={selectedNodeId === note.noteId.toString()}
+                        searchTerm={searchTerm}
                       />
                     ))}
                   </div>
@@ -459,6 +489,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                         onDelete={() => onDeleteNote(note.noteId, note.title)}
                         onToggleVisibility={handleToggleVisibility}
                         isSelected={selectedNodeId === note.noteId.toString()}
+                        searchTerm={searchTerm}
                       />
                     ))}
                   </div>
