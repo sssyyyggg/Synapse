@@ -23,7 +23,28 @@ const DroppableFolder = ({ categoryId, children, isUncategorized }: { categoryId
   );
 };
 
-const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility, isSelected }: { note: any, onSelect: () => void, onDelete: () => void, onToggleVisibility: (noteId: number, currentVis: string) => void, isSelected?: boolean }) => {
+// 검색어 하이라이팅 컴포넌트
+const HighlightText = ({ text, term }: { text: string, term: string }) => {
+  if (!term || !term.trim()) return <>{text}</>;
+  try {
+    const parts = text.split(new RegExp(`(${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi'));
+    return (
+      <>
+        {parts.map((part, i) =>
+          part.toLowerCase() === term.toLowerCase() ? (
+            <mark key={i} className="bg-yellow-500/30 text-yellow-200 rounded-sm px-0.5">{part}</mark>
+          ) : (
+            part
+          )
+        )}
+      </>
+    );
+  } catch (e) {
+    return <>{text}</>;
+  }
+};
+
+const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility, isSelected, searchTerm }: { note: any, onSelect: () => void, onDelete: () => void, onToggleVisibility: (noteId: number, currentVis: string) => void, isSelected?: boolean, searchTerm?: string }) => {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: `note-${note.noteId}`,
     data: { note }
@@ -53,7 +74,7 @@ const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility, isSelecte
           <svg className="w-3.5 h-3.5 mr-2 text-yellow-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><title>Private</title><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
         )}
         <span className="truncate text-xs font-light" title={note.title}>
-          {note.title.length > 15 ? note.title.substring(0, 15) + '...' : note.title}
+          <HighlightText text={note.title} term={searchTerm || ''} />
         </span>
       </div>
       <div className="hidden group-hover/note:flex items-center shrink-0">
@@ -135,14 +156,19 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
     if (!searchTerm) return folder;
 
     const term = searchTerm.toLowerCase();
+    const matchFolder = (folder.categoryName || '').toLowerCase().includes(term);
+    
     const matchedNotes = folder.notes.filter(note => {
       const matchTitle = note.title.toLowerCase().includes(term);
       const matchContent = (note.content || '').toLowerCase().includes(term);
-      return matchTitle || matchContent;
+      // 저자 검색 추가 (있는 경우)
+      const matchAuthor = (note.authorName || '').toLowerCase().includes(term);
+      return matchTitle || matchContent || matchAuthor;
     });
 
-    if (matchedNotes.length > 0) {
-      return { ...folder, notes: matchedNotes };
+    if (matchFolder || matchedNotes.length > 0) {
+      // 폴더명이 일치하면 모든 노트를 보여주고, 아니면 필터링된 노트만 보여줌
+      return { ...folder, notes: matchFolder ? folder.notes : matchedNotes };
     }
     return null;
   }).filter(Boolean) as CategoryNoteResponse[];
@@ -152,7 +178,10 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
     const term = searchTerm.toLowerCase();
     const matchTitle = note.title.toLowerCase().includes(term);
     const matchContent = (note.content || '').toLowerCase().includes(term);
-    return matchTitle || matchContent;
+    const matchAuthor = (note.authorName || '').toLowerCase().includes(term);
+    const matchUncategorized = "미분류".includes(term) || "uncategorized".includes(term);
+    
+    return matchTitle || matchContent || matchAuthor || matchUncategorized;
   });
 
   const handleCreateCategory = async () => {
@@ -165,6 +194,10 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
       useAlertStore.getState().showAlert('이미 사용 중인 폴더 이름입니다.', 'warning');
       setNewCategoryName('');
       setIsAdding(false);
+      return;
+    }
+    if (newCategoryName.trim().length > 20) {
+      useAlertStore.getState().showAlert('카테고리 이름은 20자를 넘을 수 없습니다.', 'warning');
       return;
     }
     try {
@@ -188,6 +221,10 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
     if (categories.some(c => c.categoryId !== categoryId && c.categoryName === editName.trim())) {
       useAlertStore.getState().showAlert('이미 사용 중인 폴더 이름입니다.', 'warning');
       setEditName('');
+      return;
+    }
+    if (editName.trim().length > 20) {
+      useAlertStore.getState().showAlert('카테고리 이름은 20자를 넘을 수 없습니다.', 'warning');
       return;
     }
     try {
@@ -316,7 +353,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
               <div className="flex flex-col space-y-1 px-2 mb-2">
                 <input
                   autoFocus
-                  className="text-sm px-2 py-1.5 bg-[#1a2133] border border-slate-600 text-slate-200 rounded outline-none w-full focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all font-light"
+                  className={`text-sm px-2 py-1.5 bg-[#1a2133] border text-slate-200 rounded outline-none w-full transition-all font-light ${newCategoryName.length > 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'}`}
                   placeholder="폴더 이름"
                   value={newCategoryName}
                   onChange={(e) => setNewCategoryName(e.target.value)}
@@ -324,8 +361,18 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                     if (e.key === 'Enter') handleCreateCategory();
                     if (e.key === 'Escape') setIsAdding(false);
                   }}
-                  onBlur={() => setIsAdding(false)}
+                  onBlur={() => {
+                    // 글자수가 초과된 상태에서 blur되면 창을 닫지 않고 유지하여 수정을 유도하거나, 
+                    // 혹은 짧을 때만 닫히게 하려면 로직 추가 가능. 
+                    // 여기서는 기본 로직 유지하되 경고창이 뜰 수 있도록 함.
+                    if (newCategoryName.length <= 20) setIsAdding(false);
+                  }}
                 />
+                {newCategoryName.length > 20 && (
+                  <span className="text-[10px] text-red-500 mt-1 pl-1 animation-pulse">
+                    최대 20자까지 입력 가능합니다. ({newCategoryName.length}/20)
+                  </span>
+                )}
               </div>
             )}
 
@@ -341,18 +388,27 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
 
                   <div className="flex-1 min-w-0">
                     {editingId === category.categoryId ? (
-                      <input
-                        autoFocus
-                        onClick={(e) => e.stopPropagation()}
-                        className="text-[13px] px-1.5 py-0.5 bg-[#1a2133] border border-slate-600 rounded outline-none w-full focus:border-blue-500 font-light text-slate-200"
-                        value={editName}
-                        onChange={e => setEditName(e.target.value)}
-                        onKeyDown={e => {
-                          if (e.key === 'Enter') handleUpdateCategory(category.categoryId!);
-                          if (e.key === 'Escape') setEditingId(null);
-                        }}
-                        onBlur={() => setEditingId(null)}
-                      />
+                      <>
+                        <input
+                          autoFocus
+                          onClick={(e) => e.stopPropagation()}
+                          className={`text-[13px] px-1.5 py-0.5 bg-[#1a2133] border rounded outline-none w-full font-light text-slate-200 ${editName.length > 20 ? 'border-red-500 focus:border-red-500' : 'border-slate-600 focus:border-blue-500'}`}
+                          value={editName}
+                          onChange={e => setEditName(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') handleUpdateCategory(category.categoryId!);
+                            if (e.key === 'Escape') setEditingId(null);
+                          }}
+                          onBlur={() => {
+                            if (editName.length <= 20) setEditingId(null);
+                          }}
+                        />
+                        {editName.length > 20 && (
+                          <div className="absolute top-full left-0 mt-1 bg-red-500/90 text-white text-[9px] px-1.5 py-0.5 rounded shadow-lg z-50">
+                            20자 초과 ({editName.length}/20)
+                          </div>
+                        )}
+                      </>
                     ) : (
                       <span className="font-light tracking-wide truncate block">
                         {category.categoryName}
@@ -400,6 +456,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                         onDelete={() => onDeleteNote(note.noteId, note.title)}
                         onToggleVisibility={handleToggleVisibility}
                         isSelected={selectedNodeId === note.noteId.toString()}
+                        searchTerm={searchTerm}
                       />
                     ))}
                   </div>
@@ -432,6 +489,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                         onDelete={() => onDeleteNote(note.noteId, note.title)}
                         onToggleVisibility={handleToggleVisibility}
                         isSelected={selectedNodeId === note.noteId.toString()}
+                        searchTerm={searchTerm}
                       />
                     ))}
                   </div>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import WorkspaceSidebar from '../widgets/workspace/WorkspaceSidebar';
 import WorkspaceTabBar from '../widgets/workspace/WorkspaceTabBar';
@@ -26,6 +26,7 @@ const WorkspacePage = () => {
   const [openNoteIds, setOpenNoteIds] = useState<string[]>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number, prefetchedData?: any } | null>(null);
+  const [expandedNodes, setExpandedNodes] = useState<{ core: any, others: any[] } | null>(null);
 
   const [openNotesData, setOpenNotesData] = useState<Record<string, NoteResponse>>({});
   const [originalNotesData, setOriginalNotesData] = useState<Record<string, NoteResponse>>({});
@@ -48,27 +49,58 @@ const WorkspacePage = () => {
   const graphEdges = graphData?.success ? graphData.data.edges : [];
 
   // Helper to find note visibility from fetched categories or cached data
-  const getNoteVisibility = (noteId: string) => {
+  const getNoteVisibility = (noteId: string): 'PUBLIC' | 'PRIVATE' => {
     // 1순위: openNotesData (에디터 열려있을 때의 최신 상태 우선)
-    if (noteId in openNotesData) return openNotesData[noteId].visibility;
+    if (noteId in openNotesData) return (openNotesData[noteId].visibility as 'PUBLIC' | 'PRIVATE') || 'PRIVATE';
 
     // 2순위: categories 캐시 (단일 진실 공급원 fallback)
     for (const cat of categories) {
       const found = cat.notes.find((n: any) => n.noteId.toString() === noteId);
-      if (found?.visibility) return found.visibility;
+      if (found?.visibility) return found.visibility as 'PUBLIC' | 'PRIVATE';
     }
 
     return 'PRIVATE';
   };
 
   // Prepare categories for Sidebar with normalized visibility from SSoT
-  const categoriesWithVisibility = categories.map(cat => ({
+  const categoriesWithVisibility = categories.map((cat: any) => ({
     ...cat,
     notes: cat.notes.map((note: any) => ({
       ...note,
       visibility: getNoteVisibility(note.noteId.toString())
     }))
   }));
+
+  // 💡 확장 뷰(Expand) 모드일 때 사이드바를 동적으로 재구성합니다.
+  const sidebarCategories = useMemo(() => {
+    if (relatedNodeState && expandedNodes) {
+      return [
+        {
+          categoryId: -1,
+          categoryName: '핵심 케어 노트',
+          notes: expandedNodes.core ? [{
+            noteId: expandedNodes.core.noteId,
+            title: expandedNodes.core.title,
+            visibility: 'PUBLIC' as const,
+            categoryId: -1,
+            authorName: '나' // 핵심 노드는 내 노트
+          }] : []
+        },
+        {
+          categoryId: -2,
+          categoryName: '연관 연구원 노트',
+          notes: expandedNodes.others.map(n => ({
+            noteId: n.noteId,
+            title: n.title,
+            visibility: 'PUBLIC' as const,
+            categoryId: -2,
+            authorName: n.authorId ? `연구원 ${n.authorId}` : '알 수 없음'
+          }))
+        }
+      ];
+    }
+    return categoriesWithVisibility;
+  }, [relatedNodeState, expandedNodes, categoriesWithVisibility]);
 
   // Prepare nodes for GraphView using backend note IDs as stable graph IDs.
   // 💡 수정: clusterId 속성을 타입 정의에 추가했습니다.
@@ -104,7 +136,7 @@ const WorkspacePage = () => {
   // Helper to find note title from fetched categories or cached data
   const getNoteTitle = (noteId: string) => {
     if (openNotesData[noteId]) return openNotesData[noteId].title || '새 노트';
-    for (const cat of categories) {
+    for (const cat of sidebarCategories) {
       const found = cat.notes.find((n: any) => n.noteId.toString() === noteId);
       if (found) return found.title || '새 노트';
     }
@@ -765,7 +797,7 @@ const WorkspacePage = () => {
       <WorkspaceSidebar
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
-        categories={categoriesWithVisibility}
+        categories={sidebarCategories}
         onNoteSelect={handleNoteSelect}
         onRefresh={() => queryClient.invalidateQueries({ queryKey: ['categories'] })}
         onCreateNoteInCategory={handleCreateNoteInCategory}
@@ -800,8 +832,12 @@ const WorkspacePage = () => {
                   originY={relatedNodeState.y}
                   prefetchedData={relatedNodeState.prefetchedData}
                   onAppendComplete={handleAppendComplete}
-                  onBack={() => setRelatedNodeState(null)}
+                  onBack={() => {
+                    setRelatedNodeState(null);
+                    setExpandedNodes(null);
+                  }}
                   onNoteSelect={handleNoteSelect}
+                  onDataLoaded={(core, others) => setExpandedNodes({ core, others })}
                 />
               ) : (
                 <WorkspaceGraphView
