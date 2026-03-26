@@ -10,7 +10,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getCategoryNotes, createCategory } from '../../shared/api/category';
-import { updateNoteCategory } from '../../shared/api/note';
+import { updateNoteCategory, updateNoteVisibility } from '../../shared/api/note';
 
 import type { NoteResponse } from '../../shared/api/note';
 
@@ -21,7 +21,7 @@ interface WorkspaceEditorViewProps {
   note?: NoteResponse | null;
   isDirty?: boolean;
   isReadOnly?: boolean;
-  onUpdateDraft?: (noteId: number, title: string, content: string, categoryId?: number | null) => void;
+  onUpdateDraft?: (noteId: number, title: string, content: string, categoryId?: number | null, visibility?: 'PUBLIC' | 'PRIVATE') => void;
   onSaveNote: (noteId: number, title: string, content: string) => void;
   onDeleteNote?: (noteId: number) => void;
 }
@@ -29,6 +29,8 @@ interface WorkspaceEditorViewProps {
 const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggleFullWidth, onCloseEditor, note, isDirty, isReadOnly, onUpdateDraft, onSaveNote, onDeleteNote }) => {
   const [width, setWidth] = useState(420); // Reduced default width to avoid overlap with search bar
   const isResizing = useRef(false);
+  const isClosingRef = useRef(false);
+  const editorRef = useRef<HTMLDivElement>(null);
   const lastSyncedNoteIdRef = useRef<number | null>(null);
   const queryClient = useQueryClient();
   const [isCategoryPickerOpen, setIsCategoryPickerOpen] = useState(false);
@@ -53,7 +55,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
       const markdown = (editor.storage as any).markdown.getMarkdown();
       setLocalContent(markdown);
       if (note && onUpdateDraft) {
-        onUpdateDraft(note.noteId, localTitle, markdown, note.categoryId);
+        onUpdateDraft(note.noteId, localTitle, markdown, note.categoryId, note.visibility as 'PUBLIC' | 'PRIVATE');
       }
     },
   });
@@ -68,7 +70,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
   useEffect(() => {
     if (note) {
       setLocalTitle(note.title || '');
-      
+
       const safeContent = note.content || '';
       setLocalContent(safeContent);
 
@@ -104,16 +106,25 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
       }
     };
 
+    // 💡 에디터 외부 클릭 시 닫기 (Dirty 체크 포함)
+    const handleClickOutside = (e: MouseEvent) => {
+      if (mode === 'side' && editorRef.current && !editorRef.current.contains(e.target as Node)) {
+        handleClose();
+      }
+    };
+
     document.addEventListener('mousemove', handleMouseMove);
     document.addEventListener('mouseup', handleMouseUp);
+    document.addEventListener('mousedown', handleClickOutside, { capture: true }); // 💡 Capture 단계에서 감지하여 propagation 차단 대응
 
     return () => {
       document.removeEventListener('mousemove', handleMouseMove);
       document.removeEventListener('mouseup', handleMouseUp);
+      document.removeEventListener('mousedown', handleClickOutside, { capture: true });
       document.body.style.cursor = '';
       document.body.style.userSelect = '';
     };
-  }, []);
+  }, [mode, isDirty, isReadOnly]); // mode/dirty 상태 변화 시 리스너 갱신
 
   // Fetch all categories for the picker
   const { data: categoryData } = useQuery({
@@ -123,7 +134,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
   const allCategories = categoryData?.success ? categoryData.data : [];
 
   const updateCategoryMutation = useMutation({
-    mutationFn: (newCategoryId: number | null) => 
+    mutationFn: (newCategoryId: number | null) =>
       updateNoteCategory(note!.noteId, { categoryId: newCategoryId }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['categories'] });
@@ -131,21 +142,14 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
     }
   });
 
-  const handleUpdateCategory = (catId: number | null) => {
-    if (note) {
-      // Update parent draft immediately for instant UI feedback
-      if (onUpdateDraft) {
-        onUpdateDraft(note.noteId, localTitle, localContent, catId);
-      }
-      
-      // If saved note, update server too
-      if (note.noteId >= 0) {
-        updateCategoryMutation.mutate(catId);
-      } else {
-        setIsCategoryPickerOpen(false);
-      }
+  const updateVisibilityMutation = useMutation({
+    mutationFn: (newVisibility: 'PUBLIC' | 'PRIVATE') =>
+      updateNoteVisibility(note!.noteId, { visibility: newVisibility }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: ['personalGraph'] });
     }
-  };
+  });
 
   const [newCategoryName, setNewCategoryName] = useState('');
   const createCategoryMutation = useMutation({
@@ -167,7 +171,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
 
   // Find which category this note belongs to by searching the categories array
   // If not found (e.g. newly created draft), fall back to the note property itself
-  const currentCategory = allCategories.find(c => 
+  const currentCategory = allCategories.find(c =>
     c.notes.some(n => n.noteId === note?.noteId)
   ) || allCategories.find(c => c.categoryId === note?.categoryId);
 
@@ -181,11 +185,44 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
     pointerEvents: isHidden ? 'none' : 'auto'
   };
 
+  const handleUpdateCategory = (catId: number | null) => {
+    if (note) {
+      // Update parent draft immediately for instant UI feedback
+      if (onUpdateDraft) {
+        onUpdateDraft(note.noteId, localTitle, localContent, catId, note.visibility as 'PUBLIC' | 'PRIVATE');
+      }
+
+      // If saved note, update server too
+      if (note.noteId >= 0) {
+        updateCategoryMutation.mutate(catId);
+      } else {
+        setIsCategoryPickerOpen(false);
+      }
+    }
+  };
+
+  const handleUpdateVisibility = (newVisibility: 'PUBLIC' | 'PRIVATE') => {
+    if (note) {
+      if (onUpdateDraft) {
+        onUpdateDraft(note.noteId, localTitle, localContent, note.categoryId, newVisibility);
+      }
+      
+      // If saved note, update server too
+      if (note.noteId >= 0) {
+        updateVisibilityMutation.mutate(newVisibility);
+      }
+    }
+  };
+
   const handleClose = async () => {
+    if (isClosingRef.current) return;
+    
     if (!isReadOnly && isDirty) {
+      isClosingRef.current = true;
       const confirmed = await useConfirmStore.getState().showConfirm(
         "저장되지 않은 변경 사항이 있습니다. \n정말 에디터를 닫으시겠습니까?"
       );
+      isClosingRef.current = false;
       if (!confirmed) return;
     }
     onCloseEditor();
@@ -193,6 +230,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
 
   return (
     <div
+      ref={editorRef}
       className={`absolute right-0 top-0 bottom-0 z-[150] h-full bg-[#0d121f]/95 backdrop-blur-md flex shrink-0 border-l border-white/10 shadow-2xl ${!isResizing.current ? 'transition-all duration-500 ease-out' : 'transition-none'}`}
       style={viewStyle}
     >
@@ -217,9 +255,9 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" /></svg>
               </button>
             )}
-            <button 
-              onClick={onToggleFullWidth} 
-              className="p-1 hover:text-blue-400 hover:bg-white/10 rounded transition-all duration-300" 
+            <button
+              onClick={onToggleFullWidth}
+              className="p-1 hover:text-blue-400 hover:bg-white/10 rounded transition-all duration-300"
               title={isFull ? 'Collapse Editor' : 'Expand Editor'}
             >
               {isFull ? (
@@ -278,7 +316,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                   const newTitle = e.target.value;
                   setLocalTitle(newTitle);
                   if (note && onUpdateDraft) {
-                    onUpdateDraft(note.noteId, newTitle, localContent, note.categoryId);
+                    onUpdateDraft(note.noteId, newTitle, localContent, note.categoryId, note.visibility as 'PUBLIC' | 'PRIVATE');
                   }
                 }}
                 className="w-full text-4xl lg:text-5xl font-bold text-slate-100 mb-4 focus:outline-none placeholder-slate-700 bg-transparent tracking-tight"
@@ -292,14 +330,14 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                   <div className="relative">
                     {currentCategory ? (
                       <div className="flex items-center px-1.5 py-0.5 rounded border border-blue-500/20 bg-blue-500/10 text-blue-400 text-[11px] font-medium transition-all group/tag">
-                        <span 
+                        <span
                           className={isReadOnly ? "" : "cursor-pointer hover:text-blue-300 hover:underline underline-offset-2"}
                           onClick={() => !isReadOnly && setIsCategoryPickerOpen(!isCategoryPickerOpen)}
                         >
                           {currentCategory.categoryName || '미분류'}
                         </span>
                         {!isReadOnly && (
-                          <button 
+                          <button
                             onClick={(e) => { e.stopPropagation(); handleUpdateCategory(null); }}
                             className="ml-1 opacity-40 hover:opacity-100 hover:text-red-400 transition-all"
                             title="분류 제거"
@@ -310,7 +348,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                       </div>
                     ) : (
                       !isReadOnly ? (
-                        <button 
+                        <button
                           onClick={() => setIsCategoryPickerOpen(!isCategoryPickerOpen)}
                           className="text-[10px] font-bold text-slate-500 hover:text-slate-300 transition-colors uppercase tracking-widest border border-dashed border-white/10 px-2.5 py-1 rounded bg-white/5"
                         >
@@ -326,42 +364,42 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                     {/* Category Selection Dropdown */}
                     {isCategoryPickerOpen && (
                       <>
-                      <div className="fixed inset-0 z-[100]" onClick={() => setIsCategoryPickerOpen(false)} />
-                      <div className="absolute top-full left-0 mt-2 w-56 bg-slate-900 border border-white/10 rounded-lg shadow-2xl z-[110] py-2 animate-in fade-in slide-in-from-top-1 duration-200 backdrop-blur-xl">
-                        <div className="px-3 py-1.5 text-[9px] font-bold text-slate-500 uppercase tracking-widest border-b border-white/5 mb-1">Folder Operations</div>
-                        
-                        {/* 💡 새 폴더 즉석 생성 UI */}
-                        <div className="px-3 py-2 border-b border-white/5 mb-2">
-                          <div className="flex items-center space-x-1.5">
-                            <input
-                              type="text"
-                              value={newCategoryName}
-                              onChange={(e) => setNewCategoryName(e.target.value)}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') handleCreateCategory();
-                              }}
-                              placeholder="새 폴더 이름..."
-                              className="flex-1 bg-white/5 border border-white/10 rounded px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-blue-500/50 transition-all"
-                            />
-                            <button
-                              onClick={handleCreateCategory}
-                              disabled={!newCategoryName.trim() || createCategoryMutation.isPending}
-                              className="p-1.5 bg-blue-500/20 hover:bg-blue-500/40 text-blue-400 rounded transition-all disabled:opacity-30"
-                              title="새 폴더 만들기"
-                            >
-                              {createCategoryMutation.isPending ? (
-                                <svg className="animate-spin h-3 w-3" viewBox="0 0 24 24">
-                                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                                </svg>
-                              ) : (
-                                <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
-                              )}
-                            </button>
-                          </div>
-                        </div>
+                        <div className="fixed inset-0 z-[100]" onClick={() => setIsCategoryPickerOpen(false)} />
+                        <div className="absolute top-full left-0 mt-2 w-56 bg-slate-900 border border-white/10 rounded-lg shadow-2xl z-[110] py-2 animate-in fade-in slide-in-from-top-1 duration-200 backdrop-blur-xl">
+                          <div className="px-3 py-1.5 text-[9px] font-bold text-slate-500 uppercase tracking-widest border-b border-white/5 mb-1">Folder Operations</div>
 
-                        <div className="max-h-48 overflow-y-auto custom-scrollbar">
+                          {/* 💡 새 폴더 즉석 생성 UI */}
+                          <div className="px-3 py-2 border-b border-white/5 mb-2">
+                            <div className="flex items-center space-x-1.5">
+                              <input
+                                type="text"
+                                value={newCategoryName}
+                                onChange={(e) => setNewCategoryName(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') handleCreateCategory();
+                                }}
+                                placeholder="새 폴더 이름..."
+                                className="flex-1 bg-white/5 border border-white/10 rounded px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-blue-500/50 transition-all"
+                              />
+                              <button
+                                onClick={handleCreateCategory}
+                                disabled={!newCategoryName.trim() || createCategoryMutation.isPending}
+                                className="p-1.5 bg-blue-500/20 hover:bg-blue-500/40 text-blue-400 rounded transition-all disabled:opacity-30"
+                                title="새 폴더 만들기"
+                              >
+                                {createCategoryMutation.isPending ? (
+                                  <svg className="animate-spin h-3 w-3" viewBox="0 0 24 24">
+                                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                                  </svg>
+                                ) : (
+                                  <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="max-h-48 overflow-y-auto custom-scrollbar">
                             {allCategories
                               .filter(c => c.categoryId !== null)
                               .map(c => (
@@ -377,6 +415,36 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                         </div>
                       </>
                     )}
+                  </div>
+                </div>
+
+                {/* Privacy/Visibility Property */}
+                <div className="flex items-center mb-4">
+                  <div className="w-16 flex items-center shrink-0">
+                    <svg className="w-3.5 h-3.5 text-slate-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                    </svg>
+                    <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">공개 여부</span>
+                  </div>
+                  <div className="flex-1 flex items-center pl-2">
+                    <div className="flex items-center bg-white/5 p-1 rounded-lg border border-white/10">
+                      <button
+                        onClick={() => !isReadOnly && handleUpdateVisibility('PRIVATE')}
+                        className={`px-3 py-1 rounded-md text-[10px] font-bold transition-all ${note?.visibility === 'PRIVATE' 
+                          ? 'bg-yellow-500/20 text-yellow-400 shadow-[0_0_10px_rgba(234,179,8,0.2)]' 
+                          : 'text-slate-500 hover:text-slate-300'}`}
+                      >
+                        PRIVATE
+                      </button>
+                      <button
+                        onClick={() => !isReadOnly && handleUpdateVisibility('PUBLIC')}
+                        className={`px-3 py-1 rounded-md text-[10px] font-bold transition-all ${note?.visibility === 'PUBLIC' 
+                          ? 'bg-blue-500/20 text-blue-400 shadow-[0_0_10px_rgba(59,130,246,0.2)]' 
+                          : 'text-slate-500 hover:text-slate-300'}`}
+                      >
+                        PUBLIC
+                      </button>
+                    </div>
                   </div>
                 </div>
 
