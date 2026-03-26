@@ -213,10 +213,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     const defs = svg.append("defs");
 
     // 💡 3. 후광(Glow)은 항상 유지 (feMergeNode 중복으로 레이어 추가하여 더 진하게)
-    const createGlow = (id: string, stdDeviation: string = "8") => {
+    const createGlow = (id: string, stdDeviation: string = "12") => {
       const filter = defs.append("filter").attr("id", id).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
       filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
       const feMerge = filter.append("feMerge");
+      feMerge.append("feMergeNode").attr("in", "coloredBlur");
       feMerge.append("feMergeNode").attr("in", "coloredBlur");
       feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 👈 빛 레이어 추가 (더 진하게)
       feMerge.append("feMergeNode").attr("in", "SourceGraphic");
@@ -238,6 +239,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
           
           const feMerge = filter.append("feMerge");
           feMerge.append("feMergeNode").attr("in", "coloredBlur");
+          feMerge.append("feMergeNode").attr("in", "coloredBlur");
           feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 👈 빛 레이어 추가 (더 진하게)
           feMerge.append("feMergeNode").attr("in", "SourceGraphic");
         }
@@ -258,6 +260,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
           
           // 중앙은 하얗게 타오르고
           gradient.append("stop").attr("offset", "0%").attr("stop-color", "#ffffff");
+          gradient.append("stop").attr("offset", "25%").attr("stop-color", "#ffffff");
           // 중간은 클러스터 색상
           gradient.append("stop").attr("offset", "50%").attr("stop-color", color);
           // 바깥쪽은 색상이 퍼지면서 투명해짐
@@ -319,11 +322,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .selectAll('line')
       .data(links)
       .join('line')
-      .attr('stroke', (d) => {
-        if (d.type === 'MANUAL') return '#f87171'; // 수동 연결: 빨간색
-        if (d.type === 'AUTO') return '#38bdf8';   // AI 연결: 파란색
-        return '#64748b';                          // 기본: 회색
-      })
+      .attr('stroke', 'rgba(148, 163, 184, 0.4)')
       .attr('stroke-width', (d) => d.type === 'MANUAL' ? 2 : 1.5)
       .attr('stroke-dasharray', (d) => d.type === 'AUTO' ? '5,5' : 'none')
       .attr('x1', d => (d.source as GraphNode).x!)
@@ -459,6 +458,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .attr('font-size', d => d.isCore ? '13px' : '11px')
       .attr('font-weight', d => d.isCore ? '700' : '400')
       .attr('letter-spacing', '0.5px')
+      .style('opacity', transformRef.current.k < 0.6 ? 0 : 1)
       .style('pointer-events', 'none');
 
     // Click on background clears selection

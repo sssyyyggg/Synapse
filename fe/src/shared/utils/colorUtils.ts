@@ -1,15 +1,15 @@
-// 우주 컨셉에 어울리는 10가지 네온/파스텔 톤 색상 팔레트
+// 우주 컨셉에 어울리는 10가지 부드러운 파스텔 톤 색상 팔레트
 const CLUSTER_COLORS = [
-  '#38bdf8', // 하늘색 (cyan-400)
-  '#f472b6', // 분홍색 (pink-400)
-  '#a78bfa', // 보라색 (purple-400)
-  '#34d399', // 에메랄드 (emerald-400)
-  '#fbbf24', // 노란색 (amber-400)
-  '#fb7185', // 장미색 (rose-400)
-  '#818cf8', // 남색 (indigo-400)
-  '#2dd4bf', // 민트 (teal-400)
-  '#facc15', // 짙은 노랑 (yellow-400)
-  '#f87171', // 빨강 (red-400)
+  '#7dd3fc', // 파스텔 하늘색 (cyan-300)
+  '#f9a8d4', // 파스텔 분홍색 (pink-300)
+  '#c4b5fd', // 파스텔 보라색 (purple-300)
+  '#6ee7b7', // 파스텔 에메랄드 (emerald-300)
+  '#fcd34d', // 파스텔 노란색 (amber-300)
+  '#fda4af', // 파스텔 장미색 (rose-300)
+  '#a5b4fc', // 파스텔 남색 (indigo-300)
+  '#5eead4', // 파스텔 민트 (teal-300)
+  '#fde047', // 파스텔 레몬색 (yellow-300)
+  '#fca5a5', // 파스텔 빨강 (red-300)
 ];
 
 /**
@@ -20,8 +20,8 @@ const CLUSTER_COLORS = [
  */
 export const getClusterColor = (clusterId?: number | null): string => {
   if (clusterId == null) {
-    // 💡 수정: 클러스터가 없는 노드(기본 상태)의 색상을 밝게 빛나는 흰색으로 변경
-    return '#ffffff'; // 순백색 (가장 밝게 빛나는 기본 별)
+    // 클러스터가 없는 노드(기본 상태)의 색상을 밝게 빛나는 흰색으로 유지
+    return '#ffffff'; 
   }
   
   // ID가 아무리 커져도 배열 길이(10) 안에서 안전하게 순환하여 색상을 부여합니다.
