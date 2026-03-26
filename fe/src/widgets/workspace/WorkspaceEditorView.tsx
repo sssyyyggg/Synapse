@@ -14,6 +14,9 @@ import { updateNoteCategory, updateNoteVisibility } from '../../shared/api/note'
 
 import type { NoteResponse } from '../../shared/api/note';
 
+const TITLE_MAX_LENGTH = 50;
+const CONTENT_MAX_LENGTH = 5000;
+
 interface WorkspaceEditorViewProps {
   mode: 'hidden' | 'side' | 'full';
   onToggleFullWidth: () => void;
@@ -55,6 +58,12 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
     onUpdate: ({ editor }) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const markdown = (editor.storage as any).markdown.getMarkdown();
+
+      if (markdown.length > CONTENT_MAX_LENGTH) {
+        editor.commands.setContent(latestContentRef.current, { emitUpdate: false });
+        return;
+      }
+
       setLocalContent(markdown);
       latestContentRef.current = markdown;
       if (note && onUpdateDraft) {
@@ -316,18 +325,22 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
               <input
                 type="text"
                 readOnly={isReadOnly}
+                maxLength={TITLE_MAX_LENGTH}
                 value={localTitle}
                 onChange={(e) => {
-                const newTitle = e.target.value;
-                setLocalTitle(newTitle);
-                latestTitleRef.current = newTitle;
-                if (note && onUpdateDraft) {
-                  onUpdateDraft(note.noteId, newTitle, latestContentRef.current, note.categoryId, note.visibility as 'PUBLIC' | 'PRIVATE');
-                }
-              }}
+                  const newTitle = e.target.value.slice(0, TITLE_MAX_LENGTH);
+                  setLocalTitle(newTitle);
+                  latestTitleRef.current = newTitle;
+                  if (note && onUpdateDraft) {
+                    onUpdateDraft(note.noteId, newTitle, latestContentRef.current, note.categoryId, note.visibility as 'PUBLIC' | 'PRIVATE');
+                  }
+                }}
                 className="w-full text-4xl lg:text-5xl font-bold text-slate-100 mb-4 focus:outline-none placeholder-slate-700 bg-transparent tracking-tight"
                 placeholder={isReadOnly ? "제목 없음" : "제목 없는 문서"}
               />
+              <div className="mb-4 flex justify-end text-[11px] text-slate-500">
+                <span>{localTitle.length}/{TITLE_MAX_LENGTH}</span>
+              </div>
 
               <div className="flex flex-col space-y-3 mb-8">
                 {/* Category Property */}
@@ -468,6 +481,9 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
               {/* Markdown Content */}
               <div className="w-full h-full min-h-[500px]">
                 <EditorContent editor={editor} />
+              </div>
+              <div className="mt-3 flex justify-end text-[11px] text-slate-500">
+                <span>{localContent.length}/{CONTENT_MAX_LENGTH}</span>
               </div>
             </div>
           </div>
