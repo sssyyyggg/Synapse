@@ -26,6 +26,7 @@ const WorkspacePage = () => {
   const [editorMode, setEditorMode] = useState<'hidden' | 'side' | 'full'>('hidden');
   const [openNoteIds, setOpenNoteIds] = useState<string[]>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [showOrbitMenu, setShowOrbitMenu] = useState(false);
   const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
   const [multiSelectedNodeIds, setMultiSelectedNodeIds] = useState<string[]>([]);
   const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number, prefetchedData?: any } | null>(null);
@@ -227,12 +228,14 @@ const WorkspacePage = () => {
     }
   };
 
-  const handleNoteSelect = async (noteIdStr: string, title?: string, options: any = true) => {
+  const handleNoteSelect = async (noteIdStr: string, title?: string, options: { isCtrl?: boolean, shouldFocusGraph?: boolean, shouldOpenEditor?: boolean } | boolean = {}) => {
     setFocusEvent({ id: noteIdStr, timestamp: Date.now() });
 
-    // Handle options which can be a boolean (shouldFocusGraph) or can include isCtrl (from graph)
-    const isCtrl = typeof options === 'object' ? !!options.isCtrl : false;
-    const shouldFocus = typeof options === 'boolean' ? options : (typeof options === 'object' ? (options.shouldFocusGraph ?? true) : true);
+    // Normalize options
+    const optObj = typeof options === 'boolean' ? { isCtrl: options, shouldFocusGraph: true, shouldOpenEditor: false } : options;
+    const isCtrl = optObj.isCtrl ?? false;
+    const shouldFocus = optObj.shouldFocusGraph ?? true;
+    const shouldOpen = optObj.shouldOpenEditor ?? (typeof options === 'boolean' ? false : true);
 
     if (isMultiSelectMode || isCtrl) {
       setMultiSelectedNodeIds(prev => {
@@ -247,6 +250,7 @@ const WorkspacePage = () => {
 
     if (shouldFocus) {
       setSelectedNodeId(noteIdStr);
+      setShowOrbitMenu(!shouldOpen); // 에디터가 열릴 때(사이드바/검색)는 궤도 메뉴 숨김
       setMultiSelectedNodeIds([noteIdStr]); // 단일 선택 시에도 하이라이트를 위해 리스트 업데이트
     } else {
       // 💡 검색창 등에서 선택한 경우 기존 궤도 메뉴가 남지 않도록 선택 해제
@@ -254,8 +258,10 @@ const WorkspacePage = () => {
       setMultiSelectedNodeIds([]);
     }
 
-    // Always attempt to open the editor for single selection
-    await handleNoteOpen(noteIdStr, title);
+    // Only attempt to open the editor if explicitly requested
+    if (shouldOpen) {
+      await handleNoteOpen(noteIdStr, title);
+    }
   };
 
   const handleTabClose = async (tabId: string, e: React.MouseEvent) => {
@@ -943,6 +949,7 @@ const WorkspacePage = () => {
                   onManualDisconnect={handleManualDisconnect}
                   onLLMComplete={handleLLMComplete}
                   selectedNodeId={selectedNodeId}
+                  showOrbitMenu={showOrbitMenu}
                   focusEvent={focusEvent}
                   isMultiSelectMode={isMultiSelectMode}
                   multiSelectedNodeIds={multiSelectedNodeIds}

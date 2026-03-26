@@ -32,7 +32,7 @@ interface WorkspaceEditorViewProps {
 }
 
 const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggleFullWidth, onCloseEditor, note, isDirty, isReadOnly, onUpdateDraft, onSaveNote, onDeleteNote }) => {
-  const [width, setWidth] = useState(520); // Restored width as search bar won't overlap anymore
+  const [width, setWidth] = useState(440); // Adjusted default width to avoid overlap with search bar
   const isResizing = useRef(false);
   const isClosingRef = useRef(false);
   const limitMessageTimeoutRef = useRef<number | null>(null);
