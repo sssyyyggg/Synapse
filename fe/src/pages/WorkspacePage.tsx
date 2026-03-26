@@ -27,7 +27,6 @@ const WorkspacePage = () => {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number } | null>(null);
 
-
   const [openNotesData, setOpenNotesData] = useState<Record<string, NoteResponse>>({});
   const [originalNotesData, setOriginalNotesData] = useState<Record<string, NoteResponse>>({});
 
@@ -49,14 +48,16 @@ const WorkspacePage = () => {
   const graphEdges = graphData?.success ? graphData.data.edges : [];
 
   // Prepare nodes for GraphView using backend note IDs as stable graph IDs.
-  const nodesForGraph: { id: string, noteId: string | null, title: string, isCore?: boolean }[] = [];
+  // 💡 수정: clusterId 속성을 타입 정의에 추가했습니다.
+  const nodesForGraph: { id: string, noteId: string | null, title: string, isCore?: boolean, clusterId?: number | null }[] = [];
 
   graphNodes.forEach((gn) => {
     nodesForGraph.push({
       id: gn.noteId.toString(),
       noteId: gn.noteId.toString(),
       title: gn.title || 'Core Node',
-      isCore: gn.isCore || false
+      isCore: gn.isCore || false,
+      clusterId: gn.clusterId // 💡 수정: 백엔드에서 온 clusterId를 매핑합니다.
     });
   });
 
@@ -68,7 +69,8 @@ const WorkspacePage = () => {
         id: `temp-${note.noteId}`, // Fake ID for D3 unlinked node
         noteId: note.noteId.toString(),
         title: note.title,
-        isCore: false
+        isCore: false,
+        clusterId: null // 💡 수정: 임시 노드는 아직 클러스터가 없으므로 null 부여
       });
     }
   });
@@ -215,7 +217,6 @@ const WorkspacePage = () => {
       return { ...prev, [idStr]: updatedNote };
     });
   };
-
 
   // Mutations for Notes -> Smartly invalidates cache
   const createNoteMutation = useMutation({
@@ -632,7 +633,7 @@ const WorkspacePage = () => {
               ) : (
                 <WorkspaceGraphView
                   nodesData={nodesForGraph}
-                  edgesData={graphEdges}
+                  edgesData={graphEdges} // 💡 엣지 데이터는 graphEdges 그대로 들어갑니다 (type 속성 이미 포함됨)
                   onNoteSelect={handleNoteSelect}
                   onShowRelated={(nodeId, x, y) => setRelatedNodeState({ id: nodeId, x, y })}
                   onManualConnect={handleManualConnect}
