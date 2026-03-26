@@ -21,7 +21,7 @@ export default function NotFoundPage() {
       {/* 메인 컨텐츠 영역 (무중력 애니메이션 적용) */}
       <div className="z-10 flex flex-col items-center text-center px-4 animate-[float_6s_ease-in-out_infinite]">
         
-        <h1 className="text-[150px] md:text-[220px] font-black text-transparent bg-clip-text bg-gradient-to-b from-cyan-300 via-blue-500 to-indigo-900 drop-shadow-[0_0_35px_rgba(34,211,238,0.4)] leading-none mb-2 select-none tracking-tighter">
+        <h1 className="text-[150px] md:text-[200px] font-black text-transparent bg-clip-text bg-gradient-to-b from-cyan-300 to-blue-800 drop-shadow-[0_0_25px_rgba(34,211,238,0.5)] leading-none mb-4">
           404
         </h1>
 
