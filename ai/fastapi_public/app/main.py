@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.database import SessionLocal
+from app.core.config import RUN_BACKFILL_ON_STARTUP
 from app.routers import public_ai_router
 from app.services.public_cluster_service import PublicClusterService
 
@@ -17,12 +18,13 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db = SessionLocal()
-    try:
-        logger.info('Starting public note cluster backfill...')
-        PublicClusterService().backfill_public_note_cluster_mapping(db)
-        logger.info('Public note cluster backfill completed')
-    finally:
-        db.close()
+    if RUN_BACKFILL_ON_STARTUP:
+        try:
+            logger.info('Starting public note cluster backfill...')
+            PublicClusterService().backfill_public_note_cluster_mapping(db)
+            logger.info('Public note cluster backfill completed')
+        finally:
+            db.close()
     yield
 
 
