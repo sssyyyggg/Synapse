@@ -79,7 +79,7 @@ export const resetPasswordRequest = async (data: ResetPasswordRequestData) => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   });
-  return handleResponse<string>(response);
+  return handleResponse<null>(response);
 };
 
 export const resetPassword = async (data: ResetPasswordData) => {
@@ -88,5 +88,5 @@ export const resetPassword = async (data: ResetPasswordData) => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   });
-  return handleResponse<string>(response);
+  return handleResponse<null>(response);
 };

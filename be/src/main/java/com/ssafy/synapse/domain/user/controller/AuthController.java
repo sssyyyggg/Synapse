@@ -90,20 +90,20 @@ public class AuthController {
     // 비밀번호 재설정 요청
     @PostMapping("/password/reset-request")
     @Operation(summary = "비밀번호 재설정 요청", description = "이메일을 입력하여 비밀번호 재설정 요청을 보냅니다.")
-    public ResponseEntity<?> requestReset(
+    public ResponseEntity<ApiResponse<Void>> requestReset(
             @RequestBody PasswordResetRequestDto dto
     ) {
         passwordResetService.requestReset(dto.email());
-        return ResponseEntity.ok("이메일을 확인해주세요.");
+        return ResponseEntity.ok(ApiResponse.success("이메일을 확인해주세요."));
     }
 
     // 비밀번호 변경
     @PostMapping("/password/reset")
     @Operation(summary = "비밀번호 재설정", description = "새 비밀번호를 전달하여 비밀번호를 재설정합니다.")
-    public ResponseEntity<?> resetPassword(
+    public ResponseEntity<ApiResponse<Void>> resetPassword(
             @RequestBody PasswordResetDto dto
     ) {
         passwordResetService.resetPassword(dto.token(), dto.newPassword());
-        return ResponseEntity.ok("비밀번호가 변경되었습니다.");
+        return ResponseEntity.ok(ApiResponse.success("비밀번호가 변경되었습니다."));
     }
 }
