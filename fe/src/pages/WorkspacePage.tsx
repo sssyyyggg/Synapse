@@ -7,7 +7,7 @@ import WorkspaceEditorView from '../widgets/workspace/WorkspaceEditorView';
 import RelatedNotesGraphView from '../widgets/workspace/RelatedNotesGraphView';
 
 import { getCategoryNotes } from '../shared/api/category';
-import { createNote, getNote, updateNote, deleteNote, type NoteResponse } from '../shared/api/note';
+import { createNote, getNote, updateNote, deleteNote, deleteNotes, type NoteResponse } from '../shared/api/note';
 import { getPersonalGraph, connectNotes, disconnectNotes } from '../shared/api/graph';
 import { useConfirmStore } from '../shared/store/confirmStore';
 import { useAuthStore } from '../shared/store/authStore';
@@ -255,6 +255,18 @@ const WorkspacePage = () => {
     }
   });
 
+  const bulkDeleteNotesMutation = useMutation({
+    mutationFn: (noteIds: number[]) => deleteNotes({ noteIds }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
+      showAlert('선택한 노트를 삭제했습니다.', 'success');
+    },
+    onError: () => {
+      showAlert('선택한 노트를 삭제하지 못했습니다.', 'error');
+    }
+  });
+
   const handleSaveNote = async (noteId: number, title: string, content: string) => {
     try {
       if (noteId < 0) {
@@ -312,6 +324,53 @@ const WorkspacePage = () => {
     } catch (e) {
       console.error('Failed to delete note', e);
       showAlert('노트 삭제에 실패했습니다.', 'error');
+    }
+  };
+
+  const handleBulkDeleteNotes = async (noteIds: string[]) => {
+    const numericNoteIds = noteIds
+      .map(id => Number(id))
+      .filter(id => !Number.isNaN(id));
+
+    if (numericNoteIds.length === 0) {
+      return;
+    }
+
+    const confirmed = await useConfirmStore.getState().showConfirm(
+      `선택한 노트 ${numericNoteIds.length}개를 삭제하시겠습니까?`
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    try {
+      await bulkDeleteNotesMutation.mutateAsync(numericNoteIds);
+
+      const deletedIdSet = new Set(numericNoteIds.map(id => id.toString()));
+
+      setOpenNoteIds(prev => prev.filter(id => !deletedIdSet.has(id)));
+      setOpenNotesData(prev => {
+        const next = { ...prev };
+        deletedIdSet.forEach(id => {
+          delete next[id];
+        });
+        return next;
+      });
+      setOriginalNotesData(prev => {
+        const next = { ...prev };
+        deletedIdSet.forEach(id => {
+          delete next[id];
+        });
+        return next;
+      });
+      setSelectedNodeId(null);
+
+      if (activeTab !== 'graph' && deletedIdSet.has(activeTab)) {
+        handleTabSelect('graph');
+      }
+    } catch (e) {
+      console.error('Failed to bulk delete notes', e);
     }
   };
 
@@ -482,6 +541,7 @@ const WorkspacePage = () => {
                   onLLMComplete={handleLLMComplete}
                   selectedNodeId={selectedNodeId}
                   onNodeFocus={setSelectedNodeId}
+                  onDeleteSelected={handleBulkDeleteNotes}
                   onDeleteNode={async (noteIdStr, title) => {
                     const confirmed = await useConfirmStore.getState().showConfirm(`'${title}' 노트를 정말 삭제하시겠습니까?`);
                     if (confirmed) {

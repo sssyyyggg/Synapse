@@ -21,6 +21,10 @@ export interface NoteCategoryRequest {
   categoryId: number | null;
 }
 
+export interface NoteBulkDeleteRequest {
+  noteIds: number[];
+}
+
 export interface NoteResponse {
   noteId: number;
   title: string;
@@ -52,6 +56,13 @@ export const updateNote = (noteId: number, data: NoteUpdateRequest) => {
 
 export const deleteNote = (noteId: number) => {
   return apiClient<void>(`/api/notes/${noteId}`, { method: 'DELETE' });
+};
+
+export const deleteNotes = (data: NoteBulkDeleteRequest) => {
+  return apiClient<void>('/api/notes', {
+    method: 'DELETE',
+    body: JSON.stringify(data),
+  });
 };
 
 export const updateNoteVisibility = (noteId: number, data: NoteVisibilityRequest) => {
