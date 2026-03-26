@@ -13,7 +13,7 @@ services:
     env_file:
       - .env
     environment:
-      RUN_BACKFILL_ON_STARTUP: "true"
+      RUN_BACKFILL_ON_STARTUP: "false"
     networks:
       - synapse-net
 
