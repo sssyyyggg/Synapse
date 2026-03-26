@@ -19,7 +19,7 @@ class Settings:
     DB_NAME: str = os.getenv('DB_NAME', 'synapse_db')
 
     # backfill
-    RUN_BACKFILL_ON_STARTUP = os.getenv("RUN_BACKFILL_ON_STARTUP", "false").lower() == "true"
+    RUN_BACKFILL_ON_STARTUP: bool = os.getenv("RUN_BACKFILL_ON_STARTUP", "false").lower() == "true"
 
     @property
     def DATABASE_URL(self) -> str:
