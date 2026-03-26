@@ -52,8 +52,7 @@ interface WorkspaceGraphViewProps {
 
 const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
   nodesData, edgesData = [], onNoteSelect, onOpenEditor, onShowRelated,
-  onManualConnect, onManualDisconnect, onLLMComplete, selectedNodeId,
-  focusEvent, onNodeFocus, onDeleteNode, onDeleteSelected, onToggleVisibility,
+  selectedNodeId, focusEvent, onNodeFocus, onDeleteNode, onToggleVisibility,
   isMultiSelectMode, multiSelectedNodeIds, setIsMultiSelectMode, setMultiSelectedNodeIds,
   showOrbitMenu = false // 💡 추가됨
 }) => {
@@ -214,15 +213,17 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
     }
   }, [selectedNodeId]);
 
-  // Sync incoming selectedNodeId with internal selection state
+  // Sync incoming selectedNodeId with internal selection state and trigger camera move
   useEffect(() => {
     if (!simulationRef.current || !containerRef.current || !svgSelectionRef.current || !zoomBehaviorRef.current) return;
 
     if (selectedNodeId && selectedNodeId !== 'graph') {
       const node = simulationRef.current.nodes().find(n => n.noteId === selectedNodeId || n.id === selectedNodeId);
       if (node && node.x !== undefined && node.y !== undefined && !node.isCore) {
+        // Only select internally if not in multi-select mode
         if (!isMultiSelectModeRef.current) {
           selectedNodeRef.current = node;
+          // 부모(WorkspacePage)와 동일하게 실제 noteId를 다중 선택 목록에 세팅하여 temp- ID 덮어쓰기 방지
           const targetId = node.noteId || node.id;
           setMultiSelectedNodeIds([targetId]);
 
@@ -238,6 +239,9 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
           }, 0);
         }
       }
+    } else if (!selectedNodeId) {
+      // Deselect
+      selectedNodeRef.current = null;
     }
   }, [selectedNodeId, nodesHash]);
 
@@ -811,8 +815,6 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
       });
   }
 
-<<<<<<< HEAD
-=======
   // Map selected graph node IDs to note IDs expected by business APIs.
   // multiSelectedNodeIds에는 이미 d.noteId || d.id 형태의 유효한 문자열 ID가 들어있으므로, 안전하게 존재하는지만 확인합니다.
   const validNoteIdsForBusiness = multiSelectedNodeIds
@@ -821,7 +823,6 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
       return node ? node.noteId : null;
     })
     .filter(Boolean) as string[];
->>>>>>> be991306b19d4b26104e0005532fb47dac41a01e
 
   return (
     <div className="w-full h-full relative bg-transparent overflow-hidden">
