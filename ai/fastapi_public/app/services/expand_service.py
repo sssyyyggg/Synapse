@@ -63,9 +63,9 @@ class ExpandService:
             candidate_data.append((int(note_id), title, candidate_vector, sim))
 
         dynamic_appear_thresh = (
-            max(0.45, float(np.percentile(sims_to_base, 50)))
+            max(0.55, float(np.percentile(sims_to_base, 70))) 
             if sims_to_base
-            else 0.45
+            else 0.55
         )
         dynamic_appear_thresh = round(dynamic_appear_thresh, 4)
 
@@ -92,7 +92,7 @@ class ExpandService:
                 from_id, to_id = sorted((int(id_i), int(id_j)))
                 edge_candidates.append((from_id, to_id, sim_ij))
 
-        connection_thresh = round(float(np.percentile(pairwise_sims, 50)), 4) if pairwise_sims else 0.0
+        connection_thresh = round(float(np.percentile(pairwise_sims, 70)), 4) if pairwise_sims else 0.0
         edges_result = [
             AiEdge(fromNoteId=from_id, toNoteId=to_id, similarity=sim)
             for from_id, to_id, sim in edge_candidates
