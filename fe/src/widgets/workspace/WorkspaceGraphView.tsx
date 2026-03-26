@@ -36,8 +36,13 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
 interface WorkspaceGraphViewProps {
   nodesData: GraphNodeData[];
   edgesData?: { sourceNoteId: number; targetNoteId: number; type?: 'AUTO' | 'MANUAL' | 'CANDIDATE' }[]; // 👈 type 추가
+<<<<<<< Updated upstream
   onNoteSelect: (noteId: string) => void;
   onShowRelated: (noteId: string, x?: number, y?: number, prefetchedData?: any) => void;
+=======
+  onNoteSelect: (noteId: string, title?: string) => void;
+  onShowRelated: (noteId: string, x?: number, y?: number) => void;
+>>>>>>> Stashed changes
 
   onManualConnect?: (nodeIds: string[]) => void;
   onManualDisconnect?: (selectedNodeIds: string[]) => void;
@@ -815,7 +820,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
               title="Open Editor"
               onClick={() => {
                 if (selectedNodeRef.current && selectedNodeRef.current.noteId) {
-                  onNoteSelect(selectedNodeRef.current.noteId);
+                  onNoteSelect(selectedNodeRef.current.noteId, selectedNodeRef.current.title);
                 }
               }}
             >  <span className="text-[16px]">📝</span>
