@@ -40,7 +40,7 @@ const PasswordResetPage = () => {
     try {
       await resetPassword({ token, newPassword: password });
       showAlert('비밀번호가 성공적으로 변경되었습니다. 로그인해주세요.', 'success');
-      navigate('/', { replace: true });
+      navigate('/', { replace: true, state: { openLogin: true } });
     } catch (err: any) {
       const errorResult = err as ApiResponse<any>;
       setError(errorResult.message || '비밀번호 재설정 중 오류가 발생했습니다.');
