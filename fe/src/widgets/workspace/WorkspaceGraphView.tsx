@@ -33,10 +33,11 @@ interface WorkspaceGraphViewProps {
   onShowRelated: (noteId: string, x?: number, y?: number) => void;
 
   onManualConnect?: (nodeIds: string[]) => void;
+  onManualDisconnect?: (selectedNodeIds: string[]) => void;
   onLLMComplete?: (title: string, content: string, sourceNodeIds: string[]) => void;
 }
 
-const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, onManualConnect, onLLMComplete }) => {
+const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, onManualConnect, onManualDisconnect, onLLMComplete }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -623,6 +624,12 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
             onManualConnect(validNoteIdsForBusiness);
           }
         }}
+        onManualDisconnect={() => {
+          if (onManualDisconnect) {
+            onManualDisconnect(validNoteIdsForBusiness);
+          }
+        }}
+        existingEdges={edgesData}
         onClearAll={() => setMultiSelectedNodeIds([])}
         onCancelMode={() => {
           setIsMultiSelectMode(false);

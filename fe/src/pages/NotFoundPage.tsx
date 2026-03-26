@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom';
-import StarryBackground from '../shared/components/StarryBackground';
+// 💡 [중요] 경로가 틀려서 검은 화면이 떴을 확률이 높습니다. 절대 경로(@/)를 사용합니다.
+import StarryBackground from '@/shared/components/StarryBackground';
 
 export default function NotFoundPage() {
   const navigate = useNavigate();
@@ -7,27 +8,23 @@ export default function NotFoundPage() {
   return (
     <div className="w-full h-screen flex flex-col items-center justify-center bg-gradient-to-br from-[#030712] via-[#0f172a] to-[#1e1b4b] text-slate-200 relative overflow-hidden">
       
-      {/* 1. 배경: 별무리 */}
+      {/* 배경: 별무리 */}
       <div className="absolute inset-0 z-0">
         <StarryBackground />
       </div>
 
-      {/* 2. 백그라운드 디자인 요소: 거대한 행성 궤도 (에셋 없이 CSS로만 구현) */}
+      {/* 백그라운드 디자인 요소: 거대한 행성 궤도 */}
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full border-[1px] border-slate-700/30 z-0" />
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] rounded-full border-[1px] border-cyan-900/20 z-0" />
-      
-      {/* 💡 빛의 잔상 효과 */}
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[300px] h-[300px] bg-cyan-500/10 blur-[100px] rounded-full z-0 pointer-events-none" />
 
-      {/* 3. 메인 컨텐츠 영역 (무중력 애니메이션 적용) */}
+      {/* 메인 컨텐츠 영역 (무중력 애니메이션 적용) */}
       <div className="z-10 flex flex-col items-center text-center px-4 animate-[float_6s_ease-in-out_infinite]">
         
-        {/* 404 텍스트 */}
-        <h1 className="text-[150px] md:text-[220px] font-black text-transparent bg-clip-text bg-gradient-to-b from-cyan-300 via-blue-500 to-indigo-900 drop-shadow-[0_0_35px_rgba(34,211,238,0.4)] leading-none mb-2 select-none tracking-tighter">
+        <h1 className="text-[150px] md:text-[200px] font-black text-transparent bg-clip-text bg-gradient-to-b from-cyan-300 to-blue-800 drop-shadow-[0_0_25px_rgba(34,211,238,0.5)] leading-none mb-4">
           404
         </h1>
 
-        {/* 안내 문구 */}
         <div className="mb-12 space-y-3 z-10 bg-[#0f172a]/40 px-8 py-6 rounded-2xl backdrop-blur-sm border border-slate-800/50 shadow-2xl">
           <p className="text-xl md:text-2xl text-cyan-100 font-semibold tracking-wide">
             광활한 정보의 우주 속에서 길을 잃었군요..! 🛰️
@@ -38,7 +35,6 @@ export default function NotFoundPage() {
           </p>
         </div>
 
-        {/* 복귀 버튼 */}
         <button
           onClick={() => navigate('/app')}
           className="px-8 py-4 rounded-full border border-cyan-400/80 bg-[#0f172a]/90 shadow-[0_0_20px_rgba(34,211,238,0.3)] text-cyan-300 font-bold tracking-widest transition-all hover:bg-[#1e293b] hover:shadow-[0_0_30px_rgba(34,211,238,0.6)] hover:border-cyan-300 hover:scale-105 active:scale-95 group flex items-center gap-3"
@@ -50,7 +46,6 @@ export default function NotFoundPage() {
         </button>
       </div>
 
-      {/* 💡 Tailwind 커스텀 애니메이션 (index.css나 global.css에 안 넣어도 작동하도록 inline 설정) */}
       <style>{`
         @keyframes float {
           0%, 100% { transform: translateY(0px); }
