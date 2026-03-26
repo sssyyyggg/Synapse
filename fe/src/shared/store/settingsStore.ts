@@ -24,6 +24,6 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   setEnableEffects: (enable) => set({ enableEffects: enable }),
 
   // 💡 추가: 기본 선 밝기를 0.4 (40%) 정도로 설정
-  linkOpacity: 0.4,
+  linkOpacity: 0.2,
   setLinkOpacity: (opacity) => set({ linkOpacity: opacity }),
 }));
