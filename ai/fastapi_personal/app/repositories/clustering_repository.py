@@ -32,16 +32,50 @@ class ClusteringRepository:
         )
         return list(db.execute(stmt).scalars().all())
 
-    def upsert_note_cluster_mapping(self, db: Session, note_id: int, cluster_id: int) -> None:
-        stmt = select(NoteClusterMapping).where(NoteClusterMapping.note_id == note_id)
+    def upsert_note_cluster_mapping(
+        self,
+        db: Session,
+        note_id: int,
+        cluster_id: int,
+        active_session_id: int,
+    ) -> NoteClusterMapping:
+        
+        cluster_stmt = (
+            select(Cluster)
+            .where(
+                Cluster.cluster_id == cluster_id,
+                Cluster.session_id == active_session_id,
+            )
+            .limit(1)
+        )
+        cluster = db.execute(cluster_stmt).scalar_one_or_none()
+        if cluster is None:
+            raise ValueError(
+                f"cluster_id={cluster_id} does not belong to active_session_id={active_session_id}"
+            )
+
+        stmt = (
+            select(NoteClusterMapping)
+            .join(Cluster, NoteClusterMapping.cluster_id == Cluster.cluster_id)
+            .where(
+                NoteClusterMapping.note_id == note_id,
+                Cluster.session_id == active_session_id,
+            )
+            .limit(1)
+        )
         row = db.execute(stmt).scalar_one_or_none()
 
         if row is None:
-            row = NoteClusterMapping(note_id=note_id, cluster_id=cluster_id)
+            row = NoteClusterMapping(
+                note_id=note_id,
+                cluster_id=cluster_id,
+            )
         else:
             row.cluster_id = cluster_id
 
         db.add(row)
+        db.flush()
+        return row
 
     def delete_user_note_cluster_mappings(self, db: Session, user_id: int) -> None:
         cluster_ids_stmt = (
