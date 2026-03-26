@@ -55,25 +55,35 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
   }, [isExpanded]);
 
   return (
-    <div ref={containerRef} className="absolute top-12 left-1/2 -translate-x-1/2 z-[100] w-full max-w-lg px-4 flex justify-center">
+    <div 
+      ref={containerRef} 
+      onMouseDown={(e) => e.stopPropagation()}
+      className="absolute top-0 h-10 left-1/2 -translate-x-1/2 z-[100] w-full max-w-sm px-4 flex items-center justify-center select-none"
+    >
       {/* 💡 평소에는 '검색' 버튼이다가 클릭하면 활성화 */}
       {!isExpanded ? (
         <button
           onClick={() => setIsExpanded(true)}
-          className="flex items-center space-x-2 bg-[#0f172a]/60 backdrop-blur-md border border-white/10 rounded-full px-4 py-1.5 hover:bg-[#1e293b]/80 hover:border-blue-500/30 transition-all shadow-lg group"
+          className="flex items-center space-x-2 bg-[#0f172a]/60 backdrop-blur-md rounded-full px-2 py-1 hover:bg-[#1e293b]/80 transition-all shadow-lg group outline-none"
         >
-          <FiSearch className="w-4 h-4 text-slate-400 group-hover:text-blue-400" />
-          <span className="text-[13px] text-slate-300 font-medium group-hover:text-white">검색</span>
+          <div className="flex items-center px-1.5 py-0.5 rounded-full bg-blue-500/10 border border-blue-500/20 mr-1">
+            <span className="text-[8px] font-bold text-blue-400 uppercase tracking-tighter">Public</span>
+          </div>
+          <FiSearch className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-400" />
+          <span className="text-xs text-slate-300 font-medium group-hover:text-white">검색</span>
         </button>
       ) : (
         <div className="w-full relative">
           {/* 💡 Google 스타일의 슬림한 검색 캡슐 */}
           <div className={`
-            relative flex items-center bg-[#0d1117]/80 backdrop-blur-md border border-white/10 
-            rounded-full px-4 py-1.5 shadow-2x transition-all duration-300
-            ${isOpen ? 'ring-2 ring-blue-500/50 border-blue-500/50 bg-[#0d1117]' : 'hover:border-white/20 hover:bg-[#0d1117]'}
+            relative flex items-center bg-[#0d1117]/80 backdrop-blur-md
+            rounded-full px-3 py-1 shadow-lg transition-all duration-300 outline-none
+            ${isOpen ? 'bg-[#000000]' : 'hover:bg-[#0d1117]'}
           `}>
-            <FiSearch className={`w-4 h-4 shrink-0 transition-colors ${isOpen ? 'text-blue-400' : 'text-slate-400'}`} />
+            <div className="flex items-center px-2 py-0.5 rounded-l-full bg-blue-500/10 mr-2 -ml-3">
+              <span className="text-[8px] font-bold text-blue-400 uppercase tracking-widest leading-none">Public</span>
+            </div>
+            <FiSearch className={`w-3.5 h-3.5 shrink-0 transition-colors ${isOpen ? 'text-blue-400' : 'text-slate-400'}`} />
             <input
               ref={inputRef}
               type="text"
@@ -84,7 +94,7 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
               }}
               onFocus={() => setIsOpen(true)}
               placeholder="노트 제목 및 내용을 검색하세요."
-              className="w-full bg-transparent border-none focus:ring-0 text-sm text-slate-200 px-3 placeholder-slate-500 font-light"
+              className="w-full bg-transparent border-none focus:ring-0 focus:outline-none text-sm text-slate-200 px-3 placeholder-slate-500 font-light"
             />
             <div className="flex items-center space-x-2">
               {isLoading && debouncedKeyword && (
@@ -114,7 +124,7 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
 
           {/* 💡 검색 결과 드롭다운 */}
           {isOpen && (keyword.trim().length > 1 || results.length > 0) && (
-            <div className="absolute top-full mt-3 left-0 right-0 bg-[#0d1117]/95 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl overflow-hidden max-h-[450px] overflow-y-auto custom-scrollbar animate-in fade-in slide-in-from-top-2 duration-200">
+            <div className="absolute top-full mt-3 left-0 right-0 bg-[#0d1117]/95 backdrop-blur-xl border border-transparent rounded-2xl shadow-2xl overflow-hidden max-h-[450px] overflow-y-auto custom-scrollbar animate-in fade-in slide-in-from-top-2 duration-200">
               {isLoading ? (
                 <div className="p-12 flex flex-col items-center justify-center space-y-3">
                   <svg className="animate-spin w-6 h-6 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
