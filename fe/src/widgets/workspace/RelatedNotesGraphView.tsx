@@ -163,15 +163,18 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
 
         const g = svg.append('g');
 
+        let zoomRafId: number | null = null; // 💡 [메모리 누수 최적화] 프레임 취소용
+
         const zoom = d3.zoom<SVGSVGElement, unknown>()
           .scaleExtent([0.1, 200])
           .on('zoom', (event) => {
             g.attr('transform', event.transform);
             transformRef.current = event.transform;
 
-            // 💡 줌아웃 시 글자 숨김 통일 (raf 활용)
+            // 💡 줌아웃 시 글자 숨김 통일 (확실한 스케줄링 취소를 통한 쓰로틀링 적용)
             const currentScale = event.transform.k;
-            requestAnimationFrame(() => {
+            if (zoomRafId) cancelAnimationFrame(zoomRafId);
+            zoomRafId = requestAnimationFrame(() => {
               g.selectAll('.public-title')
                 .style('opacity', currentScale < 0.6 ? 0 : 1);
               g.selectAll('.core-title')
@@ -208,8 +211,9 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         }
 
         simulation = d3.forceSimulation<GraphNode>(nodes)
+          .alphaDecay(0.05) // 💡 [최적화] 시뮬레이션 조기 안정화
           .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(220))
-          .force('charge', d3.forceManyBody().strength(-400))
+          .force('charge', d3.forceManyBody().strength(-400).theta(1.5)) // 💡 [최적화] Barnes-Hut 오차 범위 완화
           .force('collide', d3.forceCollide().radius(d => (d as GraphNode).isCenter ? 75 : 40));
 
         // 💡 엣지 색상 은은한 회색 통일
@@ -322,7 +326,14 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .style('opacity', 0)
           .style('transition', 'opacity 0.2s ease-in-out');
 
+        // 💡 [최적화] 렌더링 부하를 절반으로 줄이는 Tick 스로틀링
+        let tickCount = 0;
+
         simulation.on('tick', () => {
+          tickCount++;
+          // 홀수 프레임 스킵 (거의 멈췄을 땐 스킵 해제)
+          if (tickCount % 2 !== 0 && simulation!.alpha() > 0.05) return;
+
           link
             .attr('x1', d => ((d.source as unknown) as GraphNode).x!)
             .attr('y1', d => ((d.source as unknown) as GraphNode).y!)
@@ -349,7 +360,10 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
     initGraph();
 
     return () => {
-      if (simulation) simulation.stop();
+      if (simulation) {
+        simulation.on('tick', null); // 💡 [메모리 누수 최적화] 좀비 리스너 제거
+        simulation.stop();
+      }
     };
   }, [nodeId, originX, originY, enableEffects, prefetchedData]); // 💡 enableEffects 의존성 추가
 

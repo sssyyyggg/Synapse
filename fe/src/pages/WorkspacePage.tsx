@@ -178,26 +178,27 @@ const WorkspacePage = () => {
     // 다른 사람의 노트(Read-only)인 경우 확인창 생략
     const isReadOnly = original ? (original.authorId !== undefined && original.authorId !== null && original.authorId !== userId) : false;
 
-    if (!isReadOnly && (hasChanges || isNewDraft)) {
+    // 내용이 있는 새 노트인지 체크
+    const isNewDraftWithContent = isNewDraft && (current.title.trim() !== '' || current.content.trim() !== '');
+
+    if (!isReadOnly && (hasChanges || isNewDraftWithContent)) {
       const confirmed = await useConfirmStore.getState().showConfirm(
         "저장되지 않은 변경 사항이 있습니다. \n정말 이 탭을 닫으시겠습니까?"
       );
       if (!confirmed) return;
     }
 
-    // 임시 노트(Draft)인 상태에서 탭을 닫으면 메모리에서도 삭제
-    if (isNewDraft) {
-      setOpenNotesData(prev => {
-        const newData = { ...prev };
-        delete newData[tabId];
-        return newData;
-      });
-      setOriginalNotesData(prev => {
-        const newData = { ...prev };
-        delete newData[tabId];
-        return newData;
-      });
-    }
+    // 💡 [메모리 누수 최적화] 탭을 닫으면 메모리에서도 확실하게 삭제 (Draft 여부 무관)
+    setOpenNotesData(prev => {
+      const newData = { ...prev };
+      delete newData[tabId];
+      return newData;
+    });
+    setOriginalNotesData(prev => {
+      const newData = { ...prev };
+      delete newData[tabId];
+      return newData;
+    });
 
     setOpenNoteIds(prev => prev.filter(id => id !== tabId));
     if (activeTab === tabId) {
@@ -212,22 +213,18 @@ const WorkspacePage = () => {
   const handleCloseEditor = () => {
     if (activeTab !== 'graph') {
       const tabId = activeTab;
-      const current = openNotesData[tabId];
-      const isNewDraft = current && current.noteId < 0;
 
-      // 1. 임시 노트(Draft)인 상태에서 탭을 닫으면 메모리에서도 삭제
-      if (isNewDraft) {
-        setOpenNotesData(prev => {
-          const newData = { ...prev };
-          delete newData[tabId];
-          return newData;
-        });
-        setOriginalNotesData(prev => {
-          const newData = { ...prev };
-          delete newData[tabId];
-          return newData;
-        });
-      }
+      // 1. 💡 [메모리 누수 최적화] 탭을 닫으면 메모리에서도 확실하게 삭제 (Draft 여부 무관)
+      setOpenNotesData(prev => {
+        const newData = { ...prev };
+        delete newData[tabId];
+        return newData;
+      });
+      setOriginalNotesData(prev => {
+        const newData = { ...prev };
+        delete newData[tabId];
+        return newData;
+      });
 
       // 2. 탭 목록에서 제거
       setOpenNoteIds(prev => prev.filter(id => id !== tabId));
@@ -594,11 +591,57 @@ const WorkspacePage = () => {
         noteId2: variables.target,
         type: 'CONNECT'
       }),
+    onMutate: async (variables) => {
+      await queryClient.cancelQueries({ queryKey: ['personalGraph', userId] });
+
+      const previousGraph = queryClient.getQueryData(['personalGraph', userId]);
+      const source = Math.min(variables.source, variables.target);
+      const target = Math.max(variables.source, variables.target);
+
+      queryClient.setQueryData(['personalGraph', userId], (old: any) => {
+        if (!old || !old.data) return old;
+
+        const exists = old.data.edges.some((edge: any) => {
+          const edgeSource = Math.min(edge.sourceNoteId, edge.targetNoteId);
+          const edgeTarget = Math.max(edge.sourceNoteId, edge.targetNoteId);
+          return edgeSource === source && edgeTarget === target;
+        });
+
+        if (exists) {
+          return old;
+        }
+
+        return {
+          ...old,
+          data: {
+            ...old.data,
+            edges: [
+              ...old.data.edges,
+              {
+                edgeId: null,
+                sourceNoteId: source,
+                targetNoteId: target,
+                similarity: null,
+                type: 'MANUAL',
+              },
+            ],
+          },
+        };
+      });
+
+      return { previousGraph };
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
       showAlert('노트가 수동으로 연결되었습니다.', 'success');
     },
-    onError: () => {
+    onError: (_err, _variables, context) => {
+      if (context?.previousGraph) {
+        queryClient.setQueryData(['personalGraph', userId], context.previousGraph);
+      }
+      if (context?.previousGraph) {
+        queryClient.setQueryData(['personalGraph', userId], context.previousGraph);
+      }
       showAlert('노트 연결에 실패했습니다.', 'error');
     }
   });
@@ -625,11 +668,39 @@ const WorkspacePage = () => {
         noteId2: variables.target,
         type: 'DISCONNECT'
       }),
+    onMutate: async (variables) => {
+      await queryClient.cancelQueries({ queryKey: ['personalGraph', userId] });
+
+      const previousGraph = queryClient.getQueryData(['personalGraph', userId]);
+      const source = Math.min(variables.source, variables.target);
+      const target = Math.max(variables.source, variables.target);
+
+      queryClient.setQueryData(['personalGraph', userId], (old: any) => {
+        if (!old || !old.data) return old;
+
+        return {
+          ...old,
+          data: {
+            ...old.data,
+            edges: old.data.edges.filter((edge: any) => {
+              const edgeSource = Math.min(edge.sourceNoteId, edge.targetNoteId);
+              const edgeTarget = Math.max(edge.sourceNoteId, edge.targetNoteId);
+              return !(edgeSource === source && edgeTarget === target);
+            }),
+          },
+        };
+      });
+
+      return { previousGraph };
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
       showAlert('노트 연결이 해제되었습니다.', 'success');
     },
-    onError: () => {
+    onError: (_err, _variables, context) => {
+      if (context?.previousGraph) {
+        queryClient.setQueryData(['personalGraph', userId], context.previousGraph);
+      }
       showAlert('노트 연결 해제에 실패했습니다.', 'error');
     }
   });
@@ -760,7 +831,7 @@ const WorkspacePage = () => {
             onToggleFullWidth={handleToggleEditorFullWidth}
             onCloseEditor={handleCloseEditor}
             note={activeNoteDraft}
-            isDirty={isModified || isNewNote}
+            isDirty={isModified || (isNewNote && (activeNoteDraft?.title.trim() !== '' || activeNoteDraft?.content.trim() !== ''))}
             isReadOnly={isReadOnlyNote}
             onUpdateDraft={handleUpdateDraft}
             onSaveNote={handleSaveNote}

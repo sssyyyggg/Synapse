@@ -172,7 +172,10 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
   // 💡 성능 최적화: JSON.stringify 대신 가벼운 해시 생성 (ID 조인)
   const nodesHash = React.useMemo(() => nodesData.map(n => n.id).join(','), [nodesData]);
-  const edgesHash = React.useMemo(() => edgesData.map(e => `${e.sourceNoteId}-${e.targetNoteId}`).join(','), [edgesData]);
+  const edgesHash = React.useMemo(
+    () => edgesData.map(e => `${e.sourceNoteId}-${e.targetNoteId}-${e.type ?? 'AUTO'}`).join(','),
+    [edgesData]
+  );
 
   const isInitialRender = useRef(true);
 
@@ -287,9 +290,15 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       }
     }
     // Connect links based on backend edge data
+    const noteIdToGraphId = new Map<string, string>();
+    nodes.forEach(node => {
+      if (node.noteId) {
+        noteIdToGraphId.set(node.noteId, node.id);
+      }
+    });
     const links: GraphLink[] = edgesData.map(edge => ({
-      source: edge.sourceNoteId.toString(),
-      target: edge.targetNoteId.toString(),
+      source: noteIdToGraphId.get(edge.sourceNoteId.toString()) ?? edge.sourceNoteId.toString(),
+      target: noteIdToGraphId.get(edge.targetNoteId.toString()) ?? edge.targetNoteId.toString(),
       type: edge.type // 👈 엣지 타입 추가
     }));
 
@@ -358,6 +367,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     // Zoom container
     const g = svg.append('g');
 
+    let zoomRafId: number | null = null; // 💡 [메모리 누수 최적화] 줌 이벤트 프레임 취소용
+
     // Setup Zoom
     const zoom = d3.zoom<SVGSVGElement, unknown>()
       .scaleExtent([0.1, 200])
@@ -365,9 +376,10 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         g.attr('transform', event.transform);
         transformRef.current = event.transform;
 
-        // 💡 1. 줌아웃 시 제목 숨기기 (requestAnimationFrame으로 쓰로틀링하여 DOM 렌더링 렉 최소화)
+        // 💡 1. 줌아웃 시 제목 숨기기 (완벽한 쓰로틀링으로 DOM 렉 최소화)
         const currentScale = event.transform.k;
-        requestAnimationFrame(() => {
+        if (zoomRafId) cancelAnimationFrame(zoomRafId);
+        zoomRafId = requestAnimationFrame(() => {
           g.selectAll('.node-text')
             .style('opacity', currentScale < 0.6 ? 0 : 1)
             .style('transition', 'opacity 0.2s ease');
@@ -397,8 +409,9 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     // Setup Simulation (초기 렌더링 시에는 현재 설정된 repulsionStrength 사용)
     const simulation = d3.forceSimulation<GraphNode>(nodes)
       .alpha(0.3) // Start gently to prevent violent explosion of existing nodes
+      .alphaDecay(0.05) // 💡 [최적화] 시뮬레이션 조기 안정화 (연산 시간 단축)
       .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(Math.abs(repulsionStrength) * 0.3).strength(0.3)) // Pull connected nodes
-      .force('charge', d3.forceManyBody().strength(repulsionStrength))
+      .force('charge', d3.forceManyBody().strength(repulsionStrength).theta(1.5)) // 💡 [최적화] Barnes-Hut 근사치 향상 (연산량 O(N log N) 개선)
       .force('center', d3.forceCenter(width / 2, height / 2))
       .force('x', d3.forceX(width / 2).strength(0.03))
       .force('y', d3.forceY(height / 2).strength(0.03))
@@ -561,8 +574,15 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       setMultiSelectedNodeIds([]);
     });
 
+    // 💡 [최적화] 렌더링 부하를 절반으로 줄이는 Tick 스로틀링
+    let tickCount = 0;
+
     // Tick update
     simulation.on('tick', () => {
+      tickCount++;
+      // 홀수 프레임 스킵 (단, 거의 멈춘 상태(alpha < 0.05)에서는 모두 그려서 정확한 위치 보장)
+      if (tickCount % 2 !== 0 && simulation.alpha() > 0.05) return;
+
       link
         .attr('x1', d => (d.source as GraphNode).x!)
         .attr('y1', d => (d.source as GraphNode).y!)
@@ -622,6 +642,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     // Cleanup
     return () => {
       resizeObserver.disconnect();
+      simulation.on('tick', null); // 💡 [메모리 누수 최적화] 좀비 리스너 제거
       simulation.stop();
     };
   }, [nodesHash, enableEffects]); // 💡 여기서 전역 상태를 빼서 리렌더링 방지, enableEffects는 의존성에 추가
@@ -629,8 +650,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   // 💡 실시간 척력(중력) 업데이트 (그래프 리렌더링 없이 부드럽게 간격만 조절)
   useEffect(() => {
     if (simulationRef.current) {
-      // 1. 척력 업데이트
-      simulationRef.current.force('charge', d3.forceManyBody().strength(repulsionStrength));
+      // 1. 척력 업데이트 (최적화 옵션 theta 1.5 유지)
+      simulationRef.current.force('charge', d3.forceManyBody().strength(repulsionStrength).theta(1.5));
 
       // 2. 💡 엣지 길이 실시간 업데이트
       const linkForce = simulationRef.current.force('link') as d3.ForceLink<GraphNode, GraphLink>;
@@ -773,11 +794,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
   return (
     <div className="w-full h-full relative bg-transparent overflow-hidden">
-      {/* 💡 맥박 애니메이션을 더 역동적으로(스케일 범위 확대, 밝기 극대화) 수정했습니다 */}
+      {/* 💡 [메모리 누수 최적화] GPU 렌더링을 터트리는 filter: brightness 애니메이션을 제거하고, GPU 친화적인 scale과 opacity로만 펄스 효과 구현 */}
       <style>{`
         @keyframes corePulseAnim {
-          0% { transform: scale(0.9); opacity: 0.8; filter: brightness(1); }
-          100% { transform: scale(1.25); opacity: 1; filter: brightness(2.5); }
+          0% { transform: scale(0.9); opacity: 0.7; }
+          100% { transform: scale(1.15); opacity: 1; }
         }
       `}</style>
 
