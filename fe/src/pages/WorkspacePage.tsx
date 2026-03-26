@@ -47,9 +47,19 @@ const WorkspacePage = () => {
   const graphNodes = graphData?.success ? graphData.data.nodes : [];
   const graphEdges = graphData?.success ? graphData.data.edges : [];
 
+  // Helper to find note visibility from fetched categories or cached data
+  const getNoteVisibility = (noteId: string) => {
+    if (openNotesData[noteId]?.visibility) return openNotesData[noteId].visibility;
+    for (const cat of categories) {
+      const found = cat.notes.find((n: any) => n.noteId.toString() === noteId);
+      if (found?.visibility) return found.visibility;
+    }
+    return 'PRIVATE';
+  };
+
   // Prepare nodes for GraphView using backend note IDs as stable graph IDs.
   // 💡 수정: clusterId 속성을 타입 정의에 추가했습니다.
-  const nodesForGraph: { id: string, noteId: string | null, title: string, isCore?: boolean, clusterId?: number | null }[] = [];
+  const nodesForGraph: { id: string, noteId: string | null, title: string, isCore?: boolean, clusterId?: number | null, visibility?: string }[] = [];
 
   graphNodes.forEach((gn) => {
     nodesForGraph.push({
