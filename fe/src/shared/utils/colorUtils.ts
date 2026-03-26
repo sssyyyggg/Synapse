@@ -15,13 +15,13 @@ const CLUSTER_COLORS = [
 /**
  * 클러스터 ID를 기반으로 고유한 색상(Hex)을 반환합니다.
  * 유저마다 클러스터 ID(1, 2, 3...)가 다르더라도 항상 배열 내의 예쁜 색상을 매핑해줍니다.
- * * @param clusterId 백엔드에서 받아온 노드의 클러스터 ID
+ * @param clusterId 백엔드에서 받아온 노드의 클러스터 ID
  * @returns 매핑된 Hex 색상 코드
  */
 export const getClusterColor = (clusterId?: number | null): string => {
   if (clusterId == null) {
-    // 클러스터가 없는 노드(기본 상태 혹은 분리된 노드)의 기본 후광 색상
-    return '#94a3b8'; // slate-400 (은은한 회색/은빛)
+    // 💡 수정: 클러스터가 없는 노드(기본 상태)의 색상을 밝게 빛나는 흰색으로 변경
+    return '#ffffff'; // 순백색 (가장 밝게 빛나는 기본 별)
   }
   
   // ID가 아무리 커져도 배열 길이(10) 안에서 안전하게 순환하여 색상을 부여합니다.

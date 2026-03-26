@@ -116,8 +116,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
             .duration(1900)
             .ease(d3.easeExpIn)
             .attr('fill', '#ffffff')
-            // 💡 효과가 켜져 있을 때만 필터 적용
-            .attr('filter', enableEffects ? 'url(#glow-core)' : 'none');
+            // 💡 글로우는 항상 켜두지만, 토글에 따라 다른 효과 적용(여기선 그대로 글로우 적용)
+            .attr('filter', 'url(#glow-core)');
 
           // Fade out the node's title text so the camera doesn't zoom into giant text
           d3.select(containerRef.current)
@@ -212,7 +212,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     // Define Glow Filters
     const defs = svg.append("defs");
 
-    // 💡 3. 후광의 경우 더 진하게(강하게) 하고 싶어 (feMergeNode 중복으로 레이어 추가)
+    // 💡 3. 후광(Glow)은 항상 유지 (feMergeNode 중복으로 레이어 추가하여 더 진하게)
     const createGlow = (id: string, stdDeviation: string = "8") => {
       const filter = defs.append("filter").attr("id", id).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
       filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
@@ -226,7 +226,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     createGlow("glow-orange", "6");
     createGlow("glow-selected", "12"); // Stronger glow for selection bubble
 
-    // 💡 클러스터 아이디별 동적 후광(Glow) 생성 (더 진하게 적용)
+    // 💡 클러스터 아이디별 동적 후광(Glow) 생성 (더 진하게 적용, 항상 유지)
     nodes.forEach(n => {
       if (n.clusterId != null) {
         const glowId = `glow-cluster-${n.clusterId}`;
@@ -243,6 +243,28 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         }
       }
     });
+
+    // 💡 [새로운 효과] enableEffects가 켜져 있을 때 진짜 별처럼 보이게 하는 방사형 그라데이션(Radial Gradient)
+    if (enableEffects) {
+      nodes.forEach(n => {
+        const gradId = `star-grad-${n.clusterId ?? 'default'}`;
+        if (defs.select(`#${gradId}`).empty()) {
+          const color = getClusterColor(n.clusterId);
+          const gradient = defs.append("radialGradient")
+            .attr("id", gradId)
+            .attr("cx", "50%")
+            .attr("cy", "50%")
+            .attr("r", "50%");
+          
+          // 중앙은 하얗게 타오르고
+          gradient.append("stop").attr("offset", "0%").attr("stop-color", "#ffffff");
+          // 중간은 클러스터 색상
+          gradient.append("stop").attr("offset", "50%").attr("stop-color", color);
+          // 바깥쪽은 색상이 퍼지면서 투명해짐
+          gradient.append("stop").attr("offset", "100%").attr("stop-color", d3.color(color)?.darker(0.5)?.toString() || color);
+        }
+      });
+    }
 
     // Zoom container
     const g = svg.append('g');
@@ -325,8 +347,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .attr('fill', 'rgba(56, 189, 248, 0.15)') // Light sky blue fill
       .attr('stroke', '#38bdf8') // Bright sky blue outline
       .attr('stroke-width', 4)
-      // 💡 효과 켜져 있을 때만 필터 적용
-      .attr('filter', enableEffects ? 'url(#glow-selected)' : 'none')
+      // 글로우 효과는 항상 유지
+      .attr('filter', 'url(#glow-selected)')
       .style('opacity', 0)
       .style('pointer-events', 'none');
 
@@ -354,24 +376,21 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .attr('r', (d: any) => d.isNew ? 0 : (d.isCore ? 35 : 12))
       .attr('fill', d => {
         if (d.isCore) return '#ffffff';
-        // 💡 1. 별 노드 자체의 색도 클러스터별로 할당
-        return getClusterColor(d.clusterId); 
+        // 💡 1 & 2. enableEffects가 켜져 있으면 방사형 그라데이션 적용, 꺼져 있으면 단색 클러스터 색상 적용
+        if (enableEffects) {
+           return `url(#star-grad-${d.clusterId ?? 'default'})`;
+        } else {
+           return getClusterColor(d.clusterId);
+        }
       })
       .attr('filter', d => {
-        if (!enableEffects) return 'none'; // 💡 SVG 효과 토글
+        // 💡 후광(Glow)은 항상 유지 (이펙트 설정과 무관)
         if (d.isCore) return 'url(#glow-core)';
-        // 클러스터 ID가 있으면 해당 클러스터 후광 적용
         if (d.clusterId != null) return `url(#glow-cluster-${d.clusterId})`;
         return d.colorType === 'cyan' ? 'url(#glow-cyan)' : 'url(#glow-orange)';
       })
-      .attr('stroke', d => {
-        if (d.isCore) return 'rgba(255,255,255,0.3)'; // 코어는 반투명하게
-        
-        // 💡 2. 테두리가 있는 듯 없는 듯 (채도 낮춘 색상)
-        const baseColor = getClusterColor(d.clusterId); 
-        return d3.color(baseColor)?.darker(1)?.toString() || baseColor;
-      })
-      .attr('stroke-width', d => d.isCore ? 0 : 2) // 선 굵기를 2로 적용
+      // 💡 테두리(stroke) 완전히 제거 (빛의 덩어리처럼 보이게)
+      .attr('stroke-width', 0) 
       // 💡 코어 노드에만 인라인 애니메이션 적용 (맥박 주기)
       .style('animation', d => d.isCore ? `corePulseAnim ${pulseFrequency}s ease-in-out infinite alternate` : 'none')
       .on('click', (event, d) => {
@@ -422,7 +441,12 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .attr('r', (d: any) => d.isCore ? 35 : 12)
       .attr('fill', (d: any) => {
         if (d.isCore) return '#ffffff';
-        return getClusterColor(d.clusterId); // 💡 등장 시에도 클러스터 색상 유지
+        // 등장 시에도 설정에 따라 색상/그라데이션 유지
+        if (enableEffects) {
+           return `url(#star-grad-${d.clusterId ?? 'default'})`;
+        } else {
+           return getClusterColor(d.clusterId);
+        }
       });
 
     // Node Labels
