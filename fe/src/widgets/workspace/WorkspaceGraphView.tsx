@@ -62,7 +62,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   const multiSelectedNodeIdsRef = useRef(multiSelectedNodeIds);
 
   // 💡 전역 설정 상태 가져오기 (척력, 맥박 주기, 시각 효과 토글)
-  const { repulsionStrength, pulseFrequency, enableEffects } = useSettingsStore();
+  const { repulsionStrength, pulseFrequency, enableEffects, linkOpacity } = useSettingsStore();
 
   useEffect(() => {
     isMultiSelectModeRef.current = isMultiSelectMode;
@@ -430,7 +430,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .data(links)
       .join('line')
       .attr('class', 'link-item') // 👈 하이라이트 로직을 위해 클래스 추가
-      .attr('stroke', 'rgba(204, 212, 223, 0.4)')
+      .style('stroke-opacity', linkOpacity)
+      .attr('stroke', '#ccd4df')
       .attr('stroke-width', (d) => d.type === 'AUTO' ? 2 : 1.5)
       .attr('stroke-dasharray', (d) => d.type === 'MANUAL' ? '5,5' : 'none')
       .attr('x1', d => (d.source as GraphNode).x!)
@@ -653,7 +654,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       simulation.on('tick', null); // 💡 [메모리 누수 최적화] 좀비 리스너 제거
       simulation.stop();
     };
-  }, [nodesHash, enableEffects]); // 💡 여기서 전역 상태를 빼서 리렌더링 방지, enableEffects는 의존성에 추가
+  }, [nodesHash, enableEffects, linkOpacity]); // 💡 여기서 전역 상태를 빼서 리렌더링 방지, enableEffects는 의존성에 추가
 
   // 💡 실시간 척력(중력) 업데이트 (그래프 리렌더링 없이 부드럽게 간격만 조절)
   useEffect(() => {
@@ -712,12 +713,19 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .transition()
       .duration(300)
       .ease(d3.easeBackOut.overshoot(1.5)) // Bouncy pop-out effect
-      .style('opacity', (d: any) => {
-        if (d.isCore) return 0;
-        const isSel = isMultiSelectMode
-          ? multiSelectedNodeIds.includes(d.id)
-          : selectedNodeId === d.id;
-        return isSel ? 1 : 0;
+      .style('stroke-opacity', (d: any) => {
+        // 💡 핵심 수정: 선택되지 않았을 때는 하드코딩(0.6)이 아니라 전역 상태(linkOpacity) 반환!
+        if (!isSelected) return linkOpacity; 
+        
+        const sId = (d.source as any).id || d.source;
+        const tId = (d.target as any).id || d.target;
+
+        const isRelated = sId === selectedNodeId || tId === selectedNodeId ||
+          (d.source as any).noteId === selectedNodeId ||
+          (d.target as any).noteId === selectedNodeId;
+
+        // 선택된 상태에서 연관 없는 선은 매우 투명하게(0.05), 연관 있는 선은 1(선명하게)
+        return isRelated ? 1 : 0.05;
       })
       .attr('r', (d: any) => {
         if (d.isCore) return 0;
