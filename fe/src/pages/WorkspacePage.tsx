@@ -178,7 +178,10 @@ const WorkspacePage = () => {
     // 다른 사람의 노트(Read-only)인 경우 확인창 생략
     const isReadOnly = original ? (original.authorId !== undefined && original.authorId !== null && original.authorId !== userId) : false;
 
-    if (!isReadOnly && (hasChanges || isNewDraft)) {
+    // 내용이 있는 새 노트인지 체크
+    const isNewDraftWithContent = isNewDraft && (current.title.trim() !== '' || current.content.trim() !== '');
+
+    if (!isReadOnly && (hasChanges || isNewDraftWithContent)) {
       const confirmed = await useConfirmStore.getState().showConfirm(
         "저장되지 않은 변경 사항이 있습니다. \n정말 이 탭을 닫으시겠습니까?"
       );
@@ -828,7 +831,7 @@ const WorkspacePage = () => {
             onToggleFullWidth={handleToggleEditorFullWidth}
             onCloseEditor={handleCloseEditor}
             note={activeNoteDraft}
-            isDirty={isModified || isNewNote}
+            isDirty={isModified || (isNewNote && (activeNoteDraft?.title.trim() !== '' || activeNoteDraft?.content.trim() !== ''))}
             isReadOnly={isReadOnlyNote}
             onUpdateDraft={handleUpdateDraft}
             onSaveNote={handleSaveNote}
