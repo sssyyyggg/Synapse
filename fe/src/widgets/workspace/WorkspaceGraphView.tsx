@@ -75,14 +75,14 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   const zoomBehaviorRef = useRef<any>(null);
   const simulationRef = useRef<d3.Simulation<GraphNode, undefined> | null>(null);
 
-  const [bigBangState, setBigBangState] = useState<{ 
-    phase: 'hidden' | 'gathering' | 'exploding' | 'scattering', 
-    x?: number, 
-    y?: number, 
-    localX?: number, 
-    localY?: number, 
+  const [bigBangState, setBigBangState] = useState<{
+    phase: 'hidden' | 'gathering' | 'exploding' | 'scattering',
+    x?: number,
+    y?: number,
+    localX?: number,
+    localY?: number,
     nodeId?: string,
-    prefetchedData?: any 
+    prefetchedData?: any
   }>({ phase: 'hidden' });
 
   const handleShowRelatedClick = (nodeId: string) => {
@@ -391,7 +391,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     // Setup Simulation (초기 렌더링 시에는 현재 설정된 repulsionStrength 사용)
     const simulation = d3.forceSimulation<GraphNode>(nodes)
       .alpha(0.3) // Start gently to prevent violent explosion of existing nodes
-      .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(Math.abs(repulsionStrength) * 0.3).strength(0.3)) // Pull connected nodes
+      .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(Math.abs(repulsionStrength) * 1.2).strength(0.3)) // Pull connected nodes
       .force('charge', d3.forceManyBody().strength(repulsionStrength))
       .force('center', d3.forceCenter(width / 2, height / 2))
       .force('x', d3.forceX(width / 2).strength(0.03))
@@ -828,8 +828,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
             </button>
             <button
               className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${selectedNodeRef.current?.visibility === 'PRIVATE'
-                  ? 'bg-slate-800 border border-slate-600 text-slate-500 cursor-not-allowed opacity-50'
-                  : 'bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] hover:bg-slate-800 hover:border-blue-400 hover:scale-110 text-slate-200'
+                ? 'bg-slate-800 border border-slate-600 text-slate-500 cursor-not-allowed opacity-50'
+                : 'bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] hover:bg-slate-800 hover:border-blue-400 hover:scale-110 text-slate-200'
                 }`}
               title={selectedNodeRef.current?.visibility === 'PRIVATE' ? '비공개 노트는 연관 탐색을 할 수 없습니다' : 'View Related Notes'}
               onClick={(e) => {
