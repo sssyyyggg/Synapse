@@ -291,55 +291,22 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .style('pointer-events', 'none');
 
 
-    // 👇 [극한의 화려함] 1. 다채로운 색상의 파장(Shockwaves)과 파티클(Sparks) 폭발
-    node.filter((d: any) => d.isNew).each(function (d) {
-      const parent = d3.select(this);
-      // 폭발에 사용할 다채로운 우주/사이버펑크 색상들
-      const colors = ['#00e5ff', '#ff007f', '#ffd700', '#b500ff']; // 시안, 핫핑크, 골드, 퍼플
-
-      // 1-1. 여러 색상의 겹겹이 퍼지는 충격파 (Multi-color Shockwaves)
-      colors.forEach((color, i) => {
-        parent.append('circle')
-          .attr('r', 0)
-          .attr('stroke', color)
-          .attr('stroke-width', 8 - i * 1.5)
-          .attr('fill', 'transparent')
-          .style('opacity', 1)
-          .style('pointer-events', 'none')
-          .transition()
-          .duration(1000 + i * 300) // 색상마다 속도가 다르게 퍼짐
-          .ease(d3.easeExpOut)
-          .attr('r', 80 + i * 35) // 서로 다른 크기까지 퍼짐
-          .style('opacity', 0)
-          .remove();
-      });
-
-      // 1-2. 사방으로 튀어나가는 별빛 파티클 (Shooting Sparks)
-      for (let i = 0; i < 16; i++) {
-        const angle = (Math.PI * 2 / 16) * i + (Math.random() * 0.5); // 360도 전방향 방사형
-        const distance = 90 + Math.random() * 70; // 파티클이 날아가는 거리
-        const tx = Math.cos(angle) * distance;
-        const ty = Math.sin(angle) * distance;
-        const sparkColor = colors[Math.floor(Math.random() * colors.length)];
-
-        parent.append('circle')
-          .attr('r', 3 + Math.random() * 4) // 파티클 크기 랜덤
-          .attr('fill', sparkColor)
-          .attr('cx', 0)
-          .attr('cy', 0)
-          .style('opacity', 1)
-          .style('pointer-events', 'none')
-          .attr('filter', 'url(#glow-selected)') // 파티클도 밝게 빛나게
-          .transition()
-          .duration(1200 + Math.random() * 600)
-          .ease(d3.easeExpOut)
-          .attr('cx', tx)
-          .attr('cy', ty)
-          .attr('r', 0) // 날아가면서 점점 작아짐
-          .style('opacity', 0)
-          .remove();
-      }
-    });
+    // 👇 1. 빛 파장(Flare) 이펙트 (새 노드 전용)
+    node.filter((d: any) => d.isNew)
+      .append('circle')
+      .attr('r', 0)
+      .attr('fill', 'transparent')
+      .attr('stroke', '#ffffff')
+      .attr('stroke-width', 4)
+      .style('opacity', 1)
+      .style('pointer-events', 'none')
+      .transition()
+      .duration(1200)
+      .ease(d3.easeCircleOut)
+      .attr('r', 100)
+      .style('opacity', 0)
+      .attr('stroke-width', 0)
+      .remove();
 
     // 👇 2. Node Circles 본체
     const nodeCircles = node.append('circle')
@@ -357,9 +324,10 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .attr('stroke-width', d => d.isCore ? 0 : 1.5)
       .on('click', (event, d) => {
         event.stopPropagation();
-        if (d.isCore) return;
+        if (d.isCore) return; // Ignore click on core
 
         if (isMultiSelectModeRef.current) {
+          // Multi-select mode handling
           setMultiSelectedNodeIds(prev => {
             if (prev.includes(d.id)) {
               return prev.filter(id => id !== d.id);
@@ -372,8 +340,12 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
         selectedNodeRef.current = d;
         setSelectedNodeId(d.id);
+
+        // Also update multi-select array purely for tracking single selection
+        // so if they click toggle, it starts with this node
         setMultiSelectedNodeIds([d.id]);
 
+        // Set initial position
         setTimeout(() => {
           if (planetWrapperRef.current) {
             const sx = transformRef.current.applyX(d.x!);
@@ -385,28 +357,20 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         }, 0);
       });
 
-    // 👇 3. 새 노드 본체 RGB 무지갯빛 플래시 및 정착 애니메이션
+    // 👇 3. 새 노드 본체 통통 튀며 등장(Bounce)하는 애니메이션
     nodeCircles.filter((d: any) => d.isNew)
-      .attr('filter', 'url(#glow-selected)') // 매우 강한 빛
-      .transition().duration(200).ease(d3.easeExpOut)
-      .attr('r', (d: any) => d.isCore ? 65 : 45) // 거대하게 부풀어오름
-      .attr('fill', '#ffffff') // 1차: 섬광 (눈부신 흰색)
-
-      .transition().duration(150)
-      .attr('fill', '#ff007f') // 2차: 핫핑크로 변환
-
-      .transition().duration(150)
-      .attr('fill', '#00e5ff') // 3차: 시안으로 변환
-
-      .transition().duration(1000).ease(d3.easeBounceOut)
-      .attr('r', (d: any) => d.isCore ? 35 : 12) // 제자리로 바운스
+      .transition()
+      .duration(500)
+      .ease(d3.easeExpOut)
+      .attr('r', (d: any) => d.isCore ? 45 : 22)
+      .attr('fill', '#ffffff')
+      .transition()
+      .duration(700)
+      .ease(d3.easeBounceOut)
+      .attr('r', (d: any) => d.isCore ? 35 : 12)
       .attr('fill', (d: any) => {
         if (d.isCore) return '#ffffff';
-        return d.colorType === 'cyan' ? '#67e8f9' : '#fdba74'; // 원래 색 복구
-      })
-      .attr('filter', (d: any) => {
-        if (d.isCore) return 'url(#glow-core)';
-        return d.colorType === 'cyan' ? 'url(#glow-cyan)' : 'url(#glow-orange)'; // 원래 필터 복구
+        return d.colorType === 'cyan' ? '#67e8f9' : '#fdba74';
       });
 
     // Node Labels
