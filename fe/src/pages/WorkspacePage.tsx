@@ -209,7 +209,47 @@ const WorkspacePage = () => {
 
   const deleteNoteMutation = useMutation({
     mutationFn: deleteNote,
-    onSuccess: () => {
+    onMutate: async (deletedNoteId) => {
+      await queryClient.cancelQueries({ queryKey: ['personalGraph', userId] });
+      await queryClient.cancelQueries({ queryKey: ['categories'] });
+
+      const previousGraph = queryClient.getQueryData(['personalGraph', userId]);
+      const previousCategories = queryClient.getQueryData(['categories']);
+
+      queryClient.setQueryData(['personalGraph', userId], (old: any) => {
+        if (!old || !old.data) return old;
+        return {
+          ...old,
+          data: {
+            ...old.data,
+            nodes: old.data.nodes.filter((n: any) => n.noteId !== deletedNoteId),
+            edges: old.data.edges.filter((e: any) => e.sourceNoteId !== deletedNoteId && e.targetNoteId !== deletedNoteId)
+          }
+        };
+      });
+
+      queryClient.setQueryData(['categories'], (old: any) => {
+        if (!old || !old.data) return old;
+        return {
+          ...old,
+          data: old.data.map((cat: any) => ({
+            ...cat,
+            notes: cat.notes.filter((n: any) => n.noteId !== deletedNoteId)
+          }))
+        };
+      });
+
+      return { previousGraph, previousCategories };
+    },
+    onError: (_err, _deletedNoteId, context) => {
+      if (context?.previousGraph) {
+        queryClient.setQueryData(['personalGraph', userId], context.previousGraph);
+      }
+      if (context?.previousCategories) {
+        queryClient.setQueryData(['categories'], context.previousCategories);
+      }
+    },
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['categories'] });
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
     }
@@ -276,9 +316,14 @@ const WorkspacePage = () => {
       await deleteNoteMutation.mutateAsync(noteId);
       const strId = noteId.toString();
       setOpenNoteIds(prev => prev.filter(id => id !== strId));
+      
       if (activeTab === strId) handleTabSelect('graph');
+      if (selectedNodeId === strId) setSelectedNodeId(null);
+      
+      showAlert('노트가 삭제되었습니다.', 'success');
     } catch (e) {
       console.error('Failed to delete note', e);
+      showAlert('노트 삭제에 실패했습니다.', 'error');
     }
   };
 
