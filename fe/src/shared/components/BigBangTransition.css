@@ -7,6 +7,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: opacity 1s ease;
+}
+
+.bigbang-overlay.scattering {
+  opacity: 0;
 }
 
 .bigbang-center {
@@ -28,19 +33,39 @@
   border-radius: 50%;
   box-shadow: 0 0 20px 10px rgba(255, 255, 255, 0.8), 0 0 50px 20px rgba(100, 200, 255, 0.5);
   transform: scale(0);
-  animation: corePulse 1.5s ease-in-out forwards;
 }
 
-@keyframes corePulse {
-  0% { transform: scale(0); opacity: 0; }
-  20% { transform: scale(1); opacity: 1; }
-  50% { transform: scale(0.8); opacity: 0.8; }
-  80% { transform: scale(1.2); opacity: 1; filter: brightness(2); }
-  95% { transform: scale(1.5); opacity: 1; filter: brightness(3); }
-  100% { transform: scale(0); opacity: 0; } /* collapse right before blast */
+.bigbang-core.gathering {
+  animation: corePulseLoop 1.5s ease-in-out infinite alternate;
 }
 
-/* 2. Particles gathering */
+.bigbang-core.exploding {
+  animation: corePulseExplode 0.5s ease-in forwards;
+}
+
+.bigbang-core.scattering {
+  animation: coreScatter 1s ease-out forwards;
+}
+
+@keyframes corePulseLoop {
+  0% { transform: scale(0.5); opacity: 0; }
+  30% { transform: scale(1); opacity: 1; }
+  60% { transform: scale(0.8); opacity: 0.8; }
+  100% { transform: scale(1.2); opacity: 1; filter: brightness(2); }
+}
+
+@keyframes corePulseExplode {
+  0% { transform: scale(1.2); opacity: 1; filter: brightness(2); }
+  80% { transform: scale(1.5); opacity: 1; filter: brightness(3); }
+  100% { transform: scale(0); opacity: 0; }
+}
+
+@keyframes coreScatter {
+  0% { transform: scale(1.2); opacity: 1; }
+  100% { transform: scale(0); opacity: 0; }
+}
+
+/* 2. Particles */
 .bigbang-particle {
   position: absolute;
   width: 4px;
@@ -48,14 +73,26 @@
   background: white;
   border-radius: 50%;
   box-shadow: 0 0 8px white;
-  animation: particleGather 1s cubic-bezier(0.1, 0, 0.8, 1) forwards;
   opacity: 0;
+}
+
+.bigbang-particle.gathering {
+  animation: particleGather 1s cubic-bezier(0.1, 0, 0.8, 1) infinite;
+}
+
+.bigbang-particle.scattering {
+  animation: particleScatter 1s cubic-bezier(0.1, 0, 0.8, 1) forwards;
 }
 
 @keyframes particleGather {
   0% { transform: translate(var(--tx-start), var(--ty-start)) scale(1); opacity: 0; }
   20% { opacity: 1; }
   100% { transform: translate(0, 0) scale(0.2); opacity: 0; }
+}
+
+@keyframes particleScatter {
+  0% { transform: translate(0, 0) scale(0.2); opacity: 1; }
+  100% { transform: translate(var(--tx-start), var(--ty-start)) scale(1); opacity: 0; }
 }
 
 /* 3. The Explosion Flash */
@@ -71,12 +108,15 @@
   border-radius: 50%;
   transform: scale(0);
   opacity: 0;
-  animation: flashExplode 1.5s cubic-bezier(0.25, 0.8, 0.25, 1) 1.4s forwards;
+}
+
+.bigbang-flash.exploding {
+  animation: flashExplode 1.5s cubic-bezier(0.25, 0.8, 0.25, 1) forwards;
 }
 
 @keyframes flashExplode {
   0% { transform: scale(1); opacity: 1; }
-  30% { transform: scale(400); opacity: 1; } /* Completely white screen at 1.85s */
+  30% { transform: scale(400); opacity: 1; } /* Completely white screen at ~0.45s */
   80% { transform: scale(400); opacity: 1; } /* Hold white for a bit */
   100% { transform: scale(400); opacity: 0; } /* Fade out revealing content */
 }
@@ -95,6 +135,9 @@
   box-shadow: 0 0 20px white, inset 0 0 20px white;
   transform: scale(0);
   opacity: 0;
+}
+
+.bigbang-shockwave.exploding {
   animation: shockwaveExpand 1s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
 }
 

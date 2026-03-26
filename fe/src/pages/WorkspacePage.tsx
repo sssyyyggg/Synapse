@@ -25,7 +25,7 @@ const WorkspacePage = () => {
   const [editorMode, setEditorMode] = useState<'hidden' | 'side' | 'full'>('hidden');
   const [openNoteIds, setOpenNoteIds] = useState<string[]>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number } | null>(null);
+  const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number, prefetchedData?: any } | null>(null);
 
   const [openNotesData, setOpenNotesData] = useState<Record<string, NoteResponse>>({});
   const [originalNotesData, setOriginalNotesData] = useState<Record<string, NoteResponse>>({});
@@ -718,6 +718,7 @@ const WorkspacePage = () => {
                   nodeId={relatedNodeState.id}
                   originX={relatedNodeState.x}
                   originY={relatedNodeState.y}
+                  prefetchedData={relatedNodeState.prefetchedData}
                   onAppendComplete={handleAppendComplete}
                   onBack={() => setRelatedNodeState(null)}
                   onNoteSelect={handleNoteSelect}
@@ -727,7 +728,7 @@ const WorkspacePage = () => {
                   nodesData={nodesForGraph}
                   edgesData={graphEdges} // 💡 엣지 데이터는 graphEdges 그대로 들어갑니다 (type 속성 이미 포함됨)
                   onNoteSelect={handleNoteSelect}
-                  onShowRelated={(nodeId, x, y) => setRelatedNodeState({ id: nodeId, x, y })}
+                  onShowRelated={(nodeId, x, y, prefetchedData) => setRelatedNodeState({ id: nodeId, x, y, prefetchedData })}
                   onManualConnect={handleManualConnect}
                   onManualDisconnect={handleManualDisconnect}
                   onLLMComplete={handleLLMComplete}
