@@ -391,8 +391,9 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     // Setup Simulation (초기 렌더링 시에는 현재 설정된 repulsionStrength 사용)
     const simulation = d3.forceSimulation<GraphNode>(nodes)
       .alpha(0.3) // Start gently to prevent violent explosion of existing nodes
+      .alphaDecay(0.05) // 💡 [최적화] 시뮬레이션 조기 안정화 (연산 시간 단축)
       .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(Math.abs(repulsionStrength) * 0.3).strength(0.3)) // Pull connected nodes
-      .force('charge', d3.forceManyBody().strength(repulsionStrength))
+      .force('charge', d3.forceManyBody().strength(repulsionStrength).theta(1.5)) // 💡 [최적화] Barnes-Hut 근사치 향상 (연산량 O(N log N) 개선)
       .force('center', d3.forceCenter(width / 2, height / 2))
       .force('x', d3.forceX(width / 2).strength(0.03))
       .force('y', d3.forceY(height / 2).strength(0.03))
@@ -555,8 +556,15 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       setMultiSelectedNodeIds([]);
     });
 
+    // 💡 [최적화] 렌더링 부하를 절반으로 줄이는 Tick 스로틀링
+    let tickCount = 0;
+
     // Tick update
     simulation.on('tick', () => {
+      tickCount++;
+      // 홀수 프레임 스킵 (단, 거의 멈춘 상태(alpha < 0.05)에서는 모두 그려서 정확한 위치 보장)
+      if (tickCount % 2 !== 0 && simulation.alpha() > 0.05) return;
+
       link
         .attr('x1', d => (d.source as GraphNode).x!)
         .attr('y1', d => (d.source as GraphNode).y!)
@@ -623,8 +631,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   // 💡 실시간 척력(중력) 업데이트 (그래프 리렌더링 없이 부드럽게 간격만 조절)
   useEffect(() => {
     if (simulationRef.current) {
-      // 1. 척력 업데이트
-      simulationRef.current.force('charge', d3.forceManyBody().strength(repulsionStrength));
+      // 1. 척력 업데이트 (최적화 옵션 theta 1.5 유지)
+      simulationRef.current.force('charge', d3.forceManyBody().strength(repulsionStrength).theta(1.5));
 
       // 2. 💡 엣지 길이 실시간 업데이트
       const linkForce = simulationRef.current.force('link') as d3.ForceLink<GraphNode, GraphLink>;
