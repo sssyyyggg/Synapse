@@ -66,10 +66,13 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
 
   useEffect(() => {
     if (note) {
-      setLocalTitle(note.title);
-      setLocalContent(note.content);
-      if (editor && editor.getText() !== note.content && !editor.isFocused) {
-        editor.commands.setContent(note.content, { emitUpdate: false });
+      setLocalTitle(note.title || '');
+      
+      const safeContent = note.content || '';
+      setLocalContent(safeContent);
+      
+      if (editor && editor.getText() !== safeContent && !editor.isFocused) {
+        editor.commands.setContent(safeContent, { emitUpdate: false });
       }
     }
   }, [note?.noteId, note?.content, note?.title, editor]);
