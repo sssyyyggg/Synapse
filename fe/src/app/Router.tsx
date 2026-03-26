@@ -2,6 +2,7 @@ import { createBrowserRouter } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
 import MainLayout from '@/widgets/layout/MainLayout';
 import ProtectedRoute from './ProtectedRoute';
+import NotFoundPage from './pages/NotFoundPage'; // 💡 404 페이지 임포트
 
 // 거대한 라이브러리가 포함된 페이지들을 로드 시점에 분할(Code Splitting)하여 다운로드
 const LandingPage = lazy(() => import('@/pages/LandingPage'));
@@ -52,6 +53,8 @@ export const router = createBrowserRouter([
         <MainLayout />
       </ProtectedRoute>
     ),
+    // 💡 라우팅 중 발생하는 런타임 에러를 잡아주는 Error Boundary 역할 (스크린샷 에러 방지)
+    errorElement: <NotFoundPage />, 
     children: [
       {
         index: true,
@@ -62,5 +65,10 @@ export const router = createBrowserRouter([
         ),
       },
     ],
+  },
+  // 💡 [추가된 부분] 위에 정의된 주소 외의 모든 알 수 없는 주소(*)로 접근할 때 띄워줄 페이지
+  {
+    path: '*',
+    element: <NotFoundPage />,
   },
 ]);
