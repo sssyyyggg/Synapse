@@ -105,23 +105,29 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
       
       const safeContent = note.content || '';
       setLocalContent(safeContent);
+<<<<<<< HEAD
       latestContentRef.current = safeContent;
       latestVisibilityRef.current = (note.visibility as 'PUBLIC' | 'PRIVATE') || 'PRIVATE';
       latestCategoryIdRef.current = note.categoryId;
 
+=======
+>>>>>>> 0a87a01974300a14ebb9bad4138b84916c0a7e7d
       if (editor) {
-        // Compare against the editor's markdown, not plain text, so note switches
-        // reliably replace the document even when the visible text looks similar.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const currentMarkdown = (editor.storage as any).markdown?.getMarkdown?.() ?? '';
         const noteChanged = lastSyncedNoteIdRef.current !== note.noteId;
 
-        if (noteChanged || currentMarkdown !== safeContent) {
+        // 💡 [수정] 다른 유저의 노트(읽기 전용)이거나 로딩 중인 상태에서 데이터가 도착하면
+        // 사용자의 포커스 여부와 상관없이 에디터 내용을 강제로 업데이트합니다. (로딩 지연 현상 해결)
+        const shouldForceUpdate = isReadOnly || safeContent === '내용을 불러오는 중...';
+
+        if (noteChanged || (currentMarkdown !== safeContent && (!editor.isFocused || shouldForceUpdate))) {
           editor.commands.setContent(safeContent, { emitUpdate: false });
           lastSyncedNoteIdRef.current = note.noteId;
         }
       }
     }
-  }, [note?.noteId, note?.content, note?.title, editor]);
+  }, [note?.noteId, note?.content, note?.title, editor, isReadOnly]);
 
   useEffect(() => {
     return () => {
