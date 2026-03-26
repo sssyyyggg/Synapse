@@ -216,9 +216,9 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
       const feMerge = filter.append("feMerge");
       feMerge.append("feMergeNode").attr("in", "coloredBlur");
+      feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 👈 빛을 한 층 더 쌓아서 진하게 만듭니다!
       feMerge.append("feMergeNode").attr("in", "SourceGraphic");
     };
-
     createGlow("glow-core", "12");
     createGlow("glow-cyan", "6");
     createGlow("glow-orange", "6");
@@ -230,11 +230,13 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         const glowId = `glow-cluster-${n.clusterId}`;
         if (defs.select(`#${glowId}`).empty()) {
           const filter = defs.append("filter").attr("id", glowId).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
-          filter.append("feGaussianBlur").attr("stdDeviation", "8").attr("result", "coloredBlur");
+          filter.append("feGaussianBlur").attr("stdDeviation", "10").attr("result", "coloredBlur"); // 👈 퍼지는 범위를 8에서 10으로 증가
           filter.append("feFlood").attr("flood-color", getClusterColor(n.clusterId)).attr("result", "glowColor");
           filter.append("feComposite").attr("in", "glowColor").attr("in2", "coloredBlur").attr("operator", "in").attr("result", "coloredBlur");
+          
           const feMerge = filter.append("feMerge");
           feMerge.append("feMergeNode").attr("in", "coloredBlur");
+          feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 👈 클러스터 후광도 한 층 더 쌓아줍니다!
           feMerge.append("feMergeNode").attr("in", "SourceGraphic");
         }
       }
@@ -351,8 +353,15 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         if (d.clusterId != null) return `url(#glow-cluster-${d.clusterId})`;
         return d.colorType === 'cyan' ? 'url(#glow-cyan)' : 'url(#glow-orange)';
       })
-      .attr('stroke', d => d.isCore ? 'rgba(255,255,255,0.8)' : '#ffffff')
-      .attr('stroke-width', d => d.isCore ? 0 : 1.5)
+      .attr('stroke', d => {
+        if (d.isCore) return 'rgba(255,255,255,0.3)'; // 코어는 반투명하게
+        
+        // 현재 노드의 바탕색 계산
+        const baseColor = d.colorType === 'cyan' ? '#67e8f9' : '#fdba74'; 
+        // 해당 색상보다 1단계 더 어두운 색상 반환 (있는 듯 없는 듯한 자연스러운 테두리)
+        return d3.color(baseColor)?.darker(1)?.toString() || baseColor;
+      })
+      .attr('stroke-width', d => d.isCore ? 0 : 2) // 선 굵기를 2로 살짝 올려주면 더 예쁩니다
       // 💡 코어 노드에만 인라인 애니메이션 적용 (맥박 주기)
       .style('animation', d => d.isCore ? `corePulseAnim ${pulseFrequency}s ease-in-out infinite alternate` : 'none')
       .on('click', (event, d) => {
