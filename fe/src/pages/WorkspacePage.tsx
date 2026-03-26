@@ -937,6 +937,7 @@ const WorkspacePage = () => {
                   nodesData={nodesForGraph}
                   edgesData={graphEdges} // 💡 엣지 데이터는 graphEdges 그대로 들어갑니다 (type 속성 이미 포함됨)
                   onNoteSelect={handleNoteSelect}
+                  onOpenEditor={handleNoteOpen}
                   onShowRelated={(nodeId, x, y, prefetchedData) => setRelatedNodeState({ id: nodeId, x, y, prefetchedData })}
                   onManualConnect={handleManualConnect}
                   onManualDisconnect={handleManualDisconnect}
@@ -965,7 +966,6 @@ const WorkspacePage = () => {
           )}
 
           <WorkspaceEditorView
-            key={activeTab}
             mode={editorMode}
             onToggleFullWidth={handleToggleEditorFullWidth}
             onCloseEditor={handleCloseEditor}
