@@ -39,7 +39,7 @@ def upsert_note_embedding(
         INSERT INTO note_embedding (
             note_id,
             summary,
-            embed1,
+            embed1
         )
         VALUES (
             :note_id,
