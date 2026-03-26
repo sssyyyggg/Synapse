@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import WorkspaceSidebar from '../widgets/workspace/WorkspaceSidebar';
 import WorkspaceTabBar from '../widgets/workspace/WorkspaceTabBar';
@@ -28,6 +28,8 @@ const WorkspacePage = () => {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number, prefetchedData?: any } | null>(null);
   const [expandedNodes, setExpandedNodes] = useState<{ core: any, others: any[] } | null>(null);
+  const noteDetailRequestSeqRef = useRef(0);
+  const latestNoteDetailRequestRef = useRef<Record<string, number>>({});
 
   const [openNotesData, setOpenNotesData] = useState<Record<string, NoteResponse>>({});
   const [originalNotesData, setOriginalNotesData] = useState<Record<string, NoteResponse>>({});
@@ -161,21 +163,23 @@ const WorkspacePage = () => {
     }
   };
 
+  const LOADING_NOTE_CONTENT = '내용을 불러오는 중...';
+
   const handleNoteSelect = async (noteIdStr: string, title?: string, shouldFocusGraph: boolean = true) => {
+    const cachedNote = openNotesData[noteIdStr];
+
     if (shouldFocusGraph) {
       setSelectedNodeId(noteIdStr);
     }
 
-    if (!openNoteIds.includes(noteIdStr)) {
-      setOpenNoteIds(prev => [...prev, noteIdStr]);
-    }
+    setOpenNoteIds(prev => prev.includes(noteIdStr) ? prev : [...prev, noteIdStr]);
 
     // 만약 제목 정보가 있다면, API 로딩 전이라도 탭 바와 에디터에 즉시 표시되도록 임시 데이터 주입
-    if (title && !openNotesData[noteIdStr]) {
+    if (title && !cachedNote) {
       const placeholderNote: NoteResponse = {
         noteId: Number(noteIdStr),
         title: title,
-        content: '내용을 불러오는 중...',
+        content: LOADING_NOTE_CONTENT,
         categoryId: null,
         visibility: 'PUBLIC', // 관련 노특 그래프에서 왔으므로 PUBLIC 가정
         isCore: false,
@@ -187,10 +191,13 @@ const WorkspacePage = () => {
 
     handleTabSelect(noteIdStr);
 
-    if (!openNotesData[noteIdStr] || openNotesData[noteIdStr].content === '내용을 불러오는 중...') {
+    if (!cachedNote || cachedNote.content === LOADING_NOTE_CONTENT) {
+      const requestId = ++noteDetailRequestSeqRef.current;
+      latestNoteDetailRequestRef.current[noteIdStr] = requestId;
+
       try {
         const res = await getNote(Number(noteIdStr));
-        if (res.success) {
+        if (res.success && latestNoteDetailRequestRef.current[noteIdStr] === requestId) {
           setOpenNotesData(prev => ({ ...prev, [noteIdStr]: res.data }));
           setOriginalNotesData(prev => ({ ...prev, [noteIdStr]: res.data }));
         }
@@ -202,7 +209,7 @@ const WorkspacePage = () => {
         showAlert(errorMsg, 'error');
 
         // IF it was a placeholder note (from related graph), remove it from tabs to avoid stuck state
-        if (openNotesData[noteIdStr]?.content === '내용을 불러오는 중...') {
+        if (cachedNote?.content === LOADING_NOTE_CONTENT || !cachedNote) {
           setOpenNoteIds(prev => prev.filter(id => id !== noteIdStr));
           setOpenNotesData(prev => {
             const next = { ...prev };
@@ -906,6 +913,7 @@ const WorkspacePage = () => {
           )}
 
           <WorkspaceEditorView
+            key={activeTab}
             mode={editorMode}
             onToggleFullWidth={handleToggleEditorFullWidth}
             onCloseEditor={handleCloseEditor}

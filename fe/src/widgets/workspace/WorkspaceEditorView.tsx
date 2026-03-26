@@ -56,7 +56,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
         onUpdateDraft(note.noteId, localTitle, markdown, note.categoryId);
       }
     },
-  });
+  }, [note?.noteId, note?.updatedAt, isReadOnly]);
 
   // Sync editor and local state when current note switches
   useEffect(() => {
