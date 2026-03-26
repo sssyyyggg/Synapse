@@ -178,7 +178,14 @@ const WorkspacePage = () => {
     setActiveTab(noteIdStr);
 
     // 만약 제목 정보가 있다면, API 로딩 전이라도 탭 바와 에디터에 즉시 표시되도록 임시 데이터 주입
-    if (title && !cachedNote) {
+    if (title && !openNotesData[noteIdStr]) {
+      // 💡 확장 그래프 모드인 경우 authorId를 찾아서 함께 주입 (읽기 전용 모드 조기 적용을 위해)
+      let placeholderAuthorId: number | undefined = undefined;
+      if (expandedNodes) {
+        const foundNode = [expandedNodes.core, ...expandedNodes.others].find(n => n?.noteId.toString() === noteIdStr);
+        if (foundNode) placeholderAuthorId = foundNode.authorId;
+      }
+
       const placeholderNote: NoteResponse = {
         noteId: Number(noteIdStr),
         title: title,
@@ -186,6 +193,7 @@ const WorkspacePage = () => {
         categoryId: null,
         visibility: 'PRIVATE',
         isCore: false,
+        authorId: placeholderAuthorId,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -206,7 +214,7 @@ const WorkspacePage = () => {
         }
       } catch (e: any) {
         console.error('Failed to fetch note detail', e);
-        
+
         // Handle unauthorized or not found as non-loading states
         const errorMsg = e?.message || '노트 정보를 불러오지 못했습니다.';
         showAlert(errorMsg, 'error');
@@ -227,8 +235,12 @@ const WorkspacePage = () => {
     }
   };
 
-  const handleNoteSelect = async (noteIdStr: string, title?: string, isCtrl?: boolean) => {
+  const handleNoteSelect = async (noteIdStr: string, title?: string, options: any = true) => {
     setFocusEvent({ id: noteIdStr, timestamp: Date.now() });
+
+    // Handle options which can be a boolean (shouldFocusGraph) or can include isCtrl (from graph)
+    const isCtrl = typeof options === 'object' ? !!options.isCtrl : false;
+    const shouldFocus = typeof options === 'boolean' ? options : (typeof options === 'object' ? (options.shouldFocusGraph ?? true) : true);
 
     if (isMultiSelectMode || isCtrl) {
       setMultiSelectedNodeIds(prev => {
@@ -241,8 +253,17 @@ const WorkspacePage = () => {
       return;
     }
 
-    setSelectedNodeId(noteIdStr);
-    setMultiSelectedNodeIds([noteIdStr]); // 단일 선택 시에도 하이라이트를 위해 리스트 업데이트
+    if (shouldFocus) {
+      setSelectedNodeId(noteIdStr);
+      setMultiSelectedNodeIds([noteIdStr]); // 단일 선택 시에도 하이라이트를 위해 리스트 업데이트
+    } else {
+      // 💡 검색창 등에서 선택한 경우 기존 궤도 메뉴가 남지 않도록 선택 해제
+      setSelectedNodeId(null);
+      setMultiSelectedNodeIds([]);
+    }
+
+    // Always attempt to open the editor for single selection
+    await handleNoteOpen(noteIdStr, title);
   };
 
   const handleTabClose = async (tabId: string, e: React.MouseEvent) => {
@@ -331,8 +352,8 @@ const WorkspacePage = () => {
       if (!prev[idStr]) return prev;
       // If nothing changed, return same instance to avoid re-renders
       if (
-        prev[idStr].title === title && 
-        prev[idStr].content === content && 
+        prev[idStr].title === title &&
+        prev[idStr].content === content &&
         prev[idStr].categoryId === categoryId &&
         prev[idStr].visibility === visibility
       ) return prev;
@@ -851,14 +872,25 @@ const WorkspacePage = () => {
   // Calculate if current note is modified
   const isModified = activeNoteDraft && activeNoteOriginal ? (
     activeNoteDraft.title !== activeNoteOriginal.title ||
-    activeNoteDraft.content !== activeNoteOriginal.content ||
-    activeNoteDraft.categoryId !== activeNoteOriginal.categoryId
+    (activeNoteDraft.content || '').trim() !== (activeNoteOriginal.content || '').trim() ||
+    (activeNoteDraft.categoryId ?? null) !== (activeNoteOriginal.categoryId ?? null) ||
+    activeNoteDraft.visibility !== activeNoteOriginal.visibility
   ) : false;
 
   const isNewNote = activeNoteDraft ? activeNoteDraft.noteId < 0 : false;
 
   // Checking if the note belongs to another user
-  const isReadOnlyNote = activeNoteOriginal ? (activeNoteOriginal.authorId !== undefined && activeNoteOriginal.authorId !== null && activeNoteOriginal.authorId !== userId) : false;
+  const isReadOnlyNote = useMemo(() => {
+    // 1. 이미 데이터가 로드된 경우 (원본 데이터 기반 판단)
+    if (activeNoteOriginal) {
+      return activeNoteOriginal.authorId !== undefined && activeNoteOriginal.authorId !== null && activeNoteOriginal.authorId !== userId;
+    }
+    // 2. 로딩 중인 경우 (placeholder의 authorId 기반 판단)
+    if (activeNoteDraft) {
+      return activeNoteDraft.authorId !== undefined && activeNoteDraft.authorId !== null && activeNoteDraft.authorId !== userId;
+    }
+    return false;
+  }, [activeNoteOriginal, activeNoteDraft, userId]);
 
   return (
     <div className="w-full h-screen flex bg-gradient-to-br from-[#030712] via-[#0f172a] to-[#1e1b4b] text-slate-200 overflow-hidden relative">
@@ -896,8 +928,8 @@ const WorkspacePage = () => {
           onTabClose={handleTabClose}
         />
 
-        <GlobalSearchBar 
-          onNoteSelect={handleNoteSelect} 
+        <GlobalSearchBar
+          onNoteSelect={handleNoteSelect}
           onAppend={(noteId) => appendNoteMutation.mutate(noteId)}
         />
 

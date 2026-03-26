@@ -885,26 +885,20 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
                 {/* Actions */}
                 <button
                   className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
-                  title="Open Editor"
+                  title="에디터 열기"
                   onClick={() => {
                     if (selectedNodeRef.current && selectedNodeRef.current.noteId) {
                       if (onOpenEditor) onOpenEditor(selectedNodeRef.current.noteId, selectedNodeRef.current.title);
                       else onNoteSelect(selectedNodeRef.current.noteId);
                     }
                   }}
-                >  <span className="text-[16px]">📝</span>
-                </button>
-                <button
-                  className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
-                  title="View Info"
                 >
-                  <span className="text-[16px]">ℹ️</span>
+                  <span className="text-[16px]">📝</span>
                 </button>
+
+                {/* Visibility Toggle (Replaces Info) */}
                 <button
-                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${isUpdatingVisibility ? 'opacity-50 cursor-not-allowed' : 'hover:scale-110 shadow-[0_0_15px_rgba(0,0,0,0.3)]'} ${isPrivate
-                    ? 'bg-amber-900/40 border border-amber-600/50 text-amber-500 hover:bg-amber-800/60'
-                    : 'bg-blue-900/40 border border-blue-600/50 text-blue-400 hover:bg-blue-800/60'
-                    }`}
+                  className={`w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center transition-all ${isUpdatingVisibility ? 'opacity-50 cursor-not-allowed' : 'hover:scale-110 hover:bg-slate-800 hover:border-blue-400'} ${isPrivate ? 'text-amber-500' : 'text-blue-400'}`}
                   title={isPrivate ? "공개로 전환" : "비공개로 전환"}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -918,12 +912,13 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                   )}
                 </button>
+
                 <button
                   className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${isPrivate
                     ? 'bg-slate-800 border border-slate-600 text-slate-500 cursor-not-allowed opacity-50'
                     : 'bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] hover:bg-slate-800 hover:border-blue-400 hover:scale-110 text-slate-200'
                     }`}
-                  title={isPrivate ? '비공개 노드는 연관 탐색을 할 수 없습니다' : 'View Related Notes'}
+                  title={isPrivate ? '비공개 노드는 연관 탐색을 할 수 없습니다' : '연관 탐색'}
                   onClick={(e) => {
                     if (isPrivate) {
                       e.preventDefault();
@@ -935,9 +930,10 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
                 >
                   <span className="text-[16px]">🌐</span>
                 </button>
+
                 <button
                   className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-red-900/50 hover:border-red-500 hover:scale-110 transition-all text-red-400"
-                  title="Delete"
+                  title="삭제"
                   onClick={() => {
                     if (selectedNodeRef.current && selectedNodeRef.current.noteId && onDeleteNode) {
                       onDeleteNode(selectedNodeRef.current.noteId, selectedNodeRef.current.title);
@@ -946,6 +942,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
                 >
                   <span className="text-[16px]">🗑️</span>
                 </button>
+
                 {/* Multi Select */}
                 <button
                   className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
