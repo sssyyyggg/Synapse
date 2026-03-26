@@ -276,7 +276,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     // Setup Simulation (초기 렌더링 시에는 현재 설정된 repulsionStrength 사용)
     const simulation = d3.forceSimulation<GraphNode>(nodes)
       .alpha(0.3) // Start gently to prevent violent explosion of existing nodes
-      .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(120).strength(0.3)) // Pull connected nodes
+      .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(Math.abs(repulsionStrength) * 0.3).strength(0.3)) // Pull connected nodes
       .force('charge', d3.forceManyBody().strength(repulsionStrength)) 
       .force('center', d3.forceCenter(width / 2, height / 2))
       .force('x', d3.forceX(width / 2).strength(0.03))
@@ -503,8 +503,17 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   // 💡 실시간 척력(중력) 업데이트 (그래프 리렌더링 없이 부드럽게 간격만 조절)
   useEffect(() => {
     if (simulationRef.current) {
+      // 1. 척력 업데이트
       simulationRef.current.force('charge', d3.forceManyBody().strength(repulsionStrength));
-      simulationRef.current.alpha(0.3).restart(); // 부드럽게 다시 밀어내기 시작
+      
+      // 2. 💡 엣지 길이 실시간 업데이트
+      const linkForce = simulationRef.current.force('link') as d3.ForceLink<GraphNode, GraphLink>;
+      if (linkForce) {
+        linkForce.distance(Math.abs(repulsionStrength) * 0.3); // 척력이 세지면 선도 같이 길어짐
+      }
+
+      // 부드럽게 다시 자리 잡기 시작
+      simulationRef.current.alpha(0.3).restart(); 
     }
   }, [repulsionStrength]);
 
