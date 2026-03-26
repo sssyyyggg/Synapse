@@ -142,6 +142,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   // Use a stringified version of the data to avoid infinite re-renders 
   // from parent components passing new array references on every render.
   const nodesHash = JSON.stringify(nodesData);
+  const edgesHash = JSON.stringify(edgesData);
 
   // Sync incoming selectedNodeId with internal selection state and trigger camera move
   useEffect(() => {
@@ -504,7 +505,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       resizeObserver.disconnect();
       simulation.stop();
     };
-  }, [nodesHash]); // Removed isMultiSelectMode to prevent graph resets
+  }, [nodesHash, edgesHash]); // Rebuild graph when nodes or edges change
 
   // Sync D3 visual selection state smoothly without re-rendering SVG
   useEffect(() => {

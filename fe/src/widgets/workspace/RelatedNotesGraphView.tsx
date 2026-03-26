@@ -351,7 +351,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
     setIsAppending(true);
     try {
       await appendExpandedNotes({ baseNoteId: Number(nodeId), targetNoteIds: selectedNodeIds });
-      onAppendComplete?.();
+      await onAppendComplete?.();
       onBack();
     } catch (e) {
       console.error(e);
