@@ -104,7 +104,7 @@ public class GraphService {
         }
 
         // 6. 노트 조회
-        List<Note> notes = noteRepository.findAllById(noteIds);
+        List<Note> notes = noteRepository.findByNoteIdInAndUserUserId(new ArrayList<>(noteIds), userId);
 
         // 7. soft delete 필터링 (deletedAt == null만 유지)
         List<Note> validNotes = notes.stream()
