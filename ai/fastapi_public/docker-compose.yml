@@ -1,7 +1,6 @@
 version: '3.8'
 
 services:
-  # --- AI Public Services ---
   public-service-1:
     build:
       context: .
@@ -13,6 +12,8 @@ services:
       - "18011:8002"
     env_file:
       - .env
+    environment:
+      RUN_BACKFILL_ON_STARTUP: "true"
     networks:
       - synapse-net
 
@@ -27,6 +28,8 @@ services:
       - "18012:8002"
     env_file:
       - .env
+    environment:
+      RUN_BACKFILL_ON_STARTUP: "false"
     networks:
       - synapse-net
 
@@ -41,6 +44,8 @@ services:
       - "18013:8002"
     env_file:
       - .env
+    environment:
+      RUN_BACKFILL_ON_STARTUP: "false"
     networks:
       - synapse-net
 

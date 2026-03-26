@@ -18,6 +18,9 @@ class Settings:
     DB_PORT: str = os.getenv('DB_PORT', '3306')
     DB_NAME: str = os.getenv('DB_NAME', 'synapse_db')
 
+    # backfill
+    RUN_BACKFILL_ON_STARTUP = os.getenv("RUN_BACKFILL_ON_STARTUP", "false").lower() == "true"
+
     @property
     def DATABASE_URL(self) -> str:
         return os.getenv(
