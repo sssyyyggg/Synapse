@@ -18,6 +18,7 @@ import com.ssafy.synapse.domain.note.entity.Note;
 import com.ssafy.synapse.domain.note.repository.NoteRepository;
 import com.ssafy.synapse.domain.note.service.NoteService;
 import com.ssafy.synapse.global.enums.ManualType;
+import com.ssafy.synapse.global.enums.Visibility;
 import com.ssafy.synapse.global.exception.BusinessException;
 import com.ssafy.synapse.global.exception.ErrorCode;
 import java.util.List;
@@ -79,10 +80,12 @@ public class ExpandService {
                 .findFirst()
                 .orElseThrow(() -> new BusinessException(ErrorCode.CLUSTER_NOT_FOUND));
 
-        // 유사도 계산할 후보 노트 ID 리스트 (조건: 베이스 노트가 아니면서 요청한 유저의 노트가 아니어야 함)
+        // 유사도 계산할 후보 노트 ID 리스트 (조건: PUBLIC이면서, 삭제되지 않았고, 베이스 노트가 아니면서 요청한 유저의 노트가 아니어야 함)
         List<Long> candidateNoteIds = mappingRepository
                 .findByClusterClusterId(clusterId).stream()
                 .map(mapping -> mapping.getNote())
+                .filter(note -> note.getDeletedAt() == null)
+                .filter(note -> Visibility.PUBLIC.equals(note.getVisibility()))
                 .filter(note -> !note.getNoteId().equals(baseNote.getNoteId()))
                 .filter(note -> !note.getUser().getUserId().equals(baseNote.getUser().getUserId()))
                 .map(Note::getNoteId)
@@ -102,8 +105,8 @@ public class ExpandService {
                 .map(node -> node.noteId())
                 .toList();
 
-        // 노트ID 리스트를 노트 맵으로 변환 <ID: note>
-        List<Note> notes = noteRepository.findByNoteIdIn(nodeIds);
+        // 노트ID 리스트를 노트 맵으로 변환 <ID: note> (삭제되지 않은 것만)
+        List<Note> notes = noteRepository.findByNoteIdInAndDeletedAtIsNull(nodeIds);
         Map<Long, Note> noteMap = notes.stream()
                 .collect(Collectors.toMap(Note::getNoteId, note -> note));
 

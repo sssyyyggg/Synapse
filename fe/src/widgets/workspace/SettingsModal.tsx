@@ -10,24 +10,28 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
   const { 
     repulsionStrength, setRepulsionStrength, 
     pulseFrequency, setPulseFrequency,
-    enableEffects, setEnableEffects // 💡 토글 상태
+    enableEffects, setEnableEffects, // 💡 토글 상태
+    linkOpacity, setLinkOpacity // 💡 추가: 선 밝기 상태
   } = useSettingsStore();
 
   const [localRepulsion, setLocalRepulsion] = useState(repulsionStrength);
   const [localPulse, setLocalPulse] = useState(pulseFrequency);
   const [localEffects, setLocalEffects] = useState(enableEffects);
+  const [localLinkOpacity, setLocalLinkOpacity] = useState(linkOpacity); // 💡 로컬 상태 추가
 
   useEffect(() => {
     if (isOpen) {
       setLocalRepulsion(repulsionStrength);
       setLocalPulse(pulseFrequency);
       setLocalEffects(enableEffects);
+      setLocalLinkOpacity(linkOpacity); // 💡 동기화
     }
-  }, [isOpen, repulsionStrength, pulseFrequency, enableEffects]);
+  }, [isOpen, repulsionStrength, pulseFrequency, enableEffects, linkOpacity]);
 
   useEffect(() => { setRepulsionStrength(localRepulsion); }, [localRepulsion, setRepulsionStrength]);
   useEffect(() => { setPulseFrequency(localPulse); }, [localPulse, setPulseFrequency]);
   useEffect(() => { setEnableEffects(localEffects); }, [localEffects, setEnableEffects]);
+  useEffect(() => { setLinkOpacity(localLinkOpacity); }, [localLinkOpacity, setLinkOpacity]); // 💡 실시간 반영
 
   if (!isOpen) return null;
 
@@ -67,6 +71,29 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
 
           <hr className="border-slate-800" />
 
+          {/* 💡 추가된 설정: 선 밝기 조절 */}
+          <div className="space-y-3">
+            <div className="flex justify-between items-end">
+              <label className="text-sm font-semibold text-slate-300">선 밝기 (Opacity)</label>
+              <span className="text-xs font-mono text-purple-400 bg-purple-950/50 px-2 py-0.5 rounded border border-purple-900/50">
+                {Math.round(localLinkOpacity * 100)}%
+              </span>
+            </div>
+            <input 
+              type="range" 
+              min="0"  
+              max="1" 
+              step="0.05"
+              value={localLinkOpacity}
+              onChange={(e) => setLocalLinkOpacity(Number(e.target.value))}
+              className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-400"
+            />
+            <div className="flex justify-between text-[10px] text-slate-500 font-medium">
+              <span>투명하게</span>
+              <span>진하게</span>
+            </div>
+          </div>
+
           {/* 💡 Setting 2: Repulsion Strength (척력) */}
           <div className="space-y-3">
             <div className="flex justify-between items-end">
@@ -77,9 +104,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
             </div>
             <input 
               type="range" 
-              min="50"  /* 좌측(50) = 약한 척력 */
-              max="1000" /* 우측(1000) = 강한 척력 */
-              step="10"
+              min="200"  /* 좌측(50) = 약한 척력 */
+              max="3000" /* 우측(1000) = 강한 척력 */
+              step="20"
               value={Math.abs(localRepulsion)} // 절대값으로 표시
               onChange={(e) => setLocalRepulsion(-Number(e.target.value))} // 저장할 땐 마이너스로
               className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-400"
