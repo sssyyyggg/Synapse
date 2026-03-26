@@ -5,9 +5,10 @@ import WorkspaceTabBar from '../widgets/workspace/WorkspaceTabBar';
 import WorkspaceGraphView from '../widgets/workspace/WorkspaceGraphView';
 import WorkspaceEditorView from '../widgets/workspace/WorkspaceEditorView';
 import RelatedNotesGraphView from '../widgets/workspace/RelatedNotesGraphView';
+import GlobalSearchBar from '../widgets/workspace/GlobalSearchBar';
 
 import { getCategoryNotes } from '../shared/api/category';
-import { createNote, getNote, updateNote, deleteNote, deleteNotes, updateNoteVisibility, type NoteResponse } from '../shared/api/note';
+import { createNote, getNote, updateNote, deleteNote, deleteNotes, updateNoteVisibility, appendPublicNote, type NoteResponse } from '../shared/api/note';
 import { getPersonalGraph, connectNotes, disconnectNotes } from '../shared/api/graph';
 import { useConfirmStore } from '../shared/store/confirmStore';
 import { useAuthStore } from '../shared/store/authStore';
@@ -160,8 +161,10 @@ const WorkspacePage = () => {
     }
   };
 
-  const handleNoteSelect = async (noteIdStr: string, title?: string) => {
-    setSelectedNodeId(noteIdStr);
+  const handleNoteSelect = async (noteIdStr: string, title?: string, shouldFocusGraph: boolean = true) => {
+    if (shouldFocusGraph) {
+      setSelectedNodeId(noteIdStr);
+    }
 
     if (!openNoteIds.includes(noteIdStr)) {
       setOpenNoteIds(prev => [...prev, noteIdStr]);
@@ -748,6 +751,18 @@ const WorkspacePage = () => {
     }
   };
 
+  const appendNoteMutation = useMutation({
+    mutationFn: (noteId: number) => appendPublicNote(noteId),
+    onSuccess: () => {
+      showAlert('노트가 내 워크스페이스로 복제되었습니다.', 'success');
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
+    },
+    onError: (error: any) => {
+      showAlert(error.message || '노트 가져오기에 실패했습니다.', 'error');
+    }
+  });
+
   const handleLLMComplete = async (prompt: string, answer: string, sourceNodeIds: string[]) => {
     try {
       const res = await createNoteMutation.mutateAsync({
@@ -814,12 +829,19 @@ const WorkspacePage = () => {
         }}
       />
 
+
+
       <div className="flex-1 flex flex-col bg-transparent overflow-hidden relative h-full">
         <WorkspaceTabBar
           tabs={tabs}
           activeTab={activeTab}
           onTabSelect={handleTabSelect}
           onTabClose={handleTabClose}
+        />
+
+        <GlobalSearchBar 
+          onNoteSelect={handleNoteSelect} 
+          onAppend={(noteId) => appendNoteMutation.mutate(noteId)}
         />
 
         <div className="flex-1 bg-transparent overflow-hidden relative h-full w-full">

@@ -1,5 +1,15 @@
 import { apiClient } from './apiClient';
 
+export interface Page<T> {
+  content: T[];
+  totalElements: number;
+  totalPages: number;
+  size: number;
+  number: number;
+}
+
+export type NoteSearchType = 'TITLE' | 'CONTENT' | 'TITLE_CONTENT' | 'CATEGORY' | 'AUTHOR';
+
 export interface NoteCreateRequest {
   title: string;
   content: string;
@@ -77,5 +87,23 @@ export const updateNoteCategory = async (noteId: number, data: NoteCategoryReque
   return apiClient<NoteResponse>(`/api/notes/${noteId}/category`, {
     method: 'PATCH',
     body: JSON.stringify(data),
+  });
+};
+
+export const getPublicNotes = (keyword: string, type: NoteSearchType = 'TITLE_CONTENT', page = 0, size = 10) => {
+  const params = new URLSearchParams({
+    keyword,
+    type,
+    page: page.toString(),
+    size: size.toString(),
+  });
+  return apiClient<Page<NoteResponse>>(`/api/notes/public?${params.toString()}`, {
+    method: 'GET',
+  });
+};
+
+export const appendPublicNote = (noteId: number, fromExpand = false) => {
+  return apiClient<NoteResponse>(`/api/notes/public/append?noteId=${noteId}&fromExpand=${fromExpand}`, {
+    method: 'POST',
   });
 };
