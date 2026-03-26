@@ -56,28 +56,30 @@ const DraggableNote = ({ note, onSelect, onDelete, onToggleVisibility, isSelecte
           {note.title.length > 15 ? note.title.substring(0, 15) + '...' : note.title}
         </span>
       </div>
-      <div className="hidden group-hover/note:flex items-center shrink-0">
-        <button
-          onClick={(e) => e.stopPropagation()}
-          onPointerDown={async (e) => { e.stopPropagation(); await onToggleVisibility(note.noteId, note.visibility || 'PRIVATE'); }}
-          className="text-slate-500 hover:text-blue-400 hover:bg-white/10 rounded p-1 transition-colors mr-0.5"
-          title={isPublic ? "비공개로 변경" : "공개로 변경"}
-        >
-          {isPublic ? (
-            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
-          ) : (
-            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-          )}
-        </button>
-        <button
-          onClick={(e) => e.stopPropagation()}
-          onPointerDown={(e) => { e.stopPropagation(); onDelete(); }}
-          className="text-slate-500 hover:text-red-400 hover:bg-white/10 rounded p-1 transition-colors"
-          title="노트 삭제"
-        >
-          <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-        </button>
-      </div>
+      {note.categoryId >= 0 && ( // 💡 임시 카테고리(-1, -2) 노드는 편집 버튼을 숨깁니다.
+        <div className="hidden group-hover/note:flex items-center shrink-0">
+          <button
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={async (e) => { e.stopPropagation(); await onToggleVisibility(note.noteId, note.visibility || 'PRIVATE'); }}
+            className="text-slate-500 hover:text-blue-400 hover:bg-white/10 rounded p-1 transition-colors mr-0.5"
+            title={isPublic ? "비공개로 변경" : "공개로 변경"}
+          >
+            {isPublic ? (
+              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+            ) : (
+              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+            )}
+          </button>
+          <button
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => { e.stopPropagation(); onDelete(); }}
+            className="text-slate-500 hover:text-red-400 hover:bg-white/10 rounded p-1 transition-colors"
+            title="노트 삭제"
+          >
+            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+          </button>
+        </div>
+      )}
     </div>
   );
 };
@@ -360,34 +362,35 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                     )}
                   </div>
 
-                  {/* Hover Actions */}
-                  <div className="hidden group-hover/item:flex items-center shrink-0 text-slate-400">
-                    <button
-                      onClick={(e) => { e.stopPropagation(); onCreateNoteInCategory(category.categoryId); }}
-                      className="hover:text-white hover:bg-white/10 p-1 rounded transition-colors"
-                      title="이 폴더에 새 노트 만들기"
-                    >
-                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
-                    </button>
-                    {editingId !== category.categoryId && (
-                      <>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); setEditName(category.categoryName || ''); setEditingId(category.categoryId!); }}
-                          className="hover:text-amber-300 hover:bg-white/10 p-1 rounded transition-colors"
-                          title="이름 변경"
-                        >
-                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
-                        </button>
-                        <button
-                          onClick={(e) => { e.stopPropagation(); handleDeleteCategory(category.categoryId!, category.categoryName!); }}
-                          className="hover:text-red-400 hover:bg-white/10 p-1 rounded transition-colors ml-0.5"
-                          title="삭제"
-                        >
-                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
-                        </button>
-                      </>
-                    )}
-                  </div>
+                  {category.categoryId! >= 0 && ( // 💡 임시 카테고리(-1, -2)는 액션 버튼을 숨깁니다.
+                    <div className="hidden group-hover/item:flex items-center shrink-0 text-slate-400">
+                      <button
+                        onClick={(e) => { e.stopPropagation(); onCreateNoteInCategory(category.categoryId!); }}
+                        className="hover:text-white hover:bg-white/10 p-1 rounded transition-colors"
+                        title="이 폴더에 새 노트 만들기"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+                      </button>
+                      {editingId !== category.categoryId && (
+                        <>
+                          <button
+                            onClick={(e) => { e.stopPropagation(); setEditName(category.categoryName || ''); setEditingId(category.categoryId!); }}
+                            className="hover:text-amber-300 hover:bg-white/10 p-1 rounded transition-colors"
+                            title="이름 변경"
+                          >
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                          </button>
+                          <button
+                            onClick={(e) => { e.stopPropagation(); handleDeleteCategory(category.categoryId!, category.categoryName!); }}
+                            className="hover:text-red-400 hover:bg-white/10 p-1 rounded transition-colors ml-0.5"
+                            title="삭제"
+                          >
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {isCategoryExpanded(category.categoryId!.toString()) && (
