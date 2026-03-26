@@ -1,7 +1,7 @@
 import { createBrowserRouter } from 'react-router-dom';
 import { lazy, Suspense } from 'react';
 import MainLayout from '@/widgets/layout/MainLayout';
-import ProtectedRoute from './ProtectedRoute';
+import ProtectedRoute from '@/pages/NotFoundPage';
 
 // 거대한 라이브러리가 포함된 페이지들을 로드 시점에 분할(Code Splitting)하여 다운로드
 const LandingPage = lazy(() => import('@/pages/LandingPage'));
