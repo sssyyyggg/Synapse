@@ -352,6 +352,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     // Zoom container
     const g = svg.append('g');
 
+    let zoomRafId: number | null = null; // 💡 [메모리 누수 최적화] 줌 이벤트 프레임 취소용
+
     // Setup Zoom
     const zoom = d3.zoom<SVGSVGElement, unknown>()
       .scaleExtent([0.1, 200])
@@ -359,9 +361,10 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         g.attr('transform', event.transform);
         transformRef.current = event.transform;
 
-        // 💡 1. 줌아웃 시 제목 숨기기 (requestAnimationFrame으로 쓰로틀링하여 DOM 렌더링 렉 최소화)
+        // 💡 1. 줌아웃 시 제목 숨기기 (완벽한 쓰로틀링으로 DOM 렉 최소화)
         const currentScale = event.transform.k;
-        requestAnimationFrame(() => {
+        if (zoomRafId) cancelAnimationFrame(zoomRafId);
+        zoomRafId = requestAnimationFrame(() => {
           g.selectAll('.node-text')
             .style('opacity', currentScale < 0.6 ? 0 : 1)
             .style('transition', 'opacity 0.2s ease');
@@ -624,6 +627,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     // Cleanup
     return () => {
       resizeObserver.disconnect();
+      simulation.on('tick', null); // 💡 [메모리 누수 최적화] 좀비 리스너 제거
       simulation.stop();
     };
   }, [nodesHash, enableEffects]); // 💡 여기서 전역 상태를 빼서 리렌더링 방지, enableEffects는 의존성에 추가
@@ -775,11 +779,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
   return (
     <div className="w-full h-full relative bg-transparent overflow-hidden">
-      {/* 💡 맥박 애니메이션을 더 역동적으로(스케일 범위 확대, 밝기 극대화) 수정했습니다 */}
+      {/* 💡 [메모리 누수 최적화] GPU 렌더링을 터트리는 filter: brightness 애니메이션을 제거하고, GPU 친화적인 scale과 opacity로만 펄스 효과 구현 */}
       <style>{`
         @keyframes corePulseAnim {
-          0% { transform: scale(0.9); opacity: 0.8; filter: brightness(1); }
-          100% { transform: scale(1.25); opacity: 1; filter: brightness(2.5); }
+          0% { transform: scale(0.9); opacity: 0.7; }
+          100% { transform: scale(1.15); opacity: 1; }
         }
       `}</style>
 

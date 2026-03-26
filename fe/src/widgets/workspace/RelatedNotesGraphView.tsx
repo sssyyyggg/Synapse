@@ -162,15 +162,18 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
 
         const g = svg.append('g');
 
+        let zoomRafId: number | null = null; // 💡 [메모리 누수 최적화] 프레임 취소용
+
         const zoom = d3.zoom<SVGSVGElement, unknown>()
           .scaleExtent([0.1, 200])
           .on('zoom', (event) => {
             g.attr('transform', event.transform);
             transformRef.current = event.transform;
 
-            // 💡 줌아웃 시 글자 숨김 통일 (raf 활용)
+            // 💡 줌아웃 시 글자 숨김 통일 (확실한 스케줄링 취소를 통한 쓰로틀링 적용)
             const currentScale = event.transform.k;
-            requestAnimationFrame(() => {
+            if (zoomRafId) cancelAnimationFrame(zoomRafId);
+            zoomRafId = requestAnimationFrame(() => {
               g.selectAll('.public-title')
                 .style('opacity', currentScale < 0.6 ? 0 : 1);
               g.selectAll('.core-title')
@@ -355,7 +358,10 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
     initGraph();
 
     return () => {
-      if (simulation) simulation.stop();
+      if (simulation) {
+        simulation.on('tick', null); // 💡 [메모리 누수 최적화] 좀비 리스너 제거
+        simulation.stop();
+      }
     };
   }, [nodeId, originX, originY, enableEffects, prefetchedData]); // 💡 enableEffects 의존성 추가
 
