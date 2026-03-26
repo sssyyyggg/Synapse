@@ -38,9 +38,10 @@ interface WorkspaceGraphViewProps {
   selectedNodeId: string | null;
   onNodeFocus: (nodeId: string | null) => void;
   onDeleteNode?: (noteId: string, title?: string) => void;
+  onDeleteSelected?: (selectedNodeIds: string[]) => void;
 }
 
-const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, onManualConnect, onManualDisconnect, onLLMComplete, selectedNodeId, onNodeFocus, onDeleteNode }) => {
+const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, onManualConnect, onManualDisconnect, onLLMComplete, selectedNodeId, onNodeFocus, onDeleteNode, onDeleteSelected }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
 
@@ -321,6 +322,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .selectAll('line')
       .data(links)
       .join('line')
+      .attr('class', 'link-item')
       .attr('stroke-width', 1.5)
       .attr('x1', d => (d.source as GraphNode).x!)
       .attr('y1', d => (d.source as GraphNode).y!)
@@ -332,7 +334,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .selectAll('g')
       .data(nodes)
       .join('g')
-      .attr('class', 'cursor-pointer')
+      .attr('class', 'cursor-pointer node-group')
       .attr('transform', d => `translate(${d.x},${d.y})`)
       .call(drag(simulation) as any);
 
@@ -523,30 +525,86 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   useEffect(() => {
     if (!containerRef.current) return;
 
-    const currentSelectedId = isMultiSelectMode ? null : selectedNodeId;
+    const isSelected = !!selectedNodeId && !isMultiSelectMode;
+    const neighbors = new Set<string>();
+    
+    if (isSelected) {
+      edgesData.forEach(edge => {
+        const sNoteId = edge.sourceNoteId.toString();
+        const tNoteId = edge.targetNoteId.toString();
+        
+        if (sNoteId === selectedNodeId || tNoteId === selectedNodeId) {
+          const neighborNoteId = sNoteId === selectedNodeId ? tNoteId : sNoteId;
+          // Map back to the exact graph ID (id) using nodesData
+          const neighborNode = nodesData.find(n => n.noteId === neighborNoteId);
+          if (neighborNode) {
+            neighbors.add(neighborNode.id);
+          }
+        }
+      });
+    }
 
-    // Update the glowing blue aura behind nodes
-    d3.select(containerRef.current)
-      .selectAll('.selection-bubble')
+    const svg = d3.select(containerRef.current);
+
+    // 1. Update the glowing blue aura behind nodes
+    svg.selectAll('.selection-bubble')
       .transition()
       .duration(300)
       .ease(d3.easeBackOut.overshoot(1.5)) // Bouncy pop-out effect
       .style('opacity', (d: any) => {
         if (d.isCore) return 0;
-        const isSelected = isMultiSelectMode
+        const isSel = isMultiSelectMode
           ? multiSelectedNodeIds.includes(d.id)
-          : (currentSelectedId && (d.noteId === currentSelectedId || d.id === currentSelectedId));
-        return isSelected ? 1 : 0;
+          : selectedNodeId === d.id;
+        return isSel ? 1 : 0;
       })
       .attr('r', (d: any) => {
         if (d.isCore) return 0;
-        const isSelected = isMultiSelectMode
+        const isSel = isMultiSelectMode
           ? multiSelectedNodeIds.includes(d.id)
-          : (currentSelectedId && (d.noteId === currentSelectedId || d.id === currentSelectedId));
-        return isSelected ? 22 : 0; // Expand from center natively
+          : selectedNodeId === d.id;
+        return isSel ? 22 : 0; // Expand from center natively
       });
 
-  }, [isMultiSelectMode, multiSelectedNodeIds, selectedNodeId, nodesHash]);
+    // 2. Highlight selected node + neighbors, dim others
+    svg.selectAll('.node-group')
+      .transition()
+      .duration(300)
+      .style('opacity', (d: any) => {
+        if (!isSelected) return 1;
+        // Robust ID check to handle both stable graph IDs and temp IDs
+        const isSel = d.id === selectedNodeId || (d.noteId && d.noteId === selectedNodeId);
+        const isTarget = isSel || neighbors.has(d.id);
+        return isTarget ? 1 : 0.15;
+      });
+
+    // 3. Highlight connected links, dim others
+    svg.selectAll('.link-item')
+      .transition()
+      .duration(300)
+      .style('stroke-opacity', (d: any) => {
+        if (!isSelected) return 0.6;
+        const sId = (d.source as any).id || d.source;
+        const tId = (d.target as any).id || d.target;
+        
+        // Check if either side matches the selected node's graph ID or business ID
+        const isRelated = sId === selectedNodeId || tId === selectedNodeId || 
+                          (d.source as any).noteId === selectedNodeId || 
+                          (d.target as any).noteId === selectedNodeId;
+        
+        return isRelated ? 1 : 0.05;
+      })
+      .attr('stroke-width', (d: any) => {
+        if (!isSelected) return 1.5;
+        const sId = (d.source as any).id || d.source;
+        const tId = (d.target as any).id || d.target;
+        const isRelated = sId === selectedNodeId || tId === selectedNodeId || 
+                          (d.source as any).noteId === selectedNodeId || 
+                          (d.target as any).noteId === selectedNodeId;
+        return isRelated ? 3 : 1;
+      });
+
+  }, [isMultiSelectMode, multiSelectedNodeIds, selectedNodeId, nodesHash, edgesHash]);
 
 
 
@@ -693,8 +751,13 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         isMultiSelectMode={isMultiSelectMode}
         selectedNodeIds={validNoteIdsForBusiness}
         onDeleteAll={() => {
-          setMultiSelectedNodeIds([]);
-          setIsMultiSelectMode(false);
+          if (onDeleteSelected && validNoteIdsForBusiness.length > 0) {
+            onDeleteSelected(validNoteIdsForBusiness);
+            setMultiSelectedNodeIds([]);
+            setIsMultiSelectMode(false);
+            onNodeFocus(null);
+            selectedNodeRef.current = null;
+          }
         }}
         onManualConnect={() => {
           if (onManualConnect) {

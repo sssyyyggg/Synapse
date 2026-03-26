@@ -32,6 +32,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,6 +54,7 @@ public class NoteService {
     private final ManualDisconnectRepository manualDisconnectRepository;
 
     private final ApplicationEventPublisher eventPublisher;
+    private final StringRedisTemplate stringRedisTemplate;
 
     private final ClusterClient clusterClient;
     private final ClusterRepository clusterRepository;
@@ -128,6 +130,7 @@ public class NoteService {
         manualDisconnectRepository.deleteAllByNote1IdOrNote2Id(noteId, noteId);
 
         note.softDelete();
+        invalidatePersonalGraphCache(userId);
     }
 
     public NoteResponse updateVisibility(Long noteId, Long userId, NoteVisibilityRequest request) {
@@ -337,5 +340,11 @@ public class NoteService {
 
             note.softDelete(); // deleted_at = now
         }
+
+        invalidatePersonalGraphCache(userId);
+    }
+
+    private void invalidatePersonalGraphCache(Long userId) {
+        stringRedisTemplate.delete("personal-graph:user:" + userId);
     }
 }
