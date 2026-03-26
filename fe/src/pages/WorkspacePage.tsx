@@ -164,6 +164,13 @@ const WorkspacePage = () => {
     setEditorMode('hidden');
   };
 
+  const handleAppendComplete = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['categories'] }),
+      queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] }),
+    ]);
+  };
+
   const handleUpdateDraft = (noteId: number, title: string, content: string, categoryId?: number | null) => {
     const idStr = noteId.toString();
     setOpenNotesData(prev => {
@@ -384,6 +391,7 @@ const WorkspacePage = () => {
                   nodeId={relatedNodeState.id}
                   originX={relatedNodeState.x}
                   originY={relatedNodeState.y}
+                  onAppendComplete={handleAppendComplete}
                   onBack={() => setRelatedNodeState(null)}
                 />
               ) : (
