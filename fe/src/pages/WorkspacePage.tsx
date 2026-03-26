@@ -227,8 +227,12 @@ const WorkspacePage = () => {
     }
   };
 
-  const handleNoteSelect = async (noteIdStr: string, title?: string, isCtrl?: boolean) => {
+  const handleNoteSelect = async (noteIdStr: string, title?: string, options: any = true) => {
     setFocusEvent({ id: noteIdStr, timestamp: Date.now() });
+
+    // Handle options which can be a boolean (shouldFocusGraph) or can include isCtrl (from graph)
+    const isCtrl = typeof options === 'object' ? !!options.isCtrl : false;
+    const shouldFocus = typeof options === 'boolean' ? options : (typeof options === 'object' ? (options.shouldFocusGraph ?? true) : true);
 
     if (isMultiSelectMode || isCtrl) {
       setMultiSelectedNodeIds(prev => {
@@ -241,8 +245,17 @@ const WorkspacePage = () => {
       return;
     }
 
-    setSelectedNodeId(noteIdStr);
-    setMultiSelectedNodeIds([noteIdStr]); // 단일 선택 시에도 하이라이트를 위해 리스트 업데이트
+    if (shouldFocus) {
+      setSelectedNodeId(noteIdStr);
+      setMultiSelectedNodeIds([noteIdStr]); // 단일 선택 시에도 하이라이트를 위해 리스트 업데이트
+    } else {
+      // 💡 검색창 등에서 선택한 경우 기존 궤도 메뉴가 남지 않도록 선택 해제
+      setSelectedNodeId(null);
+      setMultiSelectedNodeIds([]);
+    }
+
+    // Always attempt to open the editor for single selection
+    await handleNoteOpen(noteIdStr, title);
   };
 
   const handleTabClose = async (tabId: string, e: React.MouseEvent) => {
@@ -851,8 +864,9 @@ const WorkspacePage = () => {
   // Calculate if current note is modified
   const isModified = activeNoteDraft && activeNoteOriginal ? (
     activeNoteDraft.title !== activeNoteOriginal.title ||
-    activeNoteDraft.content !== activeNoteOriginal.content ||
-    activeNoteDraft.categoryId !== activeNoteOriginal.categoryId
+    (activeNoteDraft.content || '').trim() !== (activeNoteOriginal.content || '').trim() ||
+    (activeNoteDraft.categoryId ?? null) !== (activeNoteOriginal.categoryId ?? null) ||
+    activeNoteDraft.visibility !== activeNoteOriginal.visibility
   ) : false;
 
   const isNewNote = activeNoteDraft ? activeNoteDraft.noteId < 0 : false;

@@ -32,7 +32,7 @@ interface WorkspaceEditorViewProps {
 }
 
 const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggleFullWidth, onCloseEditor, note, isDirty, isReadOnly, onUpdateDraft, onSaveNote, onDeleteNote }) => {
-  const [width, setWidth] = useState(420); // Reduced default width to avoid overlap with search bar
+  const [width, setWidth] = useState(520); // Restored width as search bar won't overlap anymore
   const isResizing = useRef(false);
   const isClosingRef = useRef(false);
   const limitMessageTimeoutRef = useRef<number | null>(null);
@@ -40,6 +40,8 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
   const lastSyncedNoteIdRef = useRef<number | null>(null);
   const latestTitleRef = useRef('');
   const latestContentRef = useRef('');
+  const latestVisibilityRef = useRef<'PUBLIC' | 'PRIVATE'>('PRIVATE');
+  const latestCategoryIdRef = useRef<number | null>(null);
   const queryClient = useQueryClient();
   const [isCategoryPickerOpen, setIsCategoryPickerOpen] = useState(false);
   const [limitMessage, setLimitMessage] = useState<string | null>(null);
@@ -84,7 +86,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
       setLocalContent(markdown);
       latestContentRef.current = markdown;
       if (note && onUpdateDraft) {
-        onUpdateDraft(note.noteId, latestTitleRef.current || note.title || '', markdown, note.categoryId, note.visibility as 'PUBLIC' | 'PRIVATE');
+        onUpdateDraft(note.noteId, latestTitleRef.current || note.title || '', markdown, latestCategoryIdRef.current, latestVisibilityRef.current);
       }
     },
   }, [note?.noteId, note?.updatedAt, isReadOnly]);
@@ -104,6 +106,8 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
       const safeContent = note.content || '';
       setLocalContent(safeContent);
       latestContentRef.current = safeContent;
+      latestVisibilityRef.current = (note.visibility as 'PUBLIC' | 'PRIVATE') || 'PRIVATE';
+      latestCategoryIdRef.current = note.categoryId;
 
       if (editor) {
         // Compare against the editor's markdown, not plain text, so note switches
@@ -226,9 +230,10 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
 
   const handleUpdateCategory = (catId: number | null) => {
     if (note) {
+      latestCategoryIdRef.current = catId;
       // Update parent draft immediately for instant UI feedback
       if (onUpdateDraft) {
-        onUpdateDraft(note.noteId, localTitle, localContent, catId, note.visibility as 'PUBLIC' | 'PRIVATE');
+        onUpdateDraft(note.noteId, latestTitleRef.current || localTitle, latestContentRef.current || localContent, catId, latestVisibilityRef.current);
       }
 
       // If saved note, update server too
@@ -242,8 +247,9 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
 
   const handleUpdateVisibility = (newVisibility: 'PUBLIC' | 'PRIVATE') => {
     if (note) {
+      latestVisibilityRef.current = newVisibility;
       if (onUpdateDraft) {
-        onUpdateDraft(note.noteId, localTitle, localContent, note.categoryId, newVisibility);
+        onUpdateDraft(note.noteId, latestTitleRef.current || localTitle, latestContentRef.current || localContent, latestCategoryIdRef.current, newVisibility);
       }
       
       // If saved note, update server too
