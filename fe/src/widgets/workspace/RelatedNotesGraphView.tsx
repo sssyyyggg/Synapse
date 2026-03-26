@@ -3,13 +3,13 @@ import * as d3 from 'd3';
 import { Planet } from 'react-planet';
 import StarryBackground from '../../shared/components/StarryBackground';
 import { expandGraph, appendExpandedNotes } from '../../shared/api/graph';
-import { useSettingsStore } from '@/shared/store/settingsStore'; 
+import { useSettingsStore } from '@/shared/store/settingsStore'; // 💡 전역 설정 임포트
 
 interface RelatedNotesGraphViewProps {
   nodeId: string;
   originX?: number;
   originY?: number;
-  prefetchedData?: any; 
+  prefetchedData?: any; // Added to avoid white screen loading
   onBack: () => void;
   onAppendComplete?: () => void;
   onDataLoaded?: (core: any, publicNotes: any[]) => void;
@@ -39,17 +39,22 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
   const [selectedNodeTitle, setSelectedNodeTitle] = useState<string>('');
   const [isMultiSelectMode, setIsMultiSelectMode] = useState<boolean>(false);
 
+  // Refs for D3 tracking without stale closures
   const isMultiSelectModeRef = useRef<boolean>(isMultiSelectMode);
   const selectedNodeRef = useRef<GraphNode | null>(null);
   const transformRef = useRef<d3.ZoomTransform>(d3.zoomIdentity);
   const svgSelectionRef = useRef<any>(null);
 
+  // 💡 [버그 픽스] 설정 변경 시 물리 엔진 재시작에 필요한 참조 추가
   const simulationRef = useRef<d3.Simulation<GraphNode, undefined> | null>(null);
+
+  // 💡 첫 렌더링(애니메이션) 여부 판별용 Ref 추가
   const isInitialRender = useRef<boolean>(true);
 
   // 💡 SVG 효과 토글 및 선 밝기 상태 가져오기
   const { enableEffects, linkOpacity } = useSettingsStore();
 
+  // 💡 확장 뷰 전용 신비로운 오로라 색상
   const NEW_NODE_COLOR = '#00f2fe'; 
 
   useEffect(() => {
@@ -89,6 +94,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         const cx = originX !== undefined ? originX : (width / 2);
         const cy = originY !== undefined ? originY : (height / 2);
 
+        // 💡 [버그 픽스] 설정 변경 시 노드들이 중앙에서 다시 폭발하며 줌아웃되는 현상을 막기 위해 이전 좌표 저장
         const oldNodesMap = new Map<string, GraphNode>();
         if (simulationRef.current) {
           simulationRef.current.nodes().forEach(oldNode => {
@@ -109,6 +115,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
               id: idStr,
               isCenter,
               title: n.title,
+              // 💡 이전 좌표가 있으면 유지하여 폭발(줌아웃) 현상 방지
               x: oldNode ? oldNode.x : (isCenter ? cx : cx + (Math.random() - 0.5) * 30),
               y: oldNode ? oldNode.y : (isCenter ? cy : cy + (Math.random() - 0.5) * 30),
               vx: oldNode ? oldNode.vx : 0,
@@ -126,7 +133,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
             return { source: s, target: t };
           })
           .filter(link => {
-            return link.source && link.target && nodeIdSet.has(link.source as string) && nodeIdSet.has(link.target as string);
+            return link.source && link.target && nodeIdSet.has(link.source) && nodeIdSet.has(link.target);
           });
 
         const svg = d3.select(containerRef.current!)
@@ -138,17 +145,19 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         svgSelectionRef.current = svg;
         const defs = svg.append("defs");
 
+        // 💡 1. 렌더링 성능을 위해 feMergeNode 깊이 최소화
         const createGlow = (id: string, stdDeviation: string = "12") => {
           const filter = defs.append("filter").attr("id", id).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
           filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
           const feMerge = filter.append("feMerge");
-          feMerge.append("feMergeNode").attr("in", "coloredBlur"); 
+          feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 1겹
           feMerge.append("feMergeNode").attr("in", "SourceGraphic");
         };
         
         createGlow("glow-core", "12");
         createGlow("glow-selected", "12");
 
+        // 주변 노드용 오로라 글로우
         if (defs.select(`#glow-public`).empty()) {
           const filter = defs.append("filter").attr("id", "glow-public").attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
           filter.append("feGaussianBlur").attr("stdDeviation", "12").attr("result", "coloredBlur");
@@ -156,27 +165,30 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           filter.append("feComposite").attr("in", "glowColor").attr("in2", "coloredBlur").attr("operator", "in").attr("result", "coloredBlur");
           
           const feMerge = filter.append("feMerge");
-          feMerge.append("feMergeNode").attr("in", "coloredBlur"); 
+          feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 1겹
           feMerge.append("feMergeNode").attr("in", "SourceGraphic");
         }
 
-        const gradId = "star-grad-public";
-        if (defs.select(`#${gradId}`).empty()) {
-          const gradient = defs.append("radialGradient")
-            .attr("id", gradId)
-            .attr("cx", "50%")
-            .attr("cy", "50%")
-            .attr("r", "50%");
-          
-          gradient.append("stop").attr("offset", "0%").attr("stop-color", "#ffffff");
-          gradient.append("stop").attr("offset", "5%").attr("stop-color", "#ffffff");
-          gradient.append("stop").attr("offset", "35%").attr("stop-color", NEW_NODE_COLOR);
-          gradient.append("stop").attr("offset", "100%").attr("stop-color", "rgba(0,0,0,0)");
+        // 💡 2. 진짜 별 같은 방사형 그라데이션 (은은한 중심부)
+        if (enableEffects) {
+          const gradId = "star-grad-public";
+          if (defs.select(`#${gradId}`).empty()) {
+            const gradient = defs.append("radialGradient")
+              .attr("id", gradId)
+              .attr("cx", "50%")
+              .attr("cy", "50%")
+              .attr("r", "50%");
+            
+            gradient.append("stop").attr("offset", "0%").attr("stop-color", "#ffffff");
+            gradient.append("stop").attr("offset", "5%").attr("stop-color", "#ffffff");
+            gradient.append("stop").attr("offset", "35%").attr("stop-color", NEW_NODE_COLOR);
+            gradient.append("stop").attr("offset", "100%").attr("stop-color", "rgba(0,0,0,0)");
+          }
         }
 
         const g = svg.append('g');
 
-        let zoomRafId: number | null = null; 
+        let zoomRafId: number | null = null; // 💡 [메모리 누수 최적화] 프레임 취소용
 
         const zoom = d3.zoom<SVGSVGElement, unknown>()
           .scaleExtent([0.1, 4])
@@ -184,6 +196,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
             g.attr('transform', event.transform);
             transformRef.current = event.transform;
 
+            // 💡 줌아웃 시 글자 숨김 통일 (확실한 스케줄링 취소를 통한 쓰로틀링 적용)
             const currentScale = event.transform.k;
             if (zoomRafId) cancelAnimationFrame(zoomRafId);
             zoomRafId = requestAnimationFrame(() => {
@@ -208,22 +221,25 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         const targetTx = (width / 2) - targetScale * cx;
         const targetTy = (height / 2) - targetScale * cy;
 
+        // 💡 [수정] 설정 변경 시 줌 초기화/애니메이션 재발동 방지 처리
         if (isInitialRender.current && originX !== undefined && originY !== undefined) {
           const startScale = 150;
           const startTx = originX - startScale * cx;
           const startTy = originY - startScale * cy;
 
+          // 처음 접속 시에만 빅뱅 축소 애니메이션 재생
           svg.call(zoom.transform as any, d3.zoomIdentity.translate(startTx, startTy).scale(startScale));
           svg.transition()
              .duration(1200)
              .ease(d3.easeExpOut)
              .call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale))
              .on('end', () => {
-               zoom.scaleExtent([0.1, 4]); 
+               zoom.scaleExtent([0.1, 4]); // 애니메이션 끝난 후 4배 제한
              });
              
-          isInitialRender.current = false; 
+          isInitialRender.current = false; // 첫 렌더링 마킹 완료
         } else {
+          // 설정 변경 등 리렌더링 시 기존 줌/이동 위치 완벽하게 복구
           if (transformRef.current && transformRef.current !== d3.zoomIdentity) {
             svg.call(zoom.transform as any, transformRef.current);
           } else {
@@ -233,19 +249,21 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         }
 
         simulation = d3.forceSimulation<GraphNode>(nodes)
-          .alphaDecay(0.05) 
+          .alphaDecay(0.05) // 💡 [최적화] 시뮬레이션 조기 안정화
           .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(220))
-          .force('charge', d3.forceManyBody().strength(-400).theta(1.5)) 
+          .force('charge', d3.forceManyBody().strength(-400).theta(1.5)) // 💡 [최적화] Barnes-Hut 오차 범위 완화
           .force('collide', d3.forceCollide().radius(d => (d as GraphNode).isCenter ? 75 : 40));
 
+        // 💡 엣지 색상 밝기 상향 및 전역 투명도 적용 (점선/실선 유지)
         const link = g.append('g')
-          .attr('stroke', '#ccd4df') 
+          .attr('class', 'graph-link-group')
+          .attr('stroke', '#ccd4df') // 💡 점선 기본 밝기 상향 (가시성 증가)
           .selectAll('line')
           .data(links)
           .join('line')
-          .attr('stroke-dasharray', '5,5') 
+          .attr('stroke-dasharray', '5,5') // 주변 노드와의 연결이므로 점선으로 통일
           .attr('stroke-width', 1.5)
-          .style('stroke-opacity', linkOpacity); 
+          .style('stroke-opacity', linkOpacity); // 💡 초기 렌더링 투명도 연동
 
         const node = g.append('g')
           .selectAll('g')
@@ -297,12 +315,14 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           setSelectedNodeIds([]);
         });
 
+        // 💡 중심 노드 렌더링 (하얗게, 테두리 제거)
         const centerGroup = node.filter(d => d.isCenter);
         centerGroup.append('circle')
-          .attr('class', 'core-circle') // 💡 식별용 클래스 추가
+          .attr('class', 'core-node-circle')
           .attr('r', 45)
           .attr('fill', '#ffffff')
-          .attr('stroke-width', 0); 
+          .attr('filter', enableEffects ? 'url(#glow-core)' : 'none')
+          .attr('stroke-width', 0); // 테두리 없음
 
         centerGroup.append('text')
           .attr('class', 'core-title')
@@ -315,21 +335,25 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .attr('letter-spacing', '1px')
           .style('transition', 'opacity 0.2s ease-in-out');
 
+        // 💡 주변 노드 렌더링 (오로라 색상, 그라데이션, 테두리 제거)
         const publicGroup = node.filter(d => !d.isCenter);
         
         publicGroup.append('circle')
+          .attr('class', 'public-node-circle')
           .attr('class', d => `selection-ring selection-ring-${d.id}`)
           .attr('r', 24)
           .attr('fill', 'rgba(56, 189, 248, 0.15)')
           .attr('stroke', '#38bdf8')
           .attr('stroke-width', 3)
+          .attr('filter', enableEffects ? 'url(#glow-selected)' : 'none')
           .style('opacity', 0)
           .style('pointer-events', 'none');
 
         publicGroup.append('circle')
-          .attr('class', 'public-circle') // 💡 식별용 클래스 추가
           .attr('r', 16)
-          .attr('stroke-width', 0); 
+          .attr('fill', enableEffects ? 'url(#star-grad-public)' : NEW_NODE_COLOR)
+          .attr('filter', enableEffects ? 'url(#glow-public)' : 'none')
+          .attr('stroke-width', 0); // 테두리 없음
 
         publicGroup.append('text')
           .attr('class', 'public-title')
@@ -343,10 +367,12 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .style('opacity', 0)
           .style('transition', 'opacity 0.2s ease-in-out');
 
+        // 💡 [최적화] 렌더링 부하를 절반으로 줄이는 Tick 스로틀링
         let tickCount = 0;
 
         simulation.on('tick', () => {
           tickCount++;
+          // 홀수 프레임 스킵 (거의 멈췄을 땐 스킵 해제)
           if (tickCount % 2 !== 0 && simulation!.alpha() > 0.05) return;
 
           link
@@ -366,7 +392,9 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           }
         });
 
+        // 💡 시뮬레이션 참조 저장
         simulationRef.current = simulation;
+
         setLoading(false);
       } catch (err) {
         console.error("Expand graph error:", err);
@@ -377,31 +405,29 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
 
     return () => {
       if (simulationRef.current) {
-        simulationRef.current.on('tick', null); 
+        simulationRef.current.on('tick', null); // 💡 [메모리 누수 최적화] 좀비 리스너 제거
         simulationRef.current.stop();
       }
     };
-  // 💡 [핵심 수정] SVG 파괴를 막기 위해 enableEffects, linkOpacity 의존성 제거
-  }, [nodeId, originX, originY, prefetchedData]); 
+  }, [nodeId, originX, originY, prefetchedData]); // 💡 의존성 배열 유지 (리렌더 방지)
 
-  // 💡 [핵심 수정] 실시간 시각 효과(Glow & Gradient) 독립 업데이트 훅
+  // 💡 [수정] 실시간 선 밝기 업데이트 로직 (전체 렌더링 없이 DOM 속성만 조작)
+
   useEffect(() => {
     if (!containerRef.current) return;
     const svg = d3.select(containerRef.current);
     
-    svg.selectAll('.core-circle')
+    svg.selectAll('.core-node-circle')
        .attr('filter', enableEffects ? 'url(#glow-core)' : 'none');
        
-    svg.selectAll('.public-circle')
+    svg.selectAll('.public-node-circle')
        .attr('fill', enableEffects ? 'url(#star-grad-public)' : NEW_NODE_COLOR)
        .attr('filter', enableEffects ? 'url(#glow-public)' : 'none');
 
-    // selection-ring은 class를 선택하기 편하게 
     svg.selectAll('.selection-ring')
        .attr('filter', enableEffects ? 'url(#glow-selected)' : 'none');
   }, [enableEffects]);
 
-  // 💡 [핵심 수정] 실시간 선 밝기(Opacity) 독립 업데이트 훅
   useEffect(() => {
     if (containerRef.current) {
       d3.select(containerRef.current)
@@ -410,6 +436,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
     }
   }, [linkOpacity]);
 
+  // Sync D3 visual selection smoothly
   useEffect(() => {
     if (!containerRef.current) return;
     d3.select(containerRef.current)
