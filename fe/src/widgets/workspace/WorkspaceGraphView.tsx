@@ -10,6 +10,7 @@ interface GraphNodeData {
   noteId: string | null;
   title: string;
   isCore?: boolean;
+  visibility?: string;
 }
 
 interface GraphNode extends d3.SimulationNodeDatum {
@@ -18,7 +19,8 @@ interface GraphNode extends d3.SimulationNodeDatum {
   title: string;
   isCore?: boolean;
   colorType?: 'cyan' | 'orange';
-  isNew?: boolean; // 👈 이 줄을 추가하세요
+  isNew?: boolean;
+  visibility?: string;
 }
 
 interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
@@ -237,6 +239,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         isCore: data.isCore,
         colorType: idx % 2 === 0 ? 'cyan' : 'orange',
         isNew: isInitialRender.current ? false : !oldNode,
+        visibility: data.visibility,
         // Restore previous positions so graph doesn't reshuffle
         // New nodes spawn near the existing cluster center with slight random offset
         x: oldNode ? oldNode.x : (cx + (Math.random() - 0.5) * 30),
@@ -695,9 +698,20 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
               <span className="text-[16px]">ℹ️</span>
             </button>
             <button
-              className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
-              title="View Related Notes"
-              onClick={() => handleShowRelatedClick(selectedNodeId!)}
+              className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${
+                selectedNodeRef.current?.visibility === 'PRIVATE'
+                  ? 'bg-slate-800 border border-slate-600 text-slate-500 cursor-not-allowed opacity-50'
+                  : 'bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] hover:bg-slate-800 hover:border-blue-400 hover:scale-110 text-slate-200'
+              }`}
+              title={selectedNodeRef.current?.visibility === 'PRIVATE' ? '비공개 노트는 연관 탐색을 할 수 없습니다' : 'View Related Notes'}
+              onClick={(e) => {
+                if (selectedNodeRef.current?.visibility === 'PRIVATE') {
+                  e.preventDefault();
+                  return;
+                }
+                handleShowRelatedClick(selectedNodeId!);
+              }}
+              disabled={selectedNodeRef.current?.visibility === 'PRIVATE'}
             >
               <span className="text-[16px]">🌐</span>
             </button>
