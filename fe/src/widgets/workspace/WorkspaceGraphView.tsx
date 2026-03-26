@@ -162,11 +162,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
               } else {
                 // Failure: Scatter and return
                 setBigBangState(prev => ({ ...prev, phase: 'scattering' }));
-                zoomBehaviorRef.current.scaleExtent([0.1, 4]); // 💡 에러 났을 때 제한 복구
+                zoomBehaviorRef.current.scaleExtent([0.1, 2.5]);
               }
             }).catch(() => {
               setBigBangState(prev => ({ ...prev, phase: 'scattering' }));
-              zoomBehaviorRef.current.scaleExtent([0.1, 4]); // 💡 에러 났을 때 제한 복구
+              zoomBehaviorRef.current.scaleExtent([0.1, 2.5]);
             });
           });
         });
@@ -219,6 +219,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
         const width = containerRef.current.clientWidth;
         const height = containerRef.current.clientHeight;
+        // const targetK = Math.max(transformRef.current.k, 1.2);
         const targetK = 0.8;
 
         const centerTx = (width / 2) - node.x * targetK;
@@ -233,6 +234,9 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     } else if (!selectedNodeId) {
       // Deselect
       selectedNodeRef.current = null;
+      // We DO NOT clear multi-select here, because they have their own close handler.
+      // The user said selectedNodeId governs the graph, but multi-select is a separate mode 
+      // that bypasses the single selectedNodeId.
     }
   }, [selectedNodeId]);
 
@@ -272,11 +276,12 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         noteId: data.noteId,
         title: data.title,
         isCore: data.isCore,
-        clusterId: data.clusterId, 
+        clusterId: data.clusterId, // 👈 데이터 매핑 추가
         colorType: idx % 2 === 0 ? 'cyan' : 'orange',
         isNew: isInitialRender.current ? false : !oldNode,
         visibility: data.visibility,
         // Restore previous positions so graph doesn't reshuffle
+        // New nodes spawn near the existing cluster center with slight random offset
         x: oldNode ? oldNode.x : (cx + (Math.random() - 0.5) * 30),
         y: oldNode ? oldNode.y : (cy + (Math.random() - 0.5) * 30),
         vx: oldNode ? oldNode.vx : 0,
@@ -291,7 +296,6 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         selectedNodeRef.current = newNode;
       }
     }
-
     // Connect links based on backend edge data
     const noteIdToGraphId = new Map<string, string>();
     nodes.forEach(node => {
@@ -302,7 +306,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     const links: GraphLink[] = edgesData.map(edge => ({
       source: noteIdToGraphId.get(edge.sourceNoteId.toString()) ?? edge.sourceNoteId.toString(),
       target: noteIdToGraphId.get(edge.targetNoteId.toString()) ?? edge.targetNoteId.toString(),
-      type: edge.type 
+      type: edge.type // 👈 엣지 타입 추가
     }));
 
     const svg = d3.select(containerRef.current)
@@ -319,30 +323,35 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       const filter = defs.append("filter").attr("id", id).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
       filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
       const feMerge = filter.append("feMerge");
-      feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 👈 빛 레이어 1겹으로 최적화
+      feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 👈 빛 레이어 1겹으로 최적화 (성능 하락 방지)
       feMerge.append("feMergeNode").attr("in", "SourceGraphic");
     };
     createGlow("glow-core", "12");
     createGlow("glow-cyan", "6");
     createGlow("glow-orange", "6");
-    createGlow("glow-selected", "12"); 
+    createGlow("glow-selected", "12"); // Stronger glow for selection bubble
 
-    // 💡 토글과 무관하게 무조건 Radial Gradient Defs를 생성해 둡니다 (그래야 스위치 켤 때 바로 렌더링됨)
+    // 💡 클러스터 아이디별 동적 후광(Glow) 생성 (1겹으로 최적화)
     nodes.forEach(n => {
       if (n.clusterId != null) {
         const glowId = `glow-cluster-${n.clusterId}`;
         if (defs.select(`#${glowId}`).empty()) {
           const filter = defs.append("filter").attr("id", glowId).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
-          filter.append("feGaussianBlur").attr("stdDeviation", "10").attr("result", "coloredBlur"); 
+          filter.append("feGaussianBlur").attr("stdDeviation", "10").attr("result", "coloredBlur"); // 👈 10으로 범위 유지
           filter.append("feFlood").attr("flood-color", getClusterColor(n.clusterId)).attr("result", "glowColor");
           filter.append("feComposite").attr("in", "glowColor").attr("in2", "coloredBlur").attr("operator", "in").attr("result", "coloredBlur");
 
           const feMerge = filter.append("feMerge");
-          feMerge.append("feMergeNode").attr("in", "coloredBlur"); 
+          feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 👈 레이어 1겹 최적화
           feMerge.append("feMergeNode").attr("in", "SourceGraphic");
         }
+      }
+    });
 
-        const gradId = `star-grad-${n.clusterId}`;
+    // 💡 [새로운 효과] enableEffects가 켜져 있을 때 진짜 별처럼 보이게 하는 방사형 그라데이션(Radial Gradient)
+    if (enableEffects) {
+      nodes.forEach(n => {
+        const gradId = `star-grad-${n.clusterId ?? 'default'}`;
         if (defs.select(`#${gradId}`).empty()) {
           const color = getClusterColor(n.clusterId);
           const gradient = defs.append("radialGradient")
@@ -351,22 +360,25 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
             .attr("cy", "50%")
             .attr("r", "50%");
 
+          // 중앙은 하얗게 타오르고
           gradient.append("stop").attr("offset", "0%").attr("stop-color", "#ffffff");
           gradient.append("stop").attr("offset", "5%").attr("stop-color", "#ffffff");
+          // 중간은 클러스터 색상
           gradient.append("stop").attr("offset", "35%").attr("stop-color", color);
+          // 바깥쪽은 색상이 퍼지면서 투명해짐
           gradient.append("stop").attr("offset", "100%").attr("stop-color", "rgba(0,0,0,0)");
         }
-      }
-    });
+      });
+    }
 
     // Zoom container
     const g = svg.append('g');
 
     let zoomRafId: number | null = null; // 💡 [메모리 누수 최적화] 줌 이벤트 프레임 취소용
 
-    // Setup Zoom (💡 최대 줌 4배 제한)
+    // Setup Zoom
     const zoom = d3.zoom<SVGSVGElement, unknown>()
-      .scaleExtent([0.1, 4])
+      .scaleExtent([0.1, 2.5])
       .on('zoom', (event) => {
         g.attr('transform', event.transform);
         transformRef.current = event.transform;
@@ -412,20 +424,16 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .force('y', d3.forceY(height / 2).strength(0.03))
       .force('collide', d3.forceCollide<GraphNode>().radius(50));
 
-    // Draw Links
+    // Draw Links (💡 엣지 타입에 따른 색상 및 점선 적용)
     const link = g.append('g')
       .selectAll('line')
       .data(links)
       .join('line')
-      .attr('class', 'link-item')
-      .attr('stroke', (d) => {
-        if (d.type === 'MANUAL') return '#f87171'; 
-        if (d.type === 'AUTO') return '#38bdf8';   
-        return '#ccd4df';                          
-      })
-      .style('stroke-opacity', linkOpacity) // 💡 초기 렌더링 시 투명도 설정 적용
-      .attr('stroke-width', (d) => d.type === 'MANUAL' ? 2 : 1.5)
-      .attr('stroke-dasharray', (d) => d.type === 'AUTO' ? '5,5' : 'none')
+      .attr('class', 'link-item') // 👈 하이라이트 로직을 위해 클래스 추가
+      .attr('stroke', '#ccd4df')
+      .style('stroke-opacity', linkOpacity) // 💡 수정됨: 초기 렌더링 시 전역 설정의 밝기로 렌더링
+      .attr('stroke-width', (d) => d.type === 'AUTO' ? 2 : 1.5)
+      .attr('stroke-dasharray', (d) => d.type === 'MANUAL' ? '5,5' : 'none')
       .attr('x1', d => (d.source as GraphNode).x!)
       .attr('y1', d => (d.source as GraphNode).y!)
       .attr('x2', d => (d.target as GraphNode).x!)
@@ -447,6 +455,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .attr('fill', 'rgba(56, 189, 248, 0.15)') // Light sky blue fill
       .attr('stroke', '#38bdf8') // Bright sky blue outline
       .attr('stroke-width', 4)
+      // 글로우 효과는 항상 유지
       .attr('filter', 'url(#glow-selected)')
       .style('opacity', 0)
       .style('pointer-events', 'none');
@@ -475,7 +484,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .attr('r', (d: any) => d.isNew ? 0 : (d.isCore ? 35 : 12))
       .attr('fill', d => {
         if (d.isCore) return '#ffffff';
-        // 💡 초기 렌더링 시 전역 설정(enableEffects) 적용
+        // 💡 1 & 2. enableEffects가 켜져 있으면 방사형 그라데이션 적용, 꺼져 있으면 단색 클러스터 색상 적용
         if (enableEffects) {
           return `url(#star-grad-${d.clusterId ?? 'default'})`;
         } else {
@@ -483,12 +492,12 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         }
       })
       .attr('filter', d => {
-        // 💡 후광(Glow) 효과 적용 유무 (효과가 꺼지면 'none' 반환)
-        if (!enableEffects) return 'none';
+        // 💡 후광(Glow)은 항상 유지 (이펙트 설정과 무관)
         if (d.isCore) return 'url(#glow-core)';
         if (d.clusterId != null) return `url(#glow-cluster-${d.clusterId})`;
         return d.colorType === 'cyan' ? 'url(#glow-cyan)' : 'url(#glow-orange)';
       })
+      // 💡 테두리(stroke) 완전히 제거 (빛의 덩어리처럼 보이게)
       .attr('stroke-width', 0)
       // 💡 코어 노드에만 인라인 애니메이션 적용 (맥박 주기)
       .style('animation', d => d.isCore ? `corePulseAnim ${pulseFrequency}s ease-in-out infinite alternate` : 'none')
@@ -545,6 +554,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .attr('r', (d: any) => d.isCore ? 35 : 12)
       .attr('fill', (d: any) => {
         if (d.isCore) return '#ffffff';
+        // 등장 시에도 설정에 따라 색상/그라데이션 유지
         if (enableEffects) {
           return `url(#star-grad-${d.clusterId ?? 'default'})`;
         } else {
@@ -554,16 +564,16 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
     // Node Labels
     node.append('text')
-      .attr('class', d => `node-text node-text-${d.id}`) 
+      .attr('class', d => `node-text node-text-${d.id}`) // 💡 줌아웃 시 숨기기 위해 클래스 추가
       .attr('dy', d => d.isCore ? 55 : 28)
       .attr('text-anchor', 'middle')
       .text(d => d.title.length > 20 ? d.title.substring(0, 20) + '...' : d.title)
-      .attr('fill', '#cbd5e1') 
+      .attr('fill', '#cbd5e1') // slate-300
       .attr('font-size', d => d.isCore ? '13px' : '11px')
       .attr('font-weight', d => d.isCore ? '700' : '400')
       .attr('letter-spacing', '0.5px')
       .style('opacity', transformRef.current.k < 0.6 ? 0 : 1)
-      .style('user-select', 'none') 
+      .style('user-select', 'none') // 👈 드래그/선택 방지 추가
       .style('pointer-events', 'none');
 
     svg.on('click', () => {
@@ -601,21 +611,25 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       }
     });
 
-    // Handle container resize
+    // Handle container resize (e.g. sidebar toggle)
     const resizeObserver = new ResizeObserver((entries) => {
       if (!entries.length || !containerRef.current) return;
       const { width: newWidth, height: newHeight } = entries[0].contentRect;
 
+      // Update SVG viewBox to prevent scaling distortion
       svg.attr('viewBox', [0, 0, newWidth, newHeight]);
 
+      // Update force centers so graph glides to new center
       simulation.force('center', d3.forceCenter(newWidth / 2, newHeight / 2));
       simulation.force('x', d3.forceX(newWidth / 2).strength(0.03));
       simulation.force('y', d3.forceY(newHeight / 2).strength(0.03));
 
+      // Gently restart simulation if it was stopped
       if (simulation.alpha() < 0.1) {
         simulation.alpha(0.3).restart();
       }
 
+      // Immediately sync orbit position during resize frame
       if (selectedNodeRef.current && planetWrapperRef.current) {
         const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
         const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
@@ -626,6 +640,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     });
 
     resizeObserver.observe(containerRef.current);
+
+    // Save simulation instance to extract positions on next update
     simulationRef.current = simulation;
 
     if (nodesData.length > 0) {
@@ -635,48 +651,24 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     // Cleanup
     return () => {
       resizeObserver.disconnect();
-      simulation.on('tick', null); 
+      simulation.on('tick', null); // 💡 [메모리 누수 최적화] 좀비 리스너 제거
       simulation.stop();
     };
-  // 💡 [핵심 수정] SVG가 파괴(리렌더링)되는 렉 현상을 막기 위해 enableEffects, linkOpacity 의존성 제거
-  }, [nodesHash, edgesHash]); 
-
-
-  // 💡 [핵심 수정] 실시간 시각 효과(Glow & Gradient) 독립 업데이트 로직
-  useEffect(() => {
-    if (!containerRef.current) return;
-    d3.select(containerRef.current)
-      .selectAll('.node-circle')
-      .attr('fill', (d: any) => {
-        if (d.isCore) return '#ffffff';
-        return enableEffects ? `url(#star-grad-${d.clusterId ?? 'default'})` : getClusterColor(d.clusterId);
-      })
-      .attr('filter', (d: any) => {
-        if (!enableEffects) return 'none'; // 효과 끄면 후광 즉시 사라짐
-        if (d.isCore) return 'url(#glow-core)';
-        if (d.clusterId != null) return `url(#glow-cluster-${d.clusterId})`;
-        return d.colorType === 'cyan' ? 'url(#glow-cyan)' : 'url(#glow-orange)';
-      });
-  }, [enableEffects]);
-
-  // 💡 [핵심 수정] 실시간 선 밝기 업데이트 로직 (전체 렌더링 없이 DOM 속성만 즉각 조작)
-  useEffect(() => {
-    if (containerRef.current) {
-      d3.select(containerRef.current)
-        .selectAll('.link-item')
-        .style('stroke-opacity', linkOpacity);
-    }
-  }, [linkOpacity]);
-
+  }, [nodesHash, enableEffects, linkOpacity]); // 💡 수정됨: 여기서 전역 상태(linkOpacity)를 추가
 
   // 💡 실시간 척력(중력) 업데이트 (그래프 리렌더링 없이 부드럽게 간격만 조절)
   useEffect(() => {
     if (simulationRef.current) {
+      // 1. 척력 업데이트 (최적화 옵션 theta 1.5 유지)
       simulationRef.current.force('charge', d3.forceManyBody().strength(repulsionStrength).theta(1.5));
+
+      // 2. 💡 엣지 길이 실시간 업데이트
       const linkForce = simulationRef.current.force('link') as d3.ForceLink<GraphNode, GraphLink>;
       if (linkForce) {
-        linkForce.distance(Math.abs(repulsionStrength) * 0.3); 
+        linkForce.distance(Math.abs(repulsionStrength) * 0.3); // 척력이 세지면 선도 같이 길어짐
       }
+
+      // 부드럽게 다시 자리 잡기 시작
       simulationRef.current.alpha(0.3).restart();
     }
   }, [repulsionStrength]);
@@ -691,7 +683,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     }
   }, [pulseFrequency]);
 
-  // 💡 [버그 픽스 완료] 노드를 클릭하거나 선택 해제할 때 데이터가 비어있는지 확인(방어 코드)하고, 투명도를 설정값으로 복구합니다.
+  // Sync D3 visual selection state smoothly without re-rendering SVG
   useEffect(() => {
     if (!containerRef.current) return;
 
@@ -705,6 +697,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
         if (sNoteId === selectedNodeId || tNoteId === selectedNodeId) {
           const neighborNoteId = sNoteId === selectedNodeId ? tNoteId : sNoteId;
+          // Map back to the exact graph ID (id) using nodesData
           const neighborNode = nodesData.find(n => n.noteId === neighborNoteId);
           if (neighborNode) {
             neighbors.add(neighborNode.id);
@@ -715,71 +708,67 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
 
     const svg = d3.select(containerRef.current);
 
+    // 1. Update the glowing blue aura behind nodes
     svg.selectAll('.selection-bubble')
       .transition()
       .duration(300)
-      .ease(d3.easeBackOut.overshoot(1.5)) 
+      .ease(d3.easeBackOut.overshoot(1.5)) // Bouncy pop-out effect
       .style('opacity', (d: any) => {
-        if (!d || d.isCore) return 0; // 👈 방어 코드
+        if (d.isCore) return 0;
         const isSel = isMultiSelectMode
           ? multiSelectedNodeIds.includes(d.id)
           : selectedNodeId === d.id;
         return isSel ? 1 : 0;
       })
       .attr('r', (d: any) => {
-        if (!d || d.isCore) return 0; // 👈 방어 코드
+        if (d.isCore) return 0;
         const isSel = isMultiSelectMode
           ? multiSelectedNodeIds.includes(d.id)
           : selectedNodeId === d.id;
-        return isSel ? 22 : 0; 
+        return isSel ? 22 : 0; // Expand from center natively
       });
 
+    // 2. Highlight selected node + neighbors, dim others
     svg.selectAll('.node-group')
       .transition()
       .duration(300)
       .style('opacity', (d: any) => {
-        if (!d) return 1; // 👈 방어 코드
         if (!isSelected) return 1;
+        // Robust ID check to handle both stable graph IDs and temp IDs
         const isSel = d.id === selectedNodeId || (d.noteId && d.noteId === selectedNodeId);
         const isTarget = isSel || neighbors.has(d.id);
         return isTarget ? 1 : 0.15;
       });
 
+    // 3. Highlight connected links, dim others
     svg.selectAll('.link-item')
       .transition()
       .duration(300)
       .style('stroke-opacity', (d: any) => {
-        if (!d) return linkOpacity; // 👈 방어 코드
-        
-        // 💡 하드코딩 버그 해결! 선택이 안 된 상태면 설정창의 밝기(linkOpacity) 값을 무조건 따름
-        if (!isSelected) return linkOpacity; 
-        
-        // 데이터가 없어서 터지는 현상을 막기 위해 옵셔널 체이닝(?.) 적용
-        const sId = (d.source as any)?.id || d.source;
-        const tId = (d.target as any)?.id || d.target;
+        if (!isSelected) return linkOpacity; // 💡 수정됨: 하드코딩된 0.6 대신 전역 상태(linkOpacity) 반환!
+        const sId = (d.source as any).id || d.source;
+        const tId = (d.target as any).id || d.target;
 
+        // Check if either side matches the selected node's graph ID or business ID
         const isRelated = sId === selectedNodeId || tId === selectedNodeId ||
-          (d.source as any)?.noteId === selectedNodeId ||
-          (d.target as any)?.noteId === selectedNodeId;
+          (d.source as any).noteId === selectedNodeId ||
+          (d.target as any).noteId === selectedNodeId;
 
         return isRelated ? 1 : 0.05;
       })
       .attr('stroke-width', (d: any) => {
-        if (!d) return 1.5; // 👈 방어 코드
-        if (!isSelected) return (d.type === 'MANUAL' ? 2 : 1.5);
-        
-        const sId = (d.source as any)?.id || d.source;
-        const tId = (d.target as any)?.id || d.target;
-        
+        if (!isSelected) return 1.5;
+        const sId = (d.source as any).id || d.source;
+        const tId = (d.target as any).id || d.target;
         const isRelated = sId === selectedNodeId || tId === selectedNodeId ||
-          (d.source as any)?.noteId === selectedNodeId ||
-          (d.target as any)?.noteId === selectedNodeId;
-          
+          (d.source as any).noteId === selectedNodeId ||
+          (d.target as any).noteId === selectedNodeId;
         return isRelated ? 3 : 1;
       });
 
-  }, [isMultiSelectMode, multiSelectedNodeIds, selectedNodeId, nodesHash, edgesHash, linkOpacity]); // 💡 의존성 배열 업데이트
+  }, [isMultiSelectMode, multiSelectedNodeIds, selectedNodeId, nodesHash, edgesHash, linkOpacity]); // 💡 수정됨: 의존성 배열에 linkOpacity 추가
 
+  // Drag behavior generator
   function drag(simulation: d3.Simulation<GraphNode, undefined>) {
     return d3.drag<SVGGElement, GraphNode>()
       .on('start', (event) => {
@@ -791,6 +780,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         event.subject.fx = event.x;
         event.subject.fy = event.y;
 
+        // Use selectedNodeRef instead of selectedNodeId to avoid React stale closure bug inside D3 boundary
         if (selectedNodeRef.current && selectedNodeRef.current.id === event.subject.id && planetWrapperRef.current) {
           const sx = transformRef.current.applyX(event.x);
           const sy = transformRef.current.applyY(event.y);
@@ -806,12 +796,14 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       });
   }
 
+  // Map selected graph node IDs to note IDs expected by business APIs.
   const validNoteIdsForBusiness = multiSelectedNodeIds
     .map(graphId => nodesData.find(n => n.id === graphId)?.noteId)
     .filter(Boolean) as string[];
 
   return (
     <div className="w-full h-full relative bg-transparent overflow-hidden">
+      {/* 💡 [메모리 누수 최적화] GPU 렌더링을 터트리는 filter: brightness 애니메이션을 제거하고, GPU 친화적인 scale과 opacity로만 펄스 효과 구현 */}
       <style>{`
         @keyframes corePulseAnim {
           0% { transform: scale(0.9); opacity: 0.7; }
@@ -819,8 +811,10 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         }
       `}</style>
 
+      {/* Container for SVG */}
       <div ref={containerRef} className="w-full h-full absolute inset-0 z-0"></div>
 
+      {/* Planet Menu for the currently selected node */}
       {selectedNodeId && (
         <div
           key={selectedNodeId}
@@ -835,6 +829,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
           } as React.CSSProperties}
         >
           {(() => {
+            // 💡 최신 nodesData에서 현재 선택된 노드의 최신 상태를 가져옴 (visibility 동기화용)
             const selectedNodeData = nodesData.find(n => n.id === (selectedNodeRef.current?.id || selectedNodeId));
             const isPrivate = selectedNodeData?.visibility === 'PRIVATE';
 
@@ -870,6 +865,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
                 rotation={105}
                 bounceDirection="BOTTOM"
               >
+                {/* Actions */}
                 <button
                   className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
                   title="Open Editor"
@@ -932,6 +928,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
                 >
                   <span className="text-[16px]">🗑️</span>
                 </button>
+                {/* Multi Select */}
                 <button
                   className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
                   title="다중 선택"
@@ -948,6 +945,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         </div>
       )}
 
+      {/* Big Bang Transition Overlay */}
       {bigBangState.phase !== 'hidden' && (
         <BigBangTransition
           phase={bigBangState.phase}
@@ -965,6 +963,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         />
       )}
 
+      {/* LLM Bottom Panel */}
       <LLMBottomPanel
         isVisible={!!selectedNodeId || isMultiSelectMode}
         isMultiSelectMode={isMultiSelectMode}
