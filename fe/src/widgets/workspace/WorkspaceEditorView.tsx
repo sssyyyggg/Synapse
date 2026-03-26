@@ -219,7 +219,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                 저장하기
               </button>
             )}
-            {!isReadOnly && onDeleteNote && note && (
+            {!isReadOnly && onDeleteNote && note && note.noteId >= 0 && (
               <button
                 onClick={async () => {
                   const confirmed = await useConfirmStore.getState().showConfirm("이 노트를 삭제하시겠습니까?");
