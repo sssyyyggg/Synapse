@@ -172,8 +172,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   const selectedNodeRef = useRef<GraphNode | null>(null);
   const transformRef = useRef<d3.ZoomTransform>(d3.zoomIdentity);
 
-  // 💡 성능 최적화: JSON.stringify 대신 가벼운 해시 생성 (ID 조인)
-  const nodesHash = React.useMemo(() => nodesData.map(n => n.id).join(','), [nodesData]);
+  // Rebuild the SVG when node identity or render-relevant metadata changes.
+  const nodesHash = React.useMemo(
+    () => nodesData.map(n => `${n.id}:${n.title}:${n.clusterId ?? 'null'}:${n.visibility ?? 'PRIVATE'}:${n.isCore ? 'core' : 'node'}`).join(','),
+    [nodesData]
+  );
   const edgesHash = React.useMemo(
     () => edgesData.map(e => `${e.sourceNoteId}-${e.targetNoteId}-${e.type ?? 'AUTO'}`).join(','),
     [edgesData]
@@ -648,7 +651,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       simulation.on('tick', null); // 💡 [메모리 누수 최적화] 좀비 리스너 제거
       simulation.stop();
     };
-  }, [nodesHash, enableEffects]); // 💡 여기서 전역 상태를 빼서 리렌더링 방지, enableEffects는 의존성에 추가
+  }, [nodesHash, edgesHash, enableEffects]); // Graph structure changes in edges must also trigger an SVG rebuild.
 
   // 💡 실시간 척력(중력) 업데이트 (그래프 리렌더링 없이 부드럽게 간격만 조절)
   useEffect(() => {
