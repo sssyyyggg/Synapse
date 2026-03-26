@@ -25,8 +25,11 @@ const WorkspacePage = () => {
   const [editorMode, setEditorMode] = useState<'hidden' | 'side' | 'full'>('hidden');
   const [openNoteIds, setOpenNoteIds] = useState<string[]>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
+  const [multiSelectedNodeIds, setMultiSelectedNodeIds] = useState<string[]>([]);
   const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number, prefetchedData?: any } | null>(null);
   const [expandedNodes, setExpandedNodes] = useState<{ core: any, others: any[] } | null>(null);
+  const [focusEvent, setFocusEvent] = useState<{ id: string, timestamp: number } | null>(null);
 
   const [openNotesData, setOpenNotesData] = useState<Record<string, NoteResponse>>({});
   const [originalNotesData, setOriginalNotesData] = useState<Record<string, NoteResponse>>({});
@@ -160,21 +163,20 @@ const WorkspacePage = () => {
     }
   };
 
-  const handleNoteSelect = async (noteIdStr: string, title?: string) => {
-    setSelectedNodeId(noteIdStr);
-
+  const handleNoteOpen = async (noteIdStr: string, title?: string) => {
     if (!openNoteIds.includes(noteIdStr)) {
       setOpenNoteIds(prev => [...prev, noteIdStr]);
     }
+    // 전환: 에디터를 열면 해당 탭을 활성 상태로 만듦
+    setActiveTab(noteIdStr);
 
-    // 만약 제목 정보가 있다면, API 로딩 전이라도 탭 바와 에디터에 즉시 표시되도록 임시 데이터 주입
     if (title && !openNotesData[noteIdStr]) {
       const placeholderNote: NoteResponse = {
         noteId: Number(noteIdStr),
         title: title,
         content: '내용을 불러오는 중...',
         categoryId: null,
-        visibility: 'PUBLIC', // 관련 노특 그래프에서 왔으므로 PUBLIC 가정
+        visibility: 'PRIVATE',
         isCore: false,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -195,6 +197,24 @@ const WorkspacePage = () => {
         console.error('Failed to fetch note detail', e);
       }
     }
+  };
+
+  const handleNoteSelect = async (noteIdStr: string, title?: string, isCtrl?: boolean) => {
+    setFocusEvent({ id: noteIdStr, timestamp: Date.now() });
+
+    if (isMultiSelectMode || isCtrl) {
+      setMultiSelectedNodeIds(prev => {
+        if (prev.includes(noteIdStr)) {
+          return prev.filter(id => id !== noteIdStr);
+        } else {
+          return [...prev, noteIdStr];
+        }
+      });
+      return;
+    }
+
+    setSelectedNodeId(noteIdStr);
+    setMultiSelectedNodeIds([noteIdStr]); // 단일 선택 시에도 하이라이트를 위해 리스트 업데이트
   };
 
   const handleTabClose = async (tabId: string, e: React.MouseEvent) => {
@@ -799,9 +819,13 @@ const WorkspacePage = () => {
         onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
         categories={sidebarCategories}
         onNoteSelect={handleNoteSelect}
+        onOpenEditor={handleNoteOpen}
         onRefresh={() => queryClient.invalidateQueries({ queryKey: ['categories'] })}
         onCreateNoteInCategory={handleCreateNoteInCategory}
         selectedNodeId={selectedNodeId}
+        focusEvent={focusEvent}
+        isMultiSelectMode={isMultiSelectMode}
+        multiSelectedNodeIds={multiSelectedNodeIds}
         onDeleteNote={async (noteId: number, title: string) => {
           const confirmed = await useConfirmStore.getState().showConfirm(`'${title}' 노트를 정말 삭제하시겠습니까?`);
           if (confirmed) {
@@ -849,6 +873,11 @@ const WorkspacePage = () => {
                   onManualDisconnect={handleManualDisconnect}
                   onLLMComplete={handleLLMComplete}
                   selectedNodeId={selectedNodeId}
+                  focusEvent={focusEvent}
+                  isMultiSelectMode={isMultiSelectMode}
+                  multiSelectedNodeIds={multiSelectedNodeIds}
+                  setIsMultiSelectMode={setIsMultiSelectMode}
+                  setMultiSelectedNodeIds={setMultiSelectedNodeIds}
                   onNodeFocus={setSelectedNodeId}
                   onDeleteSelected={handleBulkDeleteNotes}
                   onDeleteNode={async (noteIdStr, title) => {

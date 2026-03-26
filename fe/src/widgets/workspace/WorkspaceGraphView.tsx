@@ -36,30 +36,41 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
 interface WorkspaceGraphViewProps {
   nodesData: GraphNodeData[];
   edgesData?: { sourceNoteId: number; targetNoteId: number; type?: 'AUTO' | 'MANUAL' | 'CANDIDATE' }[]; // 👈 type 추가  
-  onNoteSelect: (noteId: string, title?: string) => void;
+  onNoteSelect: (noteId: string, title?: string, isCtrl?: boolean) => void;
   onShowRelated: (noteId: string, x?: number, y?: number, prefetchedData?: any) => void;
   onManualConnect?: (nodeIds: string[]) => void;
   onManualDisconnect?: (selectedNodeIds: string[]) => void;
   onLLMComplete?: (title: string, content: string, sourceNodeIds: string[]) => void;
   selectedNodeId: string | null;
+  focusEvent?: { id: string, timestamp: number } | null;
   onNodeFocus: (nodeId: string | null) => void;
   onDeleteNode?: (noteId: string, title?: string) => void;
   onDeleteSelected?: (selectedNodeIds: string[]) => void;
   onToggleVisibility?: (noteId: number, currentVis: string) => Promise<void>;
+  isMultiSelectMode: boolean;
+  multiSelectedNodeIds: string[];
+  setIsMultiSelectMode: (val: boolean) => void;
+  setMultiSelectedNodeIds: (ids: string[] | ((prev: string[]) => string[])) => void;
 }
 
-const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, onManualConnect, onManualDisconnect, onLLMComplete, selectedNodeId, onNodeFocus, onDeleteNode, onDeleteSelected, onToggleVisibility }) => {
+const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edgesData = [], onNoteSelect, onShowRelated, onManualConnect, onManualDisconnect, onLLMComplete, selectedNodeId, focusEvent, onNodeFocus, onDeleteNode, onDeleteSelected, onToggleVisibility, isMultiSelectMode, multiSelectedNodeIds, setIsMultiSelectMode, setMultiSelectedNodeIds }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
 
-  // Multi-select state
-  const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
-  const [multiSelectedNodeIds, setMultiSelectedNodeIds] = useState<string[]>([]);
   const [isUpdatingVisibility, setIsUpdatingVisibility] = useState(false);
 
   // Refs for tracking state inside D3 events without triggering re-renders
   const isMultiSelectModeRef = useRef(isMultiSelectMode);
+  const onNoteSelectRef = useRef(onNoteSelect);
   const multiSelectedNodeIdsRef = useRef(multiSelectedNodeIds);
+
+  // 💡 상태 초기화 로직 통합
+  const resetGraphState = () => {
+    selectedNodeRef.current = null;
+    setMultiSelectedNodeIds([]);
+    setIsMultiSelectMode(false);
+    onNodeFocus(null);
+  };
 
   // 💡 전역 설정 상태 가져오기 (척력, 맥박 주기, 시각 효과 토글)
   const { repulsionStrength, pulseFrequency, enableEffects } = useSettingsStore();
@@ -67,6 +78,10 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   useEffect(() => {
     isMultiSelectModeRef.current = isMultiSelectMode;
   }, [isMultiSelectMode]);
+
+  useEffect(() => {
+    onNoteSelectRef.current = onNoteSelect;
+  }, [onNoteSelect]);
 
   useEffect(() => {
     multiSelectedNodeIdsRef.current = multiSelectedNodeIds;
@@ -198,7 +213,9 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         // Only select internally if not in multi-select mode
         if (!isMultiSelectModeRef.current) {
           selectedNodeRef.current = node;
-          setMultiSelectedNodeIds([node.id]);
+          // 부모(WorkspacePage)와 동일하게 실제 noteId를 다중 선택 목록에 세팅하여 temp- ID 덮어쓰기 방지
+          const targetId = node.noteId || node.id;
+          setMultiSelectedNodeIds([targetId]);
 
           // Explicitly update PlanetWrapper immediately to show it during the transition
           setTimeout(() => {
@@ -211,11 +228,25 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
             }
           }, 0);
         }
+      }
+    } else if (!selectedNodeId) {
+      // Deselect
+      selectedNodeRef.current = null;
+    }
+  }, [selectedNodeId]);
 
+  // Sync incoming focusEvent to trigger camera move (Panning)
+  useEffect(() => {
+    if (!simulationRef.current || !containerRef.current || !svgSelectionRef.current || !zoomBehaviorRef.current) return;
+    if (!focusEvent) return;
+
+    const targetNodeId = focusEvent.id;
+    if (targetNodeId !== 'graph') {
+      const node = simulationRef.current.nodes().find(n => n.noteId === targetNodeId || n.id === targetNodeId);
+      if (node && node.x !== undefined && node.y !== undefined && !node.isCore) {
         const width = containerRef.current.clientWidth;
         const height = containerRef.current.clientHeight;
-        // const targetK = Math.max(transformRef.current.k, 1.2);
-        const targetK = 0.8;
+        const targetK = transformRef.current?.k || 0.8; // Maintain current zoom level, or default 0.8
 
         const centerTx = (width / 2) - node.x * targetK;
         const centerTy = (height / 2) - node.y * targetK;
@@ -226,14 +257,15 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
           .ease(d3.easeCubicOut)
           .call(zoomBehaviorRef.current.transform, d3.zoomIdentity.translate(centerTx, centerTy).scale(targetK));
       }
-    } else if (!selectedNodeId) {
-      // Deselect
-      selectedNodeRef.current = null;
-      // We DO NOT clear multi-select here, because they have their own close handler.
-      // The user said selectedNodeId governs the graph, but multi-select is a separate mode 
-      // that bypasses the single selectedNodeId.
     }
-  }, [selectedNodeId]);
+  }, [focusEvent]);
+
+  // 💡 컴포넌트 언마운트 시 상태 초기화 (다른 화면 이동 대응)
+  useEffect(() => {
+    return () => {
+      resetGraphState();
+    };
+  }, []);
 
 
   useEffect(() => {
@@ -499,40 +531,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         event.stopPropagation();
         if (d.isCore) return; // Ignore click on core
 
-        if (isMultiSelectModeRef.current) {
-          // Multi-select mode handling
-          setMultiSelectedNodeIds(prev => {
-            if (prev.includes(d.id)) {
-              return prev.filter(id => id !== d.id);
-            } else {
-              return [...prev, d.id];
-            }
-          });
-          return;
+        const targetId = d.noteId || d.id;
+        // Delegate: Single select (toggle), Multi-select, and FocusEvent issuing are handled by parent
+        if (onNoteSelectRef.current) {
+          onNoteSelectRef.current(targetId, d.title, event.ctrlKey || event.metaKey);
         }
-
-        // Toggle OFF if clicking the same currently selected node
-        if (selectedNodeRef.current && selectedNodeRef.current.id === d.id) {
-          selectedNodeRef.current = null;
-          onNodeFocus(null);
-          setMultiSelectedNodeIds([]);
-          return;
-        }
-
-        selectedNodeRef.current = d;
-        onNodeFocus(d.noteId || d.id);
-        setMultiSelectedNodeIds([d.id]);
-
-        // Set initial position
-        setTimeout(() => {
-          if (planetWrapperRef.current) {
-            const sx = transformRef.current.applyX(d.x!);
-            const sy = transformRef.current.applyY(d.y!);
-            planetWrapperRef.current.style.left = `${sx - 25}px`;
-            planetWrapperRef.current.style.top = `${sy - 25}px`;
-            planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
-          }
-        }, 0);
       });
 
     // 👇 3. 새 노드 본체 통통 튀며 등장(Bounce)하는 애니메이션
@@ -571,10 +574,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .style('pointer-events', 'none');
 
     svg.on('click', () => {
-      selectedNodeRef.current = null;
-      onNodeFocus(null);
-      setIsMultiSelectMode(false);
-      setMultiSelectedNodeIds([]);
+      resetGraphState();
     });
 
     // 💡 [최적화] 렌더링 부하를 절반으로 줄이는 Tick 스로틀링
@@ -709,16 +709,18 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       .ease(d3.easeBackOut.overshoot(1.5)) // Bouncy pop-out effect
       .style('opacity', (d: any) => {
         if (d.isCore) return 0;
+        const targetId = d.noteId || d.id;
         const isSel = isMultiSelectMode
-          ? multiSelectedNodeIds.includes(d.id)
-          : selectedNodeId === d.id;
+          ? multiSelectedNodeIds.includes(targetId)
+          : selectedNodeId === targetId;
         return isSel ? 1 : 0;
       })
       .attr('r', (d: any) => {
         if (d.isCore) return 0;
+        const targetId = d.noteId || d.id;
         const isSel = isMultiSelectMode
-          ? multiSelectedNodeIds.includes(d.id)
-          : selectedNodeId === d.id;
+          ? multiSelectedNodeIds.includes(targetId)
+          : selectedNodeId === targetId;
         return isSel ? 22 : 0; // Expand from center natively
       });
 
@@ -791,8 +793,12 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   }
 
   // Map selected graph node IDs to note IDs expected by business APIs.
+  // multiSelectedNodeIds에는 이미 d.noteId || d.id 형태의 유효한 문자열 ID가 들어있으므로, 안전하게 존재하는지만 확인합니다.
   const validNoteIdsForBusiness = multiSelectedNodeIds
-    .map(graphId => nodesData.find(n => n.id === graphId)?.noteId)
+    .map(graphId => {
+      const node = nodesData.find(n => n.noteId === graphId || n.id === graphId);
+      return node ? node.noteId : null;
+    })
     .filter(Boolean) as string[];
 
   return (
@@ -809,7 +815,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       <div ref={containerRef} className="w-full h-full absolute inset-0 z-0"></div>
 
       {/* Planet Menu for the currently selected node */}
-      {selectedNodeId && (
+      {selectedNodeId && selectedNodeRef.current && !isMultiSelectMode && (
         <div
           key={selectedNodeId}
           ref={planetWrapperRef}
@@ -846,9 +852,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
                     className="w-[50px] h-[50px] rounded-full opacity-0 cursor-pointer"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onNodeFocus(null);
-                      selectedNodeRef.current = null;
-                      setMultiSelectedNodeIds([]);
+                      resetGraphState();
                     }}
                   />
                 }
@@ -965,10 +969,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         onDeleteAll={() => {
           if (onDeleteSelected && validNoteIdsForBusiness.length > 0) {
             onDeleteSelected(validNoteIdsForBusiness);
-            setMultiSelectedNodeIds([]);
-            setIsMultiSelectMode(false);
-            onNodeFocus(null);
-            selectedNodeRef.current = null;
+            resetGraphState();
           }
         }}
         onManualConnect={() => {
@@ -984,19 +985,13 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         existingEdges={edgesData}
         onClearAll={() => setMultiSelectedNodeIds([])}
         onCancelMode={() => {
-          setIsMultiSelectMode(false);
-          setMultiSelectedNodeIds([]);
-          onNodeFocus(null);
-          selectedNodeRef.current = null;
+          resetGraphState();
         }}
         onSendComplete={(prompt, answer) => {
           if (onLLMComplete) {
             onLLMComplete(prompt, answer, validNoteIdsForBusiness);
           }
-          setMultiSelectedNodeIds([]);
-          setIsMultiSelectMode(false);
-          onNodeFocus(null);
-          selectedNodeRef.current = null;
+          resetGraphState();
         }}
       />
     </div>
