@@ -45,6 +45,9 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
   const transformRef = useRef<d3.ZoomTransform>(d3.zoomIdentity);
   const svgSelectionRef = useRef<any>(null);
 
+  // 💡 [버그 픽스] 설정 변경 시 물리 엔진 재시작에 필요한 참조 추가
+  const simulationRef = useRef<d3.Simulation<GraphNode, undefined> | null>(null);
+
   // 💡 첫 렌더링(애니메이션) 여부 판별용 Ref 추가
   const isInitialRender = useRef<boolean>(true);
 
@@ -91,16 +94,35 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         const cx = originX !== undefined ? originX : (width / 2);
         const cy = originY !== undefined ? originY : (height / 2);
 
+        // 💡 [버그 픽스] 설정 변경 시 노드들이 중앙에서 다시 폭발하며 줌아웃되는 현상을 막기 위해 이전 좌표 저장
+        const oldNodesMap = new Map<string, GraphNode>();
+        if (simulationRef.current) {
+          simulationRef.current.nodes().forEach(oldNode => {
+            oldNodesMap.set(oldNode.id, oldNode);
+          });
+        }
+
         d3.select(containerRef.current!).select("svg").remove();
 
         const nodes: GraphNode[] = (responseData.nodes || [])
           .filter((n: any) => n && n.noteId != null)
-          .map((n) => ({
-            id: n.noteId.toString(),
-            isCenter: n.noteId.toString() === nodeId,
-            title: n.title,
-            ...(n.noteId.toString() === nodeId && { fx: cx, fy: cy })
-          }));
+          .map((n: any) => {
+            const idStr = n.noteId.toString();
+            const isCenter = idStr === nodeId;
+            const oldNode = oldNodesMap.get(idStr);
+            
+            return {
+              id: idStr,
+              isCenter,
+              title: n.title,
+              // 💡 이전 좌표가 있으면 유지하여 폭발(줌아웃) 현상 방지
+              x: oldNode ? oldNode.x : (isCenter ? cx : cx + (Math.random() - 0.5) * 30),
+              y: oldNode ? oldNode.y : (isCenter ? cy : cy + (Math.random() - 0.5) * 30),
+              vx: oldNode ? oldNode.vx : 0,
+              vy: oldNode ? oldNode.vy : 0,
+              ...(isCenter && { fx: cx, fy: cy })
+            };
+          });
         
         const nodeIdSet = new Set(nodes.map(n => n.id));
 
@@ -232,15 +254,15 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .force('charge', d3.forceManyBody().strength(-400).theta(1.5)) // 💡 [최적화] Barnes-Hut 오차 범위 완화
           .force('collide', d3.forceCollide().radius(d => (d as GraphNode).isCenter ? 75 : 40));
 
-        // 💡 엣지 색상 은은한 회색 통일 + 전역 선 밝기(linkOpacity) 적용
+        // 💡 엣지 색상 밝기 상향 및 전역 투명도 적용 (점선/실선 유지)
         const link = g.append('g')
-          .attr('stroke', 'rgba(148, 163, 184, 0.4)')
+          .attr('stroke', '#ccd4df') // 💡 점선 기본 밝기 상향 (가시성 증가)
           .selectAll('line')
           .data(links)
           .join('line')
           .attr('stroke-dasharray', '5,5') // 주변 노드와의 연결이므로 점선으로 통일
           .attr('stroke-width', 1.5)
-          .style('stroke-opacity', linkOpacity); // 💡 초기 렌더링 시 투명도 설정 적용
+          .style('stroke-opacity', linkOpacity); // 💡 초기 렌더링 투명도 연동
 
         const node = g.append('g')
           .selectAll('g')
@@ -367,6 +389,9 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           }
         });
 
+        // 💡 시뮬레이션 참조 저장
+        simulationRef.current = simulation;
+
         setLoading(false);
       } catch (err) {
         console.error("Expand graph error:", err);
@@ -376,9 +401,9 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
     initGraph();
 
     return () => {
-      if (simulation) {
-        simulation.on('tick', null); // 💡 [메모리 누수 최적화] 좀비 리스너 제거
-        simulation.stop();
+      if (simulationRef.current) {
+        simulationRef.current.on('tick', null); // 💡 [메모리 누수 최적화] 좀비 리스너 제거
+        simulationRef.current.stop();
       }
     };
   }, [nodeId, originX, originY, enableEffects, prefetchedData]); // 💡 의존성 배열 유지 (리렌더 방지)
