@@ -9,6 +9,7 @@ interface RelatedNotesGraphViewProps {
   nodeId: string;
   originX?: number;
   originY?: number;
+  prefetchedData?: any; // Added to avoid white screen loading
   onBack: () => void;
   onAppendComplete?: () => void;
   onDataLoaded?: (core: any, publicNotes: any[]) => void;
@@ -26,7 +27,7 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
   target: string | GraphNode;
 }
 
-const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, originX, originY, onBack, onAppendComplete, onDataLoaded, onNoteSelect }) => {
+const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, originX, originY, prefetchedData, onBack, onAppendComplete, onDataLoaded, onNoteSelect }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
 
@@ -58,10 +59,15 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
 
     let simulation: d3.Simulation<GraphNode, undefined> | null = null;
     
-    setLoading(true);
-    expandGraph({ baseNoteId: Number(nodeId) })
-      .then(res => {
-        const responseData = res.data;
+    const initGraph = async () => {
+      setLoading(true);
+      try {
+        let responseData = prefetchedData;
+        if (!responseData) {
+          const res = await expandGraph({ baseNoteId: Number(nodeId) });
+          responseData = res.data;
+        }
+
         if (!responseData || !responseData.nodes || responseData.nodes.length === 0) {
            console.error("No node data returned");
            setLoading(false);
@@ -113,31 +119,27 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         svgSelectionRef.current = svg;
         const defs = svg.append("defs");
 
-        // 💡 1. 더 강렬한 빛 (3레이어 중첩)
-        const createGlow = (id: string, stdDeviation: string = "15") => {
+        // 💡 1. 렌더링 성능을 위해 feMergeNode 깊이 최소화
+        const createGlow = (id: string, stdDeviation: string = "12") => {
           const filter = defs.append("filter").attr("id", id).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
           filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
           const feMerge = filter.append("feMerge");
-          feMerge.append("feMergeNode").attr("in", "coloredBlur");
-          feMerge.append("feMergeNode").attr("in", "coloredBlur");
-          feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 3겹
+          feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 1겹
           feMerge.append("feMergeNode").attr("in", "SourceGraphic");
         };
         
-        createGlow("glow-core", "18");
-        createGlow("glow-selected", "15");
+        createGlow("glow-core", "12");
+        createGlow("glow-selected", "12");
 
         // 주변 노드용 오로라 글로우
         if (defs.select(`#glow-public`).empty()) {
           const filter = defs.append("filter").attr("id", "glow-public").attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
-          filter.append("feGaussianBlur").attr("stdDeviation", "15").attr("result", "coloredBlur");
+          filter.append("feGaussianBlur").attr("stdDeviation", "12").attr("result", "coloredBlur");
           filter.append("feFlood").attr("flood-color", NEW_NODE_COLOR).attr("result", "glowColor");
           filter.append("feComposite").attr("in", "glowColor").attr("in2", "coloredBlur").attr("operator", "in").attr("result", "coloredBlur");
           
           const feMerge = filter.append("feMerge");
-          feMerge.append("feMergeNode").attr("in", "coloredBlur");
-          feMerge.append("feMergeNode").attr("in", "coloredBlur");
-          feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 3겹
+          feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 1겹
           feMerge.append("feMergeNode").attr("in", "SourceGraphic");
         }
 
@@ -166,12 +168,14 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
             g.attr('transform', event.transform);
             transformRef.current = event.transform;
 
-            // 💡 줌아웃 시 글자 숨김 통일
+            // 💡 줌아웃 시 글자 숨김 통일 (raf 활용)
             const currentScale = event.transform.k;
-            g.selectAll('.public-title')
-              .style('opacity', currentScale < 0.6 ? 0 : 1);
-            g.selectAll('.core-title')
-              .style('opacity', currentScale < 0.6 ? 0 : 1);
+            requestAnimationFrame(() => {
+              g.selectAll('.public-title')
+                .style('opacity', currentScale < 0.6 ? 0 : 1);
+              g.selectAll('.core-title')
+                .style('opacity', currentScale < 0.6 ? 0 : 1);
+            });
 
             if (planetWrapperRef.current && selectedNodeRef.current) {
               const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
@@ -335,16 +339,17 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         });
 
         setLoading(false);
-      })
-      .catch(err => {
+      } catch (err) {
         console.error("Expand graph error:", err);
         setLoading(false);
-      });
+      }
+    };
+    initGraph();
 
     return () => {
       if (simulation) simulation.stop();
     };
-  }, [nodeId, originX, originY, enableEffects]); // 💡 enableEffects 의존성 추가
+  }, [nodeId, originX, originY, enableEffects, prefetchedData]); // 💡 enableEffects 의존성 추가
 
   // Sync D3 visual selection smoothly
   useEffect(() => {

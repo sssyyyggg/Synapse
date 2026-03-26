@@ -37,7 +37,7 @@ interface WorkspaceGraphViewProps {
   nodesData: GraphNodeData[];
   edgesData?: { sourceNoteId: number; targetNoteId: number; type?: 'AUTO' | 'MANUAL' | 'CANDIDATE' }[]; // 👈 type 추가
   onNoteSelect: (noteId: string) => void;
-  onShowRelated: (noteId: string, x?: number, y?: number) => void;
+  onShowRelated: (noteId: string, x?: number, y?: number, prefetchedData?: any) => void;
 
   onManualConnect?: (nodeIds: string[]) => void;
   onManualDisconnect?: (selectedNodeIds: string[]) => void;
@@ -75,7 +75,15 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
   const zoomBehaviorRef = useRef<any>(null);
   const simulationRef = useRef<d3.Simulation<GraphNode, undefined> | null>(null);
 
-  const [bigBangState, setBigBangState] = useState<{ active: boolean, x?: number, y?: number, localX?: number, localY?: number, nodeId?: string }>({ active: false });
+  const [bigBangState, setBigBangState] = useState<{
+    phase: 'hidden' | 'gathering' | 'exploding' | 'scattering',
+    x?: number,
+    y?: number,
+    localX?: number,
+    localY?: number,
+    nodeId?: string,
+    prefetchedData?: any
+  }>({ phase: 'hidden' });
 
   const handleShowRelatedClick = (nodeId: string) => {
     if (selectedNodeRef.current && transformRef.current && containerRef.current && svgSelectionRef.current && zoomBehaviorRef.current) {
@@ -131,14 +139,29 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
             .duration(1200)
             .style('opacity', 0);
 
-          // Trigger the BigBangTransition overlay exactly at the screen center
+          // Trigger the BigBangTransition gathering phase exactly at the screen center
           setBigBangState({
-            active: true,
+            phase: 'gathering',
             x: rect.left + centerX,
             y: rect.top + centerY,
             localX: centerX,
             localY: centerY,
             nodeId
+          });
+
+          // Begin fetching related notes safely during the gathering animation
+          import('@/shared/api/graph').then(({ expandGraph }) => {
+            expandGraph({ baseNoteId: Number(nodeId) }).then(res => {
+              if (res.success && res.data && res.data.nodes?.length > 0) {
+                // Success: Explode and pass data
+                setBigBangState(prev => ({ ...prev, phase: 'exploding', prefetchedData: res.data }));
+              } else {
+                // Failure: Scatter and return
+                setBigBangState(prev => ({ ...prev, phase: 'scattering' }));
+              }
+            }).catch(() => {
+              setBigBangState(prev => ({ ...prev, phase: 'scattering' }));
+            });
           });
         });
     }
@@ -273,14 +296,12 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     // Define Glow Filters
     const defs = svg.append("defs");
 
-    // 💡 3. 후광(Glow)은 항상 유지 (feMergeNode 중복으로 레이어 추가하여 더 진하게)
+    // 💡 3. 성능을 위해 feMergeNode 계층을 1겹으로 줄인 후광(Glow)
     const createGlow = (id: string, stdDeviation: string = "12") => {
       const filter = defs.append("filter").attr("id", id).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
       filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
       const feMerge = filter.append("feMerge");
-      feMerge.append("feMergeNode").attr("in", "coloredBlur");
-      feMerge.append("feMergeNode").attr("in", "coloredBlur");
-      feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 👈 빛 레이어 추가 (더 진하게)
+      feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 👈 빛 레이어 1겹으로 최적화 (성능 하락 방지)
       feMerge.append("feMergeNode").attr("in", "SourceGraphic");
     };
     createGlow("glow-core", "12");
@@ -288,20 +309,18 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
     createGlow("glow-orange", "6");
     createGlow("glow-selected", "12"); // Stronger glow for selection bubble
 
-    // 💡 클러스터 아이디별 동적 후광(Glow) 생성 (더 진하게 적용, 항상 유지)
+    // 💡 클러스터 아이디별 동적 후광(Glow) 생성 (1겹으로 최적화)
     nodes.forEach(n => {
       if (n.clusterId != null) {
         const glowId = `glow-cluster-${n.clusterId}`;
         if (defs.select(`#${glowId}`).empty()) {
           const filter = defs.append("filter").attr("id", glowId).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
-          filter.append("feGaussianBlur").attr("stdDeviation", "10").attr("result", "coloredBlur"); // 👈 10으로 범위 증가
+          filter.append("feGaussianBlur").attr("stdDeviation", "10").attr("result", "coloredBlur"); // 👈 10으로 범위 유지
           filter.append("feFlood").attr("flood-color", getClusterColor(n.clusterId)).attr("result", "glowColor");
           filter.append("feComposite").attr("in", "glowColor").attr("in2", "coloredBlur").attr("operator", "in").attr("result", "coloredBlur");
 
           const feMerge = filter.append("feMerge");
-          feMerge.append("feMergeNode").attr("in", "coloredBlur");
-          feMerge.append("feMergeNode").attr("in", "coloredBlur");
-          feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 👈 빛 레이어 추가 (더 진하게)
+          feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 👈 레이어 1겹 최적화
           feMerge.append("feMergeNode").attr("in", "SourceGraphic");
         }
       }
@@ -340,11 +359,13 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
         g.attr('transform', event.transform);
         transformRef.current = event.transform;
 
-        // 💡 1. 줌아웃 시 제목 숨기기
+        // 💡 1. 줌아웃 시 제목 숨기기 (requestAnimationFrame으로 쓰로틀링하여 DOM 렌더링 렉 최소화)
         const currentScale = event.transform.k;
-        g.selectAll('.node-text')
-          .style('opacity', currentScale < 0.6 ? 0 : 1)
-          .style('transition', 'opacity 0.2s ease');
+        requestAnimationFrame(() => {
+          g.selectAll('.node-text')
+            .style('opacity', currentScale < 0.6 ? 0 : 1)
+            .style('transition', 'opacity 0.2s ease');
+        });
 
         // Update planet position if it's open
         if (planetWrapperRef.current && selectedNodeRef.current) {
@@ -807,8 +828,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
             </button>
             <button
               className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${selectedNodeRef.current?.visibility === 'PRIVATE'
-                  ? 'bg-slate-800 border border-slate-600 text-slate-500 cursor-not-allowed opacity-50'
-                  : 'bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] hover:bg-slate-800 hover:border-blue-400 hover:scale-110 text-slate-200'
+                ? 'bg-slate-800 border border-slate-600 text-slate-500 cursor-not-allowed opacity-50'
+                : 'bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] hover:bg-slate-800 hover:border-blue-400 hover:scale-110 text-slate-200'
                 }`}
               title={selectedNodeRef.current?.visibility === 'PRIVATE' ? '비공개 노트는 연관 탐색을 할 수 없습니다' : 'View Related Notes'}
               onClick={(e) => {
@@ -849,19 +870,19 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({ nodesData, edge
       )}
 
       {/* Big Bang Transition Overlay */}
-      {bigBangState.active && (
+      {bigBangState.phase !== 'hidden' && (
         <BigBangTransition
-          isActive={true}
+          phase={bigBangState.phase}
           originX={bigBangState.x}
           originY={bigBangState.y}
           onAnimationTriggerNavigate={() => {
             if (bigBangState.nodeId) {
-              onShowRelated(bigBangState.nodeId, bigBangState.localX, bigBangState.localY);
+              onShowRelated(bigBangState.nodeId, bigBangState.localX, bigBangState.localY, bigBangState.prefetchedData);
               selectedNodeRef.current = null;
             }
           }}
           onAnimationComplete={() => {
-            setBigBangState({ active: false });
+            setBigBangState({ phase: 'hidden' });
           }}
         />
       )}
