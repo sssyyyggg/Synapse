@@ -72,7 +72,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
         editor.commands.setContent(note.content, { emitUpdate: false });
       }
     }
-  }, [note?.noteId, editor]);
+  }, [note?.noteId, note?.content, note?.title, editor]);
 
 
   useEffect(() => {
