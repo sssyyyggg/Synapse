@@ -112,7 +112,7 @@ interface WorkspaceSidebarProps {
   isOpen: boolean;
   onToggle: () => void;
   categories: CategoryNoteResponse[];
-  onNoteSelect: (noteId: string, title?: string) => void;
+  onNoteSelect: (noteId: string, title?: string, options?: { isCtrl?: boolean, shouldFocusGraph?: boolean, shouldOpenEditor?: boolean } | boolean) => void;
   onOpenEditor?: (noteId: string, title?: string) => void;
   onRefresh: () => void;
   onCreateNoteInCategory: (categoryId: number | null) => void;
@@ -518,7 +518,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                       <DraggableNote
                         key={note.noteId}
                         note={note}
-                        onSelect={() => onNoteSelect(note.noteId.toString(), note.title)}
+                        onSelect={() => onNoteSelect(note.noteId.toString(), note.title, { shouldOpenEditor: true })}
                         onDoubleClick={() => onOpenEditor && onOpenEditor(note.noteId.toString(), note.title)}
                         onDelete={() => onDeleteNote(note.noteId, note.title)}
                         onToggleVisibility={handleToggleVisibility}

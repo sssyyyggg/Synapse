@@ -4,7 +4,7 @@ import { getPublicNotes, type NoteResponse } from '../../shared/api/note';
 import { FiSearch, FiX } from 'react-icons/fi';
 
 interface GlobalSearchBarProps {
-  onNoteSelect: (noteId: string, title?: string, shouldFocusGraph?: boolean) => void;
+  onNoteSelect: (noteId: string, title?: string, options?: { isCtrl?: boolean, shouldFocusGraph?: boolean, shouldOpenEditor?: boolean } | boolean) => void;
   onAppend: (noteId: number) => void;
 }
 
@@ -58,13 +58,13 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
     <div 
       ref={containerRef} 
       onMouseDown={(e) => e.stopPropagation()}
-      className="absolute top-0 h-10 left-1/2 -translate-x-1/2 z-[100] w-full max-w-sm px-4 flex items-center justify-center select-none"
+      className="absolute top-12 left-1/2 -translate-x-1/2 z-[100] w-full max-w-lg px-4 flex justify-center select-none"
     >
       {/* 💡 평소에는 '검색' 버튼이다가 클릭하면 활성화 */}
       {!isExpanded ? (
         <button
           onClick={() => setIsExpanded(true)}
-          className="flex items-center space-x-2 bg-[#0f172a]/60 backdrop-blur-md rounded-full px-2 py-1 hover:bg-[#1e293b]/80 transition-all shadow-lg group outline-none"
+          className="flex items-center space-x-2 bg-[#0f172a]/60 backdrop-blur-md rounded-full px-4 py-1.5 hover:bg-[#1e293b]/80 transition-all shadow-lg group outline-none ring-0 border-none"
         >
           <div className="flex items-center px-1.5 py-0.5 rounded-full bg-blue-500/10 border border-blue-500/20 mr-1">
             <span className="text-[8px] font-bold text-blue-400 uppercase tracking-tighter">Public</span>
@@ -77,7 +77,7 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
           {/* 💡 Google 스타일의 슬림한 검색 캡슐 */}
           <div className={`
             relative flex items-center bg-[#0d1117]/80 backdrop-blur-md
-            rounded-full px-3 py-1 shadow-lg transition-all duration-300 outline-none
+            rounded-full px-4 py-1.5 shadow-xl transition-all duration-300 outline-none border-none ring-0
             ${isOpen ? 'bg-[#000000]' : 'hover:bg-[#0d1117]'}
           `}>
             <div className="flex items-center px-2 py-0.5 rounded-l-full bg-blue-500/10 mr-2 -ml-3">
@@ -143,7 +143,7 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
                     <button
                       key={note.noteId}
                       onClick={() => {
-                        onNoteSelect(note.noteId.toString(), note.title, false);
+                        onNoteSelect(note.noteId.toString(), note.title, { shouldOpenEditor: true });
                         setIsOpen(false);
                         setKeyword('');
                       }}
