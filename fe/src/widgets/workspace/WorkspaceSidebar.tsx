@@ -167,6 +167,10 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
       setIsAdding(false);
       return;
     }
+    if (newCategoryName.trim().length > 20) {
+      useAlertStore.getState().showAlert('카테고리 이름은 20자를 넘을 수 없습니다.', 'warning');
+      return;
+    }
     try {
       await createCategory({ categoryName: newCategoryName.trim() });
       setNewCategoryName('');
@@ -188,6 +192,10 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
     if (categories.some(c => c.categoryId !== categoryId && c.categoryName === editName.trim())) {
       useAlertStore.getState().showAlert('이미 사용 중인 폴더 이름입니다.', 'warning');
       setEditName('');
+      return;
+    }
+    if (editName.trim().length > 20) {
+      useAlertStore.getState().showAlert('카테고리 이름은 20자를 넘을 수 없습니다.', 'warning');
       return;
     }
     try {
@@ -316,7 +324,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
               <div className="flex flex-col space-y-1 px-2 mb-2">
                 <input
                   autoFocus
-                  className="text-sm px-2 py-1.5 bg-[#1a2133] border border-slate-600 text-slate-200 rounded outline-none w-full focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all font-light"
+                  className={`text-sm px-2 py-1.5 bg-[#1a2133] border text-slate-200 rounded outline-none w-full transition-all font-light ${newCategoryName.length > 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'}`}
                   placeholder="폴더 이름"
                   value={newCategoryName}
                   onChange={(e) => setNewCategoryName(e.target.value)}
@@ -324,8 +332,18 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                     if (e.key === 'Enter') handleCreateCategory();
                     if (e.key === 'Escape') setIsAdding(false);
                   }}
-                  onBlur={() => setIsAdding(false)}
+                  onBlur={() => {
+                    // 글자수가 초과된 상태에서 blur되면 창을 닫지 않고 유지하여 수정을 유도하거나, 
+                    // 혹은 짧을 때만 닫히게 하려면 로직 추가 가능. 
+                    // 여기서는 기본 로직 유지하되 경고창이 뜰 수 있도록 함.
+                    if (newCategoryName.length <= 20) setIsAdding(false);
+                  }}
                 />
+                {newCategoryName.length > 20 && (
+                  <span className="text-[10px] text-red-500 mt-1 pl-1 animation-pulse">
+                    최대 20자까지 입력 가능합니다. ({newCategoryName.length}/20)
+                  </span>
+                )}
               </div>
             )}
 
@@ -341,18 +359,27 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
 
                   <div className="flex-1 min-w-0">
                     {editingId === category.categoryId ? (
-                      <input
-                        autoFocus
-                        onClick={(e) => e.stopPropagation()}
-                        className="text-[13px] px-1.5 py-0.5 bg-[#1a2133] border border-slate-600 rounded outline-none w-full focus:border-blue-500 font-light text-slate-200"
-                        value={editName}
-                        onChange={e => setEditName(e.target.value)}
-                        onKeyDown={e => {
-                          if (e.key === 'Enter') handleUpdateCategory(category.categoryId!);
-                          if (e.key === 'Escape') setEditingId(null);
-                        }}
-                        onBlur={() => setEditingId(null)}
-                      />
+                      <>
+                        <input
+                          autoFocus
+                          onClick={(e) => e.stopPropagation()}
+                          className={`text-[13px] px-1.5 py-0.5 bg-[#1a2133] border rounded outline-none w-full font-light text-slate-200 ${editName.length > 20 ? 'border-red-500 focus:border-red-500' : 'border-slate-600 focus:border-blue-500'}`}
+                          value={editName}
+                          onChange={e => setEditName(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') handleUpdateCategory(category.categoryId!);
+                            if (e.key === 'Escape') setEditingId(null);
+                          }}
+                          onBlur={() => {
+                            if (editName.length <= 20) setEditingId(null);
+                          }}
+                        />
+                        {editName.length > 20 && (
+                          <div className="absolute top-full left-0 mt-1 bg-red-500/90 text-white text-[9px] px-1.5 py-0.5 rounded shadow-lg z-50">
+                            20자 초과 ({editName.length}/20)
+                          </div>
+                        )}
+                      </>
                     ) : (
                       <span className="font-light tracking-wide truncate block">
                         {category.categoryName}
