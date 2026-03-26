@@ -163,10 +163,11 @@ class StartupBackfillService:
         assigned_count = 0
         for note_id, label in zip(note_ids, labels):
             cluster_id = cluster_idx_to_id[int(label)]
-            self.cluster_repo.upsert_note_cluster_mapping(
+            self.clustering_repo.upsert_note_cluster_mapping(
                 db=db,
                 note_id=note_id,
                 cluster_id=cluster_id,
+                active_session_id=new_session.session_id,
             )
             assigned_count += 1
 

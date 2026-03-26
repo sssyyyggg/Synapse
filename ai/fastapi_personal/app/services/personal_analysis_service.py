@@ -65,6 +65,7 @@ class PersonalAnalysisService:
                     db=db,
                     note_id=event.note_id,
                     cluster_id=assigned_cluster_id,
+                    active_session_id=clustering_session.session_id,
                 )
 
         active_edge_session = self.edge_repo.get_active_edge_session_by_user_id(db, event.user_id)
