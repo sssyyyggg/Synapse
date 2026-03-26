@@ -285,12 +285,52 @@ const WorkspacePage = () => {
 
   const bulkDeleteNotesMutation = useMutation({
     mutationFn: (noteIds: number[]) => deleteNotes({ noteIds }),
+    onMutate: async (deletedNoteIds) => {
+      await queryClient.cancelQueries({ queryKey: ['personalGraph', userId] });
+      await queryClient.cancelQueries({ queryKey: ['categories'] });
+
+      const previousGraph = queryClient.getQueryData(['personalGraph', userId]);
+      const previousCategories = queryClient.getQueryData(['categories']);
+
+      queryClient.setQueryData(['personalGraph', userId], (old: any) => {
+        if (!old || !old.data) return old;
+        const deletedSet = new Set(deletedNoteIds);
+        return {
+          ...old,
+          data: {
+            ...old.data,
+            nodes: old.data.nodes.filter((n: any) => !deletedSet.has(n.noteId)),
+            edges: old.data.edges.filter((e: any) => !deletedSet.has(e.sourceNoteId) && !deletedSet.has(e.targetNoteId))
+          }
+        };
+      });
+
+      queryClient.setQueryData(['categories'], (old: any) => {
+        if (!old || !old.data || !Array.isArray(old.data)) return old;
+        const deletedSet = new Set(deletedNoteIds);
+        return {
+          ...old,
+          data: old.data.map((cat: any) => ({
+            ...cat,
+            notes: cat.notes.filter((n: any) => !deletedSet.has(n.noteId))
+          }))
+        };
+      });
+
+      return { previousGraph, previousCategories };
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['categories'] });
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
       showAlert('선택한 노트를 삭제했습니다.', 'success');
     },
-    onError: () => {
+    onError: (_err, _deletedNoteIds, context) => {
+      if (context?.previousGraph) {
+        queryClient.setQueryData(['personalGraph', userId], context.previousGraph);
+      }
+      if (context?.previousCategories) {
+        queryClient.setQueryData(['categories'], context.previousCategories);
+      }
       showAlert('선택한 노트를 삭제하지 못했습니다.', 'error');
     }
   });
@@ -384,32 +424,51 @@ const WorkspacePage = () => {
       return;
     }
 
+    const deletedIdSet = new Set(numericNoteIds.map(id => id.toString()));
+    const previousOpenNoteIds = openNoteIds;
+    const previousOpenNotesData = openNotesData;
+    const previousOriginalNotesData = originalNotesData;
+    const previousSelectedNodeId = selectedNodeId;
+    const previousActiveTab = activeTab;
+    const previousEditorMode = editorMode;
+    const previousRelatedNodeState = relatedNodeState;
+
+    setOpenNoteIds(prev => prev.filter(id => !deletedIdSet.has(id)));
+    setOpenNotesData(prev => {
+      const next = { ...prev };
+      deletedIdSet.forEach(id => {
+        delete next[id];
+      });
+      return next;
+    });
+    setOriginalNotesData(prev => {
+      const next = { ...prev };
+      deletedIdSet.forEach(id => {
+        delete next[id];
+      });
+      return next;
+    });
+    if (selectedNodeId && deletedIdSet.has(selectedNodeId)) {
+      setSelectedNodeId(null);
+    }
+    if (relatedNodeState && deletedIdSet.has(relatedNodeState.id)) {
+      setRelatedNodeState(null);
+    }
+    if (activeTab !== 'graph' && deletedIdSet.has(activeTab)) {
+      setActiveTab('graph');
+      setEditorMode('hidden');
+    }
+
     try {
       await bulkDeleteNotesMutation.mutateAsync(numericNoteIds);
-
-      const deletedIdSet = new Set(numericNoteIds.map(id => id.toString()));
-
-      setOpenNoteIds(prev => prev.filter(id => !deletedIdSet.has(id)));
-      setOpenNotesData(prev => {
-        const next = { ...prev };
-        deletedIdSet.forEach(id => {
-          delete next[id];
-        });
-        return next;
-      });
-      setOriginalNotesData(prev => {
-        const next = { ...prev };
-        deletedIdSet.forEach(id => {
-          delete next[id];
-        });
-        return next;
-      });
-      setSelectedNodeId(null);
-
-      if (activeTab !== 'graph' && deletedIdSet.has(activeTab)) {
-        handleTabSelect('graph');
-      }
     } catch (e) {
+      setOpenNoteIds(previousOpenNoteIds);
+      setOpenNotesData(previousOpenNotesData);
+      setOriginalNotesData(previousOriginalNotesData);
+      setSelectedNodeId(previousSelectedNodeId);
+      setActiveTab(previousActiveTab);
+      setEditorMode(previousEditorMode);
+      setRelatedNodeState(previousRelatedNodeState);
       console.error('Failed to bulk delete notes', e);
     }
   };
