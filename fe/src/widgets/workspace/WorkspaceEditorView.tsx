@@ -150,10 +150,8 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
     const handleMouseMove = (e: MouseEvent) => {
       if (!isResizing.current) return;
       const newWidth = window.innerWidth - e.clientX;
-
-      const MAX_WIDTH = Math.min(window.innerWidth - 100, 800);
-
-      if (newWidth > 300 && newWidth < window.innerWidth - 100) {
+      
+      if (newWidth > 300 && newWidth < window.innerWidth - 450) {
         setWidth(newWidth);
       }
     };
