@@ -164,8 +164,36 @@ const WorkspacePage = () => {
   };
 
   const handleCloseEditor = () => {
+    if (activeTab !== 'graph') {
+      const tabId = activeTab;
+      const current = openNotesData[tabId];
+      const isNewDraft = current && current.noteId < 0;
+
+      // 1. 임시 노트(Draft)인 상태에서 탭을 닫으면 메모리에서도 삭제
+      if (isNewDraft) {
+        setOpenNotesData(prev => {
+          const newData = { ...prev };
+          delete newData[tabId];
+          return newData;
+        });
+        setOriginalNotesData(prev => {
+          const newData = { ...prev };
+          delete newData[tabId];
+          return newData;
+        });
+      }
+
+      // 2. 탭 목록에서 제거
+      setOpenNoteIds(prev => prev.filter(id => id !== tabId));
+      
+      // 3. 그래프 뷰로 전환
+      handleTabSelect('graph');
+    }
+    
+    // 4. 에디터 숨기기
     setEditorMode('hidden');
   };
+
 
   const handleAppendComplete = async () => {
     await Promise.all([
