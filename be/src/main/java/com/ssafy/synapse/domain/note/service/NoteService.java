@@ -133,6 +133,7 @@ public class NoteService {
         invalidatePersonalGraphCache(userId);
     }
 
+    @Transactional
     public NoteResponse updateVisibility(Long noteId, Long userId, NoteVisibilityRequest request) {
         Note note = getNoteOrThrow(noteId);
         validateOwner(note, userId);

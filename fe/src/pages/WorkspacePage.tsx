@@ -134,7 +134,7 @@ const WorkspacePage = () => {
     if (!openNoteIds.includes(noteIdStr)) {
       setOpenNoteIds(prev => [...prev, noteIdStr]);
     }
-    
+
     // 만약 제목 정보가 있다면, API 로딩 전이라도 탭 바와 에디터에 즉시 표시되도록 임시 데이터 주입
     if (title && !openNotesData[noteIdStr]) {
       const placeholderNote: NoteResponse = {
@@ -170,7 +170,7 @@ const WorkspacePage = () => {
 
     const current = openNotesData[tabId];
     const original = originalNotesData[tabId];
-    
+
     // Check for differences or if it's a new unsaved note
     const hasChanges = current && original && (current.title !== original.title || current.content !== original.content || current.categoryId !== original.categoryId);
     const isNewDraft = current && current.noteId < 0;
@@ -228,11 +228,11 @@ const WorkspacePage = () => {
 
       // 2. 탭 목록에서 제거
       setOpenNoteIds(prev => prev.filter(id => id !== tabId));
-      
+
       // 3. 그래프 뷰로 전환
       handleTabSelect('graph');
     }
-    
+
     // 4. 에디터 숨기기
     setEditorMode('hidden');
   };
@@ -251,10 +251,10 @@ const WorkspacePage = () => {
       if (!prev[idStr]) return prev;
       // If nothing changed, return same instance to avoid re-renders
       if (prev[idStr].title === title && prev[idStr].content === content && prev[idStr].categoryId === categoryId) return prev;
-      
+
       const updatedNote = { ...prev[idStr], title, content };
       if (categoryId !== undefined) updatedNote.categoryId = categoryId;
-      
+
       return { ...prev, [idStr]: updatedNote };
     });
   };
@@ -476,7 +476,7 @@ const WorkspacePage = () => {
       await deleteNoteMutation.mutateAsync(noteId);
       const strId = noteId.toString();
       setOpenNoteIds(prev => prev.filter(id => id !== strId));
-      
+
       setOpenNotesData(prev => {
         const newData = { ...prev };
         delete newData[strId];
@@ -488,10 +488,10 @@ const WorkspacePage = () => {
         delete newData[strId];
         return newData;
       });
-      
+
       if (activeTab === strId) handleTabSelect('graph');
       if (selectedNodeId === strId) setSelectedNodeId(null);
-      
+
       showAlert('노트가 삭제되었습니다.', 'success');
     } catch (e) {
       console.error('Failed to delete note', e);
@@ -726,7 +726,7 @@ const WorkspacePage = () => {
       if (res.success) {
         const newNoteIdStr = res.data.noteId.toString();
         showAlert('AI 답변을 바탕으로 새 노트가 생성되었습니다.', 'success');
-        
+
 
         // Auto connect with sources
         if (sourceNodeIds.length > 0 && userId) {
@@ -747,7 +747,7 @@ const WorkspacePage = () => {
 
   const activeNoteDraft = activeTab !== 'graph' ? openNotesData[activeTab] || null : null;
   const activeNoteOriginal = activeTab !== 'graph' ? originalNotesData[activeTab] || null : null;
-  
+
   // Calculate if current note is modified
   const isModified = activeNoteDraft && activeNoteOriginal ? (
     activeNoteDraft.title !== activeNoteOriginal.title ||
@@ -756,7 +756,7 @@ const WorkspacePage = () => {
   ) : false;
 
   const isNewNote = activeNoteDraft ? activeNoteDraft.noteId < 0 : false;
-  
+
   // Checking if the note belongs to another user
   const isReadOnlyNote = activeNoteOriginal ? (activeNoteOriginal.authorId !== undefined && activeNoteOriginal.authorId !== null && activeNoteOriginal.authorId !== userId) : false;
 
@@ -820,6 +820,10 @@ const WorkspacePage = () => {
                     if (confirmed) {
                       handleDeleteNote(Number(noteIdStr));
                     }
+                  }}
+                  onToggleVisibility={async (noteId, currentVis) => {
+                    const nextVis = currentVis === 'PUBLIC' ? 'PRIVATE' : 'PUBLIC';
+                    await updateNoteVisibilityMutation.mutateAsync({ noteId, visibility: nextVis });
                   }}
                 />
               )}
