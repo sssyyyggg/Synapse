@@ -21,6 +21,7 @@ const WorkspacePage = () => {
   const token = useAuthStore(state => state.accessToken);
   const userId = getUserIdFromToken(token);
   const showAlert = useAlertStore(state => state.showAlert);
+  const categoryQueryKey = ['categories', userId];
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [activeTab, setActiveTab] = useState('graph');
@@ -35,14 +36,16 @@ const WorkspacePage = () => {
   const [focusEvent, setFocusEvent] = useState<{ id: string, timestamp: number } | null>(null);
   const noteDetailRequestSeqRef = useRef(0);
   const latestNoteDetailRequestRef = useRef<Record<string, number>>({});
+  const isRelatedGraphMode = !!relatedNodeState;
 
   const [openNotesData, setOpenNotesData] = useState<Record<string, NoteResponse>>({});
   const [originalNotesData, setOriginalNotesData] = useState<Record<string, NoteResponse>>({});
 
   // 1. Fetch Categories via React Query
   const { data: categoryData } = useQuery({
-    queryKey: ['categories'],
+    queryKey: categoryQueryKey,
     queryFn: getCategoryNotes,
+    enabled: !!userId,
   });
   const categories = categoryData?.success ? categoryData.data : [];
 
@@ -159,6 +162,11 @@ const WorkspacePage = () => {
     })
   ];
 
+  const closeRelatedGraph = () => {
+    setRelatedNodeState(null);
+    setExpandedNodes(null);
+  };
+
   const handleTabSelect = (tabId: string) => {
     setActiveTab(tabId);
     if (tabId === 'graph') {
@@ -166,6 +174,13 @@ const WorkspacePage = () => {
     } else {
       setEditorMode(editorMode === 'full' ? 'full' : 'side');
     }
+  };
+
+  const handleShowRelatedGraph = (nodeId: string, x?: number, y?: number, prefetchedData?: any) => {
+    setActiveTab('graph');
+    setEditorMode('hidden');
+    setShowOrbitMenu(false);
+    setRelatedNodeState({ id: nodeId, x, y, prefetchedData });
   };
 
   const LOADING_NOTE_CONTENT = '내용을 불러오는 중...';
@@ -348,7 +363,7 @@ const WorkspacePage = () => {
 
   const handleAppendComplete = async () => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['categories'] }),
+      queryClient.invalidateQueries({ queryKey: categoryQueryKey }),
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] }),
     ]);
   };
@@ -384,7 +399,7 @@ const WorkspacePage = () => {
   const createNoteMutation = useMutation({
     mutationFn: createNote,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: categoryQueryKey });
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
     }
   });
@@ -393,7 +408,7 @@ const WorkspacePage = () => {
     mutationFn: (variables: { noteId: number, title: string, content: string }) =>
       updateNote(variables.noteId, { title: variables.title, content: variables.content }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: categoryQueryKey });
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
     }
   });
@@ -402,10 +417,10 @@ const WorkspacePage = () => {
     mutationFn: deleteNote,
     onMutate: async (deletedNoteId) => {
       await queryClient.cancelQueries({ queryKey: ['personalGraph', userId] });
-      await queryClient.cancelQueries({ queryKey: ['categories'] });
+      await queryClient.cancelQueries({ queryKey: categoryQueryKey });
 
       const previousGraph = queryClient.getQueryData(['personalGraph', userId]);
-      const previousCategories = queryClient.getQueryData(['categories']);
+      const previousCategories = queryClient.getQueryData(categoryQueryKey);
 
       queryClient.setQueryData(['personalGraph', userId], (old: any) => {
         if (!old || !old.data) return old;
@@ -419,7 +434,7 @@ const WorkspacePage = () => {
         };
       });
 
-      queryClient.setQueryData(['categories'], (old: any) => {
+      queryClient.setQueryData(categoryQueryKey, (old: any) => {
         if (!old || !old.data || !Array.isArray(old.data)) return old;
         return {
           ...old,
@@ -437,11 +452,11 @@ const WorkspacePage = () => {
         queryClient.setQueryData(['personalGraph', userId], context.previousGraph);
       }
       if (context?.previousCategories) {
-        queryClient.setQueryData(['categories'], context.previousCategories);
+        queryClient.setQueryData(categoryQueryKey, context.previousCategories);
       }
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: categoryQueryKey });
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
     }
   });
@@ -453,14 +468,14 @@ const WorkspacePage = () => {
       const strId = variables.noteId.toString();
 
       // Cancel outgoing refetches
-      await queryClient.cancelQueries({ queryKey: ['categories'] });
+      await queryClient.cancelQueries({ queryKey: categoryQueryKey });
       await queryClient.cancelQueries({ queryKey: ['personalGraph', userId] });
 
-      const prevCategories = queryClient.getQueryData(['categories']);
+      const prevCategories = queryClient.getQueryData(categoryQueryKey);
       const prevGraph = queryClient.getQueryData(['personalGraph', userId]);
 
       // Optimistically update categories
-      queryClient.setQueryData(['categories'], (old: any) => {
+      queryClient.setQueryData(categoryQueryKey, (old: any) => {
         if (!old || !old.data || !Array.isArray(old.data)) return old;
         return {
           ...old,
@@ -486,12 +501,12 @@ const WorkspacePage = () => {
       return { prevCategories, prevGraph };
     },
     onError: (_err, _variables, context) => {
-      if (context?.prevCategories) queryClient.setQueryData(['categories'], context.prevCategories);
+      if (context?.prevCategories) queryClient.setQueryData(categoryQueryKey, context.prevCategories);
       if (context?.prevGraph) queryClient.setQueryData(['personalGraph', userId], context.prevGraph);
       showAlert('공개 범위 변경에 실패했습니다.', 'error');
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: categoryQueryKey });
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
     }
   });
@@ -500,10 +515,10 @@ const WorkspacePage = () => {
     mutationFn: (noteIds: number[]) => deleteNotes({ noteIds }),
     onMutate: async (deletedNoteIds) => {
       await queryClient.cancelQueries({ queryKey: ['personalGraph', userId] });
-      await queryClient.cancelQueries({ queryKey: ['categories'] });
+      await queryClient.cancelQueries({ queryKey: categoryQueryKey });
 
       const previousGraph = queryClient.getQueryData(['personalGraph', userId]);
-      const previousCategories = queryClient.getQueryData(['categories']);
+      const previousCategories = queryClient.getQueryData(categoryQueryKey);
 
       queryClient.setQueryData(['personalGraph', userId], (old: any) => {
         if (!old || !old.data) return old;
@@ -518,7 +533,7 @@ const WorkspacePage = () => {
         };
       });
 
-      queryClient.setQueryData(['categories'], (old: any) => {
+      queryClient.setQueryData(categoryQueryKey, (old: any) => {
         if (!old || !old.data || !Array.isArray(old.data)) return old;
         const deletedSet = new Set(deletedNoteIds);
         return {
@@ -533,7 +548,7 @@ const WorkspacePage = () => {
       return { previousGraph, previousCategories };
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: categoryQueryKey });
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
       showAlert('선택한 노트를 삭제했습니다.', 'success');
     },
@@ -542,7 +557,7 @@ const WorkspacePage = () => {
         queryClient.setQueryData(['personalGraph', userId], context.previousGraph);
       }
       if (context?.previousCategories) {
-        queryClient.setQueryData(['categories'], context.previousCategories);
+        queryClient.setQueryData(categoryQueryKey, context.previousCategories);
       }
       showAlert('선택한 노트를 삭제하지 못했습니다.', 'error');
     }
@@ -646,6 +661,7 @@ const WorkspacePage = () => {
     const previousActiveTab = activeTab;
     const previousEditorMode = editorMode;
     const previousRelatedNodeState = relatedNodeState;
+    const previousExpandedNodes = expandedNodes;
 
     setOpenNoteIds(prev => prev.filter(id => !deletedIdSet.has(id)));
     setOpenNotesData(prev => {
@@ -666,7 +682,7 @@ const WorkspacePage = () => {
       setSelectedNodeId(null);
     }
     if (relatedNodeState && deletedIdSet.has(relatedNodeState.id)) {
-      setRelatedNodeState(null);
+      closeRelatedGraph();
     }
     if (activeTab !== 'graph' && deletedIdSet.has(activeTab)) {
       setActiveTab('graph');
@@ -683,6 +699,7 @@ const WorkspacePage = () => {
       setActiveTab(previousActiveTab);
       setEditorMode(previousEditorMode);
       setRelatedNodeState(previousRelatedNodeState);
+      setExpandedNodes(previousExpandedNodes);
       console.error('Failed to bulk delete notes', e);
     }
   };
@@ -842,7 +859,7 @@ const WorkspacePage = () => {
     mutationFn: (noteId: number) => appendPublicNote(noteId),
     onSuccess: () => {
       showAlert('노트가 내 워크스페이스로 복제되었습니다.', 'success');
-      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: categoryQueryKey });
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
     },
     onError: (error: any) => {
@@ -928,7 +945,7 @@ const WorkspacePage = () => {
         categories={sidebarCategories}
         onNoteSelect={handleNoteSelect}
         onOpenEditor={handleNoteOpen}
-        onRefresh={() => queryClient.invalidateQueries({ queryKey: ['categories'] })}
+        onRefresh={() => queryClient.invalidateQueries({ queryKey: categoryQueryKey })}
         onCreateNoteInCategory={handleCreateNoteInCategory}
         selectedNodeId={selectedNodeId}
         focusEvent={focusEvent}
@@ -971,10 +988,7 @@ const WorkspacePage = () => {
                   originY={relatedNodeState.y}
                   prefetchedData={relatedNodeState.prefetchedData}
                   onAppendComplete={handleAppendComplete}
-                  onBack={() => {
-                    setRelatedNodeState(null);
-                    setExpandedNodes(null);
-                  }}
+                  onBack={closeRelatedGraph}
                   onNoteSelect={handleNoteSelect}
                   onDataLoaded={(core, others) => setExpandedNodes({ core, others })}
                 />
@@ -984,7 +998,7 @@ const WorkspacePage = () => {
                   edgesData={graphEdges} // 💡 엣지 데이터는 graphEdges 그대로 들어갑니다 (type 속성 이미 포함됨)
                   onNoteSelect={handleNoteSelect}
                   onOpenEditor={handleNoteOpen}
-                  onShowRelated={(nodeId, x, y, prefetchedData) => setRelatedNodeState({ id: nodeId, x, y, prefetchedData })}
+                  onShowRelated={handleShowRelatedGraph}
                   selectedNodeId={selectedNodeId}
                   showOrbitMenu={showOrbitMenu}
                   focusEvent={focusEvent}
@@ -1004,6 +1018,34 @@ const WorkspacePage = () => {
                     await updateNoteVisibilityMutation.mutateAsync({ noteId, visibility: nextVis });
                   }}
                 />
+              )}
+            </div>
+          )}
+
+          {editorMode !== 'full' && (
+            <div className="absolute top-4 left-4 z-20 pointer-events-none">
+              {isRelatedGraphMode ? (
+                <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-cyan-400/40 bg-slate-950/80 px-4 py-3 shadow-[0_0_25px_rgba(34,211,238,0.16)] backdrop-blur-md">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-cyan-300/80">
+                      Related Notes Explorer
+                    </p>
+                    <p className="text-sm text-slate-200">
+                      Workspace graph가 아니라 공개 연관 노트 탐색 화면입니다.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closeRelatedGraph}
+                    className="rounded-full border border-cyan-300/50 bg-cyan-400/10 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/20"
+                  >
+                    Return to Workspace Graph
+                  </button>
+                </div>
+              ) : (
+                <div className="rounded-full border border-slate-700/70 bg-slate-950/65 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-300 backdrop-blur-md">
+                  Workspace Graph
+                </div>
               )}
             </div>
           )}
