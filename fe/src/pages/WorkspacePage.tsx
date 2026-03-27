@@ -1022,29 +1022,21 @@ const WorkspacePage = () => {
             </div>
           )}
 
-          {editorMode !== 'full' && (
+          {editorMode !== 'full' && isRelatedGraphMode && (
             <div className="absolute top-4 left-4 z-20 pointer-events-none">
-              {isRelatedGraphMode ? (
-                <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-cyan-400/40 bg-slate-950/80 px-4 py-3 shadow-[0_0_25px_rgba(34,211,238,0.16)] backdrop-blur-md max-w-fit">
-                  <div>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-cyan-300/80">
-                      Related Notes Explorer
-                    </p>
-                    <p className="text-sm text-slate-200">연관 노트 탐색 화면입니다.</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={closeRelatedGraph}
-                    className="rounded-full border border-cyan-300/50 bg-cyan-400/10 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/20"
-                  >
-                    Return to Workspace Graph
-                  </button>
+              <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-cyan-400/40 bg-slate-950/80 px-4 py-3 shadow-[0_0_25px_rgba(34,211,238,0.16)] backdrop-blur-md max-w-fit">
+                <div>
+                  <p className="text-sm font-semibold text-cyan-200">연관 노트 탐색</p>
+                  <p className="text-sm text-slate-200">연관 노트 탐색 화면입니다.</p>
                 </div>
-              ) : (
-                <div className="rounded-full border border-slate-700/70 bg-slate-950/65 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-300 backdrop-blur-md">
-                  Workspace Graph
-                </div>
-              )}
+                <button
+                  type="button"
+                  onClick={closeRelatedGraph}
+                  className="rounded-full border border-cyan-300/50 bg-cyan-400/10 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/20"
+                >
+                  내 워크스페이스로
+                </button>
+              </div>
             </div>
           )}
 
