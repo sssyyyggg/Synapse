@@ -973,10 +973,12 @@ const WorkspacePage = () => {
           onTabClose={handleTabClose}
         />
 
-        <GlobalSearchBar
-          onNoteSelect={handleNoteSelect}
-          onAppend={(noteId) => appendNoteMutation.mutate(noteId)}
-        />
+        {!isRelatedGraphMode && (
+          <GlobalSearchBar
+            onNoteSelect={handleNoteSelect}
+            onAppend={(noteId) => appendNoteMutation.mutate(noteId)}
+          />
+        )}
 
         <div className="flex-1 bg-transparent overflow-hidden relative h-full w-full">
           {editorMode !== 'full' && (
@@ -1081,7 +1083,7 @@ const WorkspacePage = () => {
           />
         </div>
 
-        {editorMode !== 'full' && (
+        {editorMode !== 'full' && !isRelatedGraphMode && (
           <div className="absolute bottom-8 right-8 z-20 pointer-events-auto">
             <button
               onClick={() => handleCreateNoteInCategory(null)}
