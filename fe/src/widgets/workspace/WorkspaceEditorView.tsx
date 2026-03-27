@@ -40,12 +40,8 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
   const isResizing = useRef(false);
   const isClosingRef = useRef(false);
   const limitMessageTimeoutRef = useRef<number | null>(null);
-  const scrollResetTimeoutsRef = useRef<number[]>([]);
   const editorRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const contentWrapperRef = useRef<HTMLDivElement>(null);
-  const titleSectionRef = useRef<HTMLDivElement>(null);
-  const titleInputRef = useRef<HTMLInputElement>(null);
   const lastSyncedNoteIdRef = useRef<number | null>(null);
   const latestTitleRef = useRef('');
   const latestContentRef = useRef('');
@@ -73,36 +69,10 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
     if (!scrollContainer) return;
 
     scrollContainer.scrollTop = 0;
-
-    const proseMirror = scrollContainer.querySelector('.ProseMirror') as HTMLElement | null;
-    if (proseMirror) {
-      proseMirror.scrollTop = 0;
-    }
-
-    if (editor) {
-      editor.commands.blur();
-    }
-
     requestAnimationFrame(() => {
-      scrollContainer.scrollTop = 0;
-      if (proseMirror) {
-        proseMirror.scrollTop = 0;
+      if (scrollContainerRef.current) {
+        scrollContainerRef.current.scrollTop = 0;
       }
-      contentWrapperRef.current?.scrollIntoView({ block: 'start', inline: 'nearest' });
-      titleSectionRef.current?.scrollIntoView({ block: 'start', inline: 'nearest' });
-      titleInputRef.current?.focus();
-    });
-  };
-
-  const scheduleScrollResetToTop = () => {
-    scrollResetTimeoutsRef.current.forEach(timeoutId => window.clearTimeout(timeoutId));
-    scrollResetTimeoutsRef.current = [];
-
-    [0, 40, 120, 280, 520, 800].forEach(delay => {
-      const timeoutId = window.setTimeout(() => {
-        resetEditorScrollToTop();
-      }, delay);
-      scrollResetTimeoutsRef.current.push(timeoutId);
     });
   };
 
@@ -137,6 +107,10 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
         if (countChars(plainText) > CONTENT_MAX_LENGTH) {
           editor.commands.setContent(latestContentRef.current, { emitUpdate: false });
           showLimitMessage(`본문은 ${CONTENT_MAX_LENGTH}자까지 입력할 수 있습니다.`);
+          return;
+        }
+
+        if (markdown === latestContentRef.current) {
           return;
         }
 
@@ -187,7 +161,6 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
           if (noteChanged || (currentMarkdown !== safeContent && (!editor.isFocused || shouldForceUpdate))) {
             editor.commands.setContent(safeContent, { emitUpdate: false });
             lastSyncedNoteIdRef.current = note.noteId;
-            scheduleScrollResetToTop();
           }
         } catch (e) {
           console.error('[Editor] Content Sync Error:', e);
@@ -198,29 +171,12 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
 
   useLayoutEffect(() => {
     if (mode !== 'hidden' && note) {
-      scheduleScrollResetToTop();
+      resetEditorScrollToTop();
     }
   }, [mode, note?.noteId]);
 
   useEffect(() => {
-    const panel = editorRef.current;
-    if (!panel) return;
-
-    const handleTransitionEnd = (event: TransitionEvent) => {
-      if (event.propertyName === 'transform' || event.propertyName === 'opacity') {
-        scheduleScrollResetToTop();
-      }
-    };
-
-    panel.addEventListener('transitionend', handleTransitionEnd);
     return () => {
-      panel.removeEventListener('transitionend', handleTransitionEnd);
-    };
-  }, [mode, note?.noteId]);
-
-  useEffect(() => {
-    return () => {
-      scrollResetTimeoutsRef.current.forEach(timeoutId => window.clearTimeout(timeoutId));
       if (limitMessageTimeoutRef.current) {
         window.clearTimeout(limitMessageTimeoutRef.current);
       }
@@ -432,14 +388,9 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
 
         {/* Editor Content Area */}
         {note ? (
-          <>
-            <div
-              ref={titleSectionRef}
-              className="shrink-0 border-b border-white/10 bg-[#0d121f]/98 backdrop-blur-md"
-            >
-              <div ref={contentWrapperRef} className="w-full max-w-4xl mx-auto p-8 lg:p-12 pb-6">
+            <div ref={scrollContainerRef} className="flex-1 overflow-y-auto custom-scrollbar">
+              <div className="w-full max-w-4xl mx-auto p-8 lg:p-12">
                 <input
-                  ref={titleInputRef}
                   type="text"
                   readOnly={isReadOnly}
                   maxLength={TITLE_MAX_LENGTH}
@@ -468,7 +419,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                   </span>
                 </div>
 
-                <div className="flex flex-col space-y-3">
+                <div className="flex flex-col space-y-3 mb-8">
                   <div className="flex items-center">
                     <span className="text-[10px] w-16 font-bold text-slate-500 uppercase tracking-widest shrink-0">분류</span>
                     <div className="relative pl-2">
@@ -589,11 +540,9 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                     </span>
                   </div>
                 </div>
-              </div>
-            </div>
 
-            <div ref={scrollContainerRef} className="flex-1 overflow-y-auto custom-scrollbar">
-              <div className="w-full max-w-4xl mx-auto p-8 lg:p-12 pt-8">
+                <hr className="border-white/10 mb-8" />
+
                 <div className="w-full h-full min-h-[500px]">
                   <EditorContent editor={editor} />
                 </div>
@@ -604,7 +553,6 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                 </div>
               </div>
             </div>
-          </>
         ) : (
           <div className="flex-1 flex items-center justify-center text-slate-500 font-light">
             노트를 선택해주세요.
