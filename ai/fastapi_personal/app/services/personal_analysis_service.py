@@ -2,22 +2,25 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from app.repositories.batch_repository import BatchRepository
 from app.repositories.clustering_repository import ClusteringRepository
 from app.repositories.edge_repository import EdgeRepository
 from app.repositories.note_repository import NoteRepository
 from app.schemas.events import EmbeddingGeneratedEvent
 from app.services.clustering_service import ClusteringService
+from app.services.kmeans_service import KMeansService
 from app.services.similarity_service import SimilarityService
 from app.services.user_private_threshold_service import UserPrivateThresholdService
 
-from app.core.timing import log_execution_time
 
 class PersonalAnalysisService:
     def __init__(self) -> None:
         self.note_repo = NoteRepository()
+        self.batch_repo = BatchRepository()
         self.clustering_repo = ClusteringRepository()
         self.edge_repo = EdgeRepository()
         self.clustering_service = ClusteringService()
+        self.kmeans_service = KMeansService()
         self.similarity_service = SimilarityService()
         self.user_threshold_service = UserPrivateThresholdService()
 
@@ -30,7 +33,53 @@ class PersonalAnalysisService:
             if not isinstance(x, (int, float)):
                 raise ValueError(f"non-numeric embedding value for note_id={note_id}")
 
-    @log_execution_time("PersonalAnalysisService.process_edge")
+    def _create_initial_clustering_session(self, db: Session, user_id: int) -> int | None:
+        note_embeddings = self.batch_repo.get_user_note_embeddings(db, user_id)
+        if len(note_embeddings) < 1:
+            return None
+
+        note_ids = [note_id for note_id, _ in note_embeddings]
+        embeddings = [embedding for _, embedding in note_embeddings]
+
+        k = self.kmeans_service.choose_cluster_count(
+            n_notes=len(embeddings),
+            prev_k=None,
+        )
+
+        centroids, labels = self.kmeans_service.fit_kmeans(
+            embeddings=embeddings,
+            k=k,
+            random_state=42,
+        )
+
+        self.batch_repo.deactivate_existing_sessions(db, user_id)
+        new_session = self.batch_repo.create_clustering_session(db, user_id)
+
+        created_clusters = self.batch_repo.create_clusters(
+            db=db,
+            session_id=new_session.session_id,
+            centroids=centroids.tolist(),
+        )
+
+        cluster_idx_to_id = {
+            cluster.cluster_idx: cluster.cluster_id
+            for cluster in created_clusters
+        }
+
+        # 우리 personal session에 해당하는 매핑만 교체
+        self.clustering_repo.delete_user_note_cluster_mappings(db, user_id)
+
+        for note_id, label in zip(note_ids, labels):
+            cluster_id = cluster_idx_to_id[int(label)]
+            self.clustering_repo.upsert_note_cluster_mapping(
+                db=db,
+                note_id=note_id,
+                cluster_id=cluster_id,
+                active_session_id=new_session.session_id,
+            )
+
+        return new_session.session_id
+
     def process_embedding_generated(self, db: Session, event: EmbeddingGeneratedEvent) -> dict:
         note = self.note_repo.get_note_by_id(db, event.note_id)
         if note is None:
@@ -49,11 +98,23 @@ class PersonalAnalysisService:
         self._validate_embedding(new_embedding, event.note_id)
 
         clustering_session = self.clustering_repo.get_active_session_by_user_id(db, event.user_id)
+
+        # 1) 우리 user의 active cluster_session 없으면 새로 clustering
+        if clustering_session is None:
+            created_session_id = self._create_initial_clustering_session(db, event.user_id)
+            if created_session_id is not None:
+                clustering_session = self.clustering_repo.get_active_session_by_user_id(
+                    db, event.user_id
+                )
+
         assigned_cluster_id = None
         assignment_distance = None
 
+        # 2) active cluster_session 있으면 그 session 기준으로만 배정/update
         if clustering_session is not None:
-            clusters = self.clustering_repo.get_clusters_by_session_id(db, clustering_session.session_id)
+            clusters = self.clustering_repo.get_clusters_by_session_id(
+                db, clustering_session.session_id
+            )
             if clusters:
                 assigned_cluster_id, assignment_distance = self.clustering_service.assign_cluster(
                     note_embedding=new_embedding,
