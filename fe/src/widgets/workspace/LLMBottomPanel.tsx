@@ -31,6 +31,7 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
   editorWidth = 520
 }) => {
   const [prompt, setPrompt] = useState('');
+  const MAX_PROMPT_LIMIT = 1000;
   const [isSending, setIsSending] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -39,8 +40,8 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
   const isOverLimit = selectedNodeIds.length > MAX_LLM_NODES;
 
   const handleSend = async () => {
-    // 💡 6개 초과 시 전송 차단 로직 추가
-    if (!prompt.trim() || selectedNodeIds.length === 0 || isOverLimit) return;
+    // 💡 6개 초과 시 또는 프롬프트 길이 초과 시 전송 차단 로직 추가
+    if (!prompt.trim() || selectedNodeIds.length === 0 || isOverLimit || prompt.length > MAX_PROMPT_LIMIT) return;
     
     setIsSending(true);
     try {
@@ -184,7 +185,7 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
         <div className="flex-1 relative flex items-center min-h-[48px]">
           <textarea
             ref={textareaRef}
-            className="w-full bg-slate-950/50 border border-slate-700 text-slate-100 placeholder-slate-400 rounded-xl px-4 py-[13px] focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all shadow-inner resize-none leading-relaxed select-text overflow-hidden custom-scrollbar"
+            className="w-full bg-slate-950/50 border border-slate-700 text-slate-100 placeholder-slate-400 rounded-xl px-4 py-[13px] pr-20 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all shadow-inner resize-none leading-relaxed select-text overflow-hidden custom-scrollbar"
             style={{ height: '48px', minHeight: '48px', maxHeight: '200px' }}
             placeholder={isOverLimit ? `LLM 전송은 최대 ${MAX_LLM_NODES}개까지만 가능합니다.` : "선택한 노트들에 대해 질문하거나 지시하세요..."}
             value={prompt}
@@ -192,14 +193,18 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
             onKeyDown={handleKeyDown}
             disabled={isSending}
             rows={1}
+            maxLength={MAX_PROMPT_LIMIT}
           />
+          <div className={`absolute right-4 bottom-3 text-[10px] font-mono transition-colors ${prompt.length >= MAX_PROMPT_LIMIT ? 'text-red-400' : 'text-slate-500'}`}>
+            {prompt.length}/{MAX_PROMPT_LIMIT}
+          </div>
         </div>
 
         {/* Send Button */}
         <button
           onClick={handleSend}
-          // 💡 버튼 비활성화 조건에 isOverLimit 추가
-          disabled={!prompt.trim() || selectedNodeIds.length === 0 || isSending || isOverLimit}
+          // 💡 버튼 비활성화 조건에 isOverLimit 및 프롬프트 길이 제한 추가
+          disabled={!prompt.trim() || selectedNodeIds.length === 0 || isSending || isOverLimit || prompt.length > MAX_PROMPT_LIMIT}
           className={`h-12 w-12 flex items-center justify-center rounded-xl transition-all shrink-0
             ${!prompt.trim() || selectedNodeIds.length === 0 || isSending || isOverLimit
               ? 'bg-slate-800 border border-slate-700 text-slate-500 cursor-not-allowed opacity-50' 
