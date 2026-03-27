@@ -1024,18 +1024,21 @@ const WorkspacePage = () => {
 
           {editorMode !== 'full' && isRelatedGraphMode && (
             <div className="absolute top-4 left-4 z-20 pointer-events-none">
-              <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-cyan-400/40 bg-slate-950/80 px-4 py-3 shadow-[0_0_25px_rgba(34,211,238,0.16)] backdrop-blur-md max-w-fit">
-                <div>
-                  <p className="text-sm font-semibold text-cyan-200">연관 노트 탐색</p>
-                  <p className="text-sm text-slate-200">연관 노트 탐색 화면입니다.</p>
+              <div className="relative pointer-events-auto">
+                <div className="bg-[#030817]/96 px-6 py-4 shadow-[0_0_24px_rgba(34,211,238,0.12)]">
+                  <p className="text-[2rem] font-black tracking-[-0.04em] text-cyan-200 [text-shadow:0_0_10px_rgba(165,243,252,0.55)] sm:text-[2.4rem]">
+                    연관 노트 탐색
+                  </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={closeRelatedGraph}
-                  className="rounded-full border border-cyan-300/50 bg-cyan-400/10 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/20"
-                >
-                  내 워크스페이스로
-                </button>
+                <div className="-mt-4 ml-[-2.25rem] bg-[#030817]/96 px-8 py-7 shadow-[0_0_24px_rgba(34,211,238,0.12)]">
+                  <button
+                    type="button"
+                    onClick={closeRelatedGraph}
+                    className="rounded-full border-2 border-cyan-500/70 bg-[#082033] px-9 py-4 text-[1.05rem] font-extrabold tracking-[-0.02em] text-cyan-100 shadow-[inset_0_0_0_1px_rgba(103,232,249,0.18),0_0_18px_rgba(6,182,212,0.18)] transition hover:bg-[#0c2941] hover:border-cyan-400"
+                  >
+                    내 워크스페이스로
+                  </button>
+                </div>
               </div>
             </div>
           )}
