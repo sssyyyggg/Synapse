@@ -43,6 +43,7 @@ export interface NoteResponse {
   visibility: string;
   isCore: boolean;
   authorId?: number | null;
+  authorNickname?: string | null;
   createdAt: string;
   updatedAt: string;
 }
