@@ -1049,7 +1049,7 @@ const WorkspacePage = () => {
           )}
 
           <LLMBottomPanel
-            isVisible={!!selectedNodeId || isMultiSelectMode}
+            isVisible={(!!selectedNodeId || isMultiSelectMode) && !isRelatedGraphMode}
             isMultiSelectMode={isMultiSelectMode}
             selectedNodeIds={validSelectedNoteIds}
             onDeleteAll={() => {
