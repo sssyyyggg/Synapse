@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { sendToLLM } from '../../shared/api/llm';
+import { sendToLLM, type NotesAnswerResult } from '../../shared/api/llm';
 
 interface LLMBottomPanelProps {
   isVisible: boolean;
@@ -7,7 +7,7 @@ interface LLMBottomPanelProps {
   selectedNodeIds: string[];
   onClearAll?: () => void;
   onCancelMode?: () => void;
-  onSendComplete?: (prompt: string, answer: string) => void;
+  onSendComplete?: (result: NotesAnswerResult) => void;
   onDeleteAll?: () => void;
   onManualConnect?: () => void;
   onManualDisconnect?: () => void;
@@ -34,6 +34,7 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
   const MAX_PROMPT_LIMIT = 1000;
   const [isSending, setIsSending] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   // 💡 LLM 전송 최대 개수 설정
   const MAX_LLM_NODES = 6;
@@ -43,23 +44,42 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
     // 💡 6개 초과 시 또는 프롬프트 길이 초과 시 전송 차단 로직 추가
     if (!prompt.trim() || selectedNodeIds.length === 0 || isOverLimit || prompt.length > MAX_PROMPT_LIMIT) return;
     
+    // 💡 이전 요청이 진행 중이면 취소
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    
     setIsSending(true);
     try {
       const res = await sendToLLM({
         noteIds: selectedNodeIds,
         prompt: prompt.trim()
-      });
-      if (res.success) {
-        if (onSendComplete) onSendComplete(prompt.trim(), res.data?.response || '');
+      }, controller.signal);
+      
+      if (res.success && res.data) {
+        if (onSendComplete) onSendComplete(res.data.result);
         setPrompt('');
       } else {
-        alert(res.message || 'LLM 요청 실패');
+        // 💡 취소된 요청에 대한 얼럿은 생략
+        if (res.message !== '요청이 취소되었습니다.') {
+          alert(res.message || 'LLM 요청 실패');
+        }
       }
-    } catch (e) {
-      console.error('Failed to send to LLM', e);
-      alert('LLM 요청 중 오류가 발생했습니다.');
+    } catch (e: any) {
+      if (e.name === 'AbortError' || controller.signal.aborted) {
+        console.log('LLM request aborted');
+      } else {
+        console.error('Failed to send to LLM', e);
+        alert('LLM 요청 중 오류가 발생했습니다.');
+      }
     } finally {
-      setIsSending(false);
+      if (abortControllerRef.current === controller) {
+        setIsSending(false);
+        abortControllerRef.current = null;
+      }
     }
   };
 
@@ -81,6 +101,14 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
       textareaRef.current.style.overflowY = 'hidden'; // 💡 초기화 시 스크롤 제거
     }
   }, [prompt]);
+
+  useEffect(() => {
+    return () => {
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+    };
+  }, []);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -212,10 +240,13 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
           }`}
         >
           {isSending ? (
-            <svg className="animate-spin w-5 h-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-            </svg>
+            <div className="flex items-center gap-2 px-1">
+              <svg className="animate-spin w-5 h-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+              <span className="text-[10px] font-bold text-white hidden sm:inline whitespace-nowrap">분석 중...</span>
+            </div>
           ) : (
             <svg className="w-5 h-5 ml-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />

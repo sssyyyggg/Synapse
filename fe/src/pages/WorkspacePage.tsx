@@ -15,6 +15,7 @@ import { useConfirmStore } from '../shared/store/confirmStore';
 import { useAuthStore } from '../shared/store/authStore';
 import { getUserIdFromToken } from '../shared/utils/jwt';
 import { useAlertStore } from '../shared/store/alertStore';
+import { type NotesAnswerResult } from '../shared/api/llm';
 
 const WorkspacePage = () => {
   const queryClient = useQueryClient();
@@ -940,13 +941,13 @@ const WorkspacePage = () => {
     }
   });
 
-  const handleLLMComplete = async (prompt: string, answer: string, sourceNodeIds: string[]) => {
+  const handleLLMComplete = async (result: NotesAnswerResult, sourceNodeIds: string[]) => {
     try {
       const res = await createNoteMutation.mutateAsync({
-        title: (prompt.trim() 
-          ? (prompt.trim().length > 50 ? prompt.trim().substring(0, 47) + '...' : prompt.trim()) 
+        title: (result.title?.trim() 
+          ? (result.title.trim().length > 50 ? result.title.trim().substring(0, 47) + '...' : result.title.trim()) 
           : 'AI 생성 노트'),
-        content: answer,
+        content: result.answer,
         categoryId: null,
         visibility: 'PRIVATE'
       });
@@ -1136,8 +1137,8 @@ const WorkspacePage = () => {
               setMultiSelectedNodeIds([]);
               setIsMultiSelectMode(false);
             }}
-            onSendComplete={(prompt, answer) => {
-              handleLLMComplete(prompt, answer, validSelectedNoteIds);
+            onSendComplete={(result) => {
+              handleLLMComplete(result, validSelectedNoteIds);
               setSelectedNodeId(null);
               setMultiSelectedNodeIds([]);
               setIsMultiSelectMode(false);
