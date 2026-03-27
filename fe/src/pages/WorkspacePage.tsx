@@ -1148,6 +1148,7 @@ const WorkspacePage = () => {
           />
 
           <WorkspaceEditorView
+            key={`${activeTab}-${editorMode}`}
             mode={editorMode}
             onToggleFullWidth={handleToggleEditorFullWidth}
             onCloseEditor={handleCloseEditor}
