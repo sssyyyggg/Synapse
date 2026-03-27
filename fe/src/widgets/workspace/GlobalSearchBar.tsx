@@ -166,7 +166,7 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
                             APPEND 1 NOTES
                           </button>
                           <span className="text-[10px] bg-white/5 px-2 py-0.5 rounded text-slate-500 group-hover:bg-blue-500/20 group-hover:text-blue-400 transition-all">
-                            ID: {note.noteId}
+                            {note.authorNickname || '익명'}
                           </span>
                         </div>
                       </div>
