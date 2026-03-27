@@ -132,8 +132,10 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
             const t = (e.toNoteId ?? e.targetNoteId ?? e.note2Id ?? e.target)?.toString();
             return { source: s, target: t };
           })
-          .filter(link => {
-            return link.source && link.target && nodeIdSet.has(link.source) && nodeIdSet.has(link.target);
+          .filter((link: GraphLink) => {
+            const sId = typeof link.source === 'string' ? link.source : (link.source as any).id;
+            const tId = typeof link.target === 'string' ? link.target : (link.target as any).id;
+            return !!sId && !!tId && nodeIdSet.has(sId) && nodeIdSet.has(tId);
           });
 
         const svg = d3.select(containerRef.current!)
@@ -329,6 +331,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .attr('fill', '#ffffff')
           .attr('filter', enableEffects ? 'url(#glow-core)' : 'none')
           .attr('stroke-width', 0) // 테두리 없음
+          .style('animation', enableEffects ? `corePulseAnim 2s ease-in-out infinite alternate` : 'none')
           .style('pointer-events', 'none');
 
         centerGroup.append('text')
@@ -453,19 +456,77 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
   // Sync D3 visual selection smoothly
   useEffect(() => {
     if (!containerRef.current) return;
-    d3.select(containerRef.current)
-      .selectAll('.selection-ring')
+
+    const isSelected = !!selectedNodeId && !isMultiSelectMode;
+    const neighbors = new Set<string>();
+
+    if (isSelected) {
+      // Find neighbors from links data
+      const svg = d3.select(containerRef.current);
+      const links = svg.selectAll<SVGLineElement, GraphLink>('line').data();
+      
+      links.forEach(link => {
+        const sId = (link.source as any).id || link.source;
+        const tId = (link.target as any).id || link.target;
+        if (sId === selectedNodeId || tId === selectedNodeId) {
+          neighbors.add(sId === selectedNodeId ? tId : sId);
+        }
+      });
+    }
+
+    const svg = d3.select(containerRef.current);
+
+    // 1. Update selection ring (expanding aura)
+    svg.selectAll('.selection-ring')
       .transition()
-      .duration(200)
+      .duration(300)
+      .ease(d3.easeBackOut.overshoot(1.5))
       .style('opacity', (d: any) => {
         if (!d || d.isCenter) return 0;
-        const numId = Number(d.id);
-        const isSelected = isMultiSelectMode 
-          ? selectedNodeIds.includes(numId)
+        const isSel = isMultiSelectMode 
+          ? selectedNodeIds.includes(Number(d.id))
           : selectedNodeId === d.id;
-        return isSelected ? 1 : 0;
+        return isSel ? 1 : 0;
+      })
+      .attr('r', (d: any) => {
+        if (!d || d.isCenter) return 0;
+        const isSel = isMultiSelectMode 
+          ? selectedNodeIds.includes(Number(d.id))
+          : selectedNodeId === d.id;
+        return isSel ? 24 : 0;
       });
-  }, [isMultiSelectMode, selectedNodeIds, selectedNodeId]);
+
+    // 2. Highlight selected node + neighbors, dim others
+    svg.selectAll('.node-group')
+      .transition()
+      .duration(300)
+      .style('opacity', (d: any) => {
+        if (!isSelected) return 1;
+        const isSel = d.id === selectedNodeId;
+        const isNeighbor = neighbors.has(d.id);
+        return (isSel || isNeighbor) ? 1 : 0.15;
+      });
+
+    // 3. Highlight connected links, dim others
+    svg.selectAll('line')
+      .transition()
+      .duration(300)
+      .style('stroke-opacity', (d: any) => {
+        if (!isSelected) return linkOpacity;
+        const sId = (d.source as any).id || d.source;
+        const tId = (d.target as any).id || d.target;
+        const isRelated = sId === selectedNodeId || tId === selectedNodeId;
+        return isRelated ? 1 : 0.05;
+      })
+      .attr('stroke-width', (d: any) => {
+        if (!isSelected) return 1.5;
+        const sId = (d.source as any).id || d.source;
+        const tId = (d.target as any).id || d.target;
+        const isRelated = sId === selectedNodeId || tId === selectedNodeId;
+        return isRelated ? 3 : 1;
+      });
+
+  }, [isMultiSelectMode, selectedNodeIds, selectedNodeId, linkOpacity]);
 
   function drag(simulation: d3.Simulation<GraphNode, undefined>) {
     return d3.drag<SVGGElement, GraphNode>()
@@ -510,6 +571,13 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
   return (
     <div className="w-full h-full relative overflow-hidden bg-transparent flex flex-col items-center">
       <StarryBackground />
+
+      <style>{`
+        @keyframes corePulseAnim {
+          0% { transform: scale(0.9); opacity: 0.7; }
+          100% { transform: scale(1.15); opacity: 1; }
+        }
+      `}</style>
 
       <div ref={containerRef} className="w-full h-full absolute inset-0 z-10"></div>
       
