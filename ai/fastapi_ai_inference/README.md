@@ -22,4 +22,4 @@ source .venv/bin/activate
 
 # 터널링 접속 가능 확인
 nc -vz 127.0.0.1 19093
-nc -vz 127.0.0.1 13306
+nc -vz 127.0.0.1 23306
