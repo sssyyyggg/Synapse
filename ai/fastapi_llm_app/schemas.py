@@ -14,6 +14,9 @@ class NotesAnswerJobCreateResponse(BaseModel):
     job_id: int
     status: JobStatus
 
+class NotesAnswerResult(BaseModel):
+    title: str
+    answer: str
 
 class NotesAnswerJobStatusResponse(BaseModel):
     job_id: int
@@ -21,5 +24,5 @@ class NotesAnswerJobStatusResponse(BaseModel):
     created_at: str
     started_at: Optional[str] = None
     finished_at: Optional[str] = None
-    result: Optional[str] = None
+    result: Optional[NotesAnswerResult] = None
     error_message: Optional[str] = None

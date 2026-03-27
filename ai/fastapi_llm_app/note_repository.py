@@ -18,7 +18,9 @@ def get_notes_by_ids(db: Session, note_ids: List[int]) -> List[Dict[str, Any]]:
         f"""
         SELECT
             {settings.NOTE_ID_COLUMN} AS note_id,
-            {settings.NOTE_CONTENT_COLUMN} AS content
+            {settings.NOTE_CONTENT_COLUMN} AS content,
+            {settings.NOTE_TITLE_COLUMN} AS title
+
         FROM {settings.NOTE_TABLE}
         WHERE {settings.NOTE_ID_COLUMN} IN ({placeholders})
         ORDER BY FIELD({settings.NOTE_ID_COLUMN}, {order_clause})

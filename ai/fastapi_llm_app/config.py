@@ -27,6 +27,7 @@ class Settings:
         self.NOTE_TABLE = os.getenv("NOTE_TABLE", "note")
         self.NOTE_ID_COLUMN = os.getenv("NOTE_ID_COLUMN", "note_id")
         self.NOTE_CONTENT_COLUMN = os.getenv("NOTE_CONTENT_COLUMN", "content")
+        self.NOTE_TITLE_COLUMN = os.getenv("NOTE_TITLE_COLUMN", "title")
 
         # OpenAI / GMS
         self.GMS_BASE_URL = os.getenv(
