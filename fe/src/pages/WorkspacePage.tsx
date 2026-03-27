@@ -1011,7 +1011,7 @@ const WorkspacePage = () => {
   }, [activeNoteOriginal, activeNoteDraft, userId]);
 
   return (
-    <div className="w-full h-screen flex bg-gradient-to-br from-[#030712] via-[#0f172a] to-[#1e1b4b] text-slate-200 overflow-hidden relative">
+    <div className="flex h-screen w-screen bg-[#020617] text-slate-200 overflow-hidden relative font-sans selection:bg-cyan-500/30 selection:text-cyan-200 select-none">
       <WorkspaceSidebar
         isOpen={isSidebarOpen}
         onToggle={() => setIsSidebarOpen(!isSidebarOpen)}
