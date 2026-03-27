@@ -111,17 +111,32 @@ class BatchRepository:
         )
         total_notes_with_embedding = int(db.execute(total_stmt).scalar() or 0)
 
-        mapped_stmt = (
-            select(func.count(func.distinct(Note.note_id)))
-            .join(NoteEmbedding, Note.note_id == NoteEmbedding.note_id)
-            .join(NoteClusterMapping, Note.note_id == NoteClusterMapping.note_id, isouter=True)
+        active_session_stmt = (
+            select(ClusteringSession.session_id)
             .where(
-                Note.user_id == user_id,
-                Note.deleted_at.is_(None),
-                NoteClusterMapping.cluster_id.is_not(None),
+                ClusteringSession.user_id == user_id,
+                ClusteringSession.is_active.is_(True),
             )
+            .order_by(ClusteringSession.created_at.desc(), ClusteringSession.session_id.desc())
+            .limit(1)
         )
-        mapped_notes = int(db.execute(mapped_stmt).scalar() or 0)
+        active_session_id = db.execute(active_session_stmt).scalar_one_or_none()
+
+        if active_session_id is None:
+            mapped_notes = 0
+        else:
+            mapped_stmt = (
+                select(func.count(func.distinct(Note.note_id)))
+                .join(NoteEmbedding, Note.note_id == NoteEmbedding.note_id)
+                .join(NoteClusterMapping, Note.note_id == NoteClusterMapping.note_id)
+                .join(Cluster, NoteClusterMapping.cluster_id == Cluster.cluster_id)
+                .where(
+                    Note.user_id == user_id,
+                    Note.deleted_at.is_(None),
+                    Cluster.session_id == active_session_id,
+                )
+            )
+            mapped_notes = int(db.execute(mapped_stmt).scalar() or 0)
 
         unmapped_notes = max(total_notes_with_embedding - mapped_notes, 0)
         unmapped_ratio = (

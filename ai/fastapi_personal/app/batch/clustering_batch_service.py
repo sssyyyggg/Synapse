@@ -171,7 +171,6 @@ class ClusteringBatchService:
             for cluster in created_clusters
         }
 
-        # recluster 직전에 기존 mapping 삭제
         self.clustering_repo.delete_user_note_cluster_mappings(db, user_id)
 
         assigned_count = 0
@@ -181,6 +180,7 @@ class ClusteringBatchService:
                 db=db,
                 note_id=note_id,
                 cluster_id=cluster_id,
+                active_session_id=new_session.session_id,
             )
             assigned_count += 1
 

@@ -252,7 +252,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
 
         simulation = d3.forceSimulation<GraphNode>(nodes)
           .alphaDecay(0.05) // 💡 [최적화] 시뮬레이션 조기 안정화
-          .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(220))
+          .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(Math.abs(repulsionStrength) * 0.3))
           .force('charge', d3.forceManyBody().strength(repulsionStrength).theta(1.5)) // 💡 [최적화] Barnes-Hut 오차 범위 완화
           .force('collide', d3.forceCollide().radius(d => (d as GraphNode).isCenter ? 75 : 40));
 
@@ -447,8 +447,17 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
   // 💡 [추가] 실시간 척력(repulsionStrength) 업데이트 로직
   useEffect(() => {
     if (simulationRef.current) {
+      // 1. 척력 업데이트
       simulationRef.current.force('charge', d3.forceManyBody().strength(repulsionStrength).theta(1.5));
-      simulationRef.current.alpha(0.01).restart(); // 💡 살짝 자극을 주어 즉시 반영
+      
+      // 2. 💡 엣지 길이 실시간 업데이트 (개인 워크스페이스와 로직 동기화)
+      const linkForce = simulationRef.current.force('link') as d3.ForceLink<GraphNode, GraphLink>;
+      if (linkForce) {
+        linkForce.distance(Math.abs(repulsionStrength) * 0.3); // 척력이 세지면 선도 같이 길어짐
+      }
+
+      // 3. 💡 강력한 자극을 주어 즉시 역동적으로 반응 (Alpha 상향)
+      simulationRef.current.alpha(0.3).restart(); 
     }
   }, [repulsionStrength]);
 
@@ -631,15 +640,6 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
       )}
 
       <div className="absolute top-6 left-6 z-20 pointer-events-auto flex items-center gap-3">
-        <button 
-          onClick={onBack}
-          className="w-12 h-12 rounded-full border border-cyan-400/50 bg-[#0f172a]/80 shadow-[0_0_15px_rgba(34,211,238,0.3)] flex items-center justify-center hover:bg-[#1e293b] hover:shadow-[0_0_25px_rgba(34,211,238,0.5)] transition-all hover:scale-105 group"
-          title="돌아가기"
-        >
-          <svg className="w-6 h-6 text-cyan-400 group-hover:text-cyan-200 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
-          </svg>
-        </button>
 
         {isMultiSelectMode && (
           <button 
