@@ -1025,14 +1025,12 @@ const WorkspacePage = () => {
           {editorMode !== 'full' && (
             <div className="absolute top-4 left-4 z-20 pointer-events-none">
               {isRelatedGraphMode ? (
-                <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-cyan-400/40 bg-slate-950/80 px-4 py-3 shadow-[0_0_25px_rgba(34,211,238,0.16)] backdrop-blur-md">
+                <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-cyan-400/40 bg-slate-950/80 px-4 py-3 shadow-[0_0_25px_rgba(34,211,238,0.16)] backdrop-blur-md max-w-fit">
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-cyan-300/80">
                       Related Notes Explorer
                     </p>
-                    <p className="text-sm text-slate-200">
-                      Workspace graph가 아니라 공개 연관 노트 탐색 화면입니다.
-                    </p>
+                    <p className="text-sm text-slate-200">연관 노트 탐색 화면입니다.</p>
                   </div>
                   <button
                     type="button"
