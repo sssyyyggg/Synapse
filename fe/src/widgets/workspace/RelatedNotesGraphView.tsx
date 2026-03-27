@@ -52,7 +52,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
   const isInitialRender = useRef<boolean>(true);
 
   // 💡 SVG 효과 토글 및 선 밝기 상태 가져오기
-  const { enableEffects, linkOpacity } = useSettingsStore();
+  const { repulsionStrength, enableEffects, linkOpacity } = useSettingsStore();
 
   // 💡 확장 뷰 전용 신비로운 오로라 색상
   const NEW_NODE_COLOR = '#00f2fe'; 
@@ -253,7 +253,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         simulation = d3.forceSimulation<GraphNode>(nodes)
           .alphaDecay(0.05) // 💡 [최적화] 시뮬레이션 조기 안정화
           .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(220))
-          .force('charge', d3.forceManyBody().strength(-400).theta(1.5)) // 💡 [최적화] Barnes-Hut 오차 범위 완화
+          .force('charge', d3.forceManyBody().strength(repulsionStrength).theta(1.5)) // 💡 [최적화] Barnes-Hut 오차 범위 완화
           .force('collide', d3.forceCollide().radius(d => (d as GraphNode).isCenter ? 75 : 40));
 
         // 💡 엣지 색상 밝기 상향 및 전역 투명도 적용 (점선/실선 유지)
@@ -331,7 +331,6 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .attr('fill', '#ffffff')
           .attr('filter', enableEffects ? 'url(#glow-core)' : 'none')
           .attr('stroke-width', 0) // 테두리 없음
-          .style('animation', enableEffects ? `corePulseAnim 2s ease-in-out infinite alternate` : 'none')
           .style('pointer-events', 'none');
 
         centerGroup.append('text')
@@ -376,7 +375,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .attr('class', 'public-title')
           .attr('dy', 35)
           .attr('text-anchor', 'middle')
-          .text(d => d.title.length > 20 ? d.title.substring(0, 20) + '...' : d.title)
+          .text(d => d.title.length > 10 ? d.title.substring(0, 10) + '...' : d.title)
           .attr('fill', '#cbd5e1')
           .attr('font-size', '12px')
           .attr('font-weight', '600')
@@ -444,6 +443,14 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
     svg.selectAll('.selection-ring')
        .attr('filter', enableEffects ? 'url(#glow-selected)' : 'none');
   }, [enableEffects]);
+
+  // 💡 [추가] 실시간 척력(repulsionStrength) 업데이트 로직
+  useEffect(() => {
+    if (simulationRef.current) {
+      simulationRef.current.force('charge', d3.forceManyBody().strength(repulsionStrength).theta(1.5));
+      simulationRef.current.alpha(0.01).restart(); // 💡 살짝 자극을 주어 즉시 반영
+    }
+  }, [repulsionStrength]);
 
   useEffect(() => {
     if (containerRef.current) {
@@ -571,13 +578,6 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
   return (
     <div className="w-full h-full relative overflow-hidden bg-transparent flex flex-col items-center">
       <StarryBackground />
-
-      <style>{`
-        @keyframes corePulseAnim {
-          0% { transform: scale(0.9); opacity: 0.7; }
-          100% { transform: scale(1.15); opacity: 1; }
-        }
-      `}</style>
 
       <div ref={containerRef} className="w-full h-full absolute inset-0 z-10"></div>
       

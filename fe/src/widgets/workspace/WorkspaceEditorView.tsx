@@ -10,7 +10,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { useConfirmStore } from '../../shared/store/confirmStore';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getCategoryNotes, createCategory } from '../../shared/api/category';
-import { updateNoteCategory, updateNoteVisibility } from '../../shared/api/note';
+
 import { useAuthStore } from '../../shared/store/authStore';
 import { getUserIdFromToken } from '../../shared/utils/jwt';
 
@@ -31,9 +31,11 @@ interface WorkspaceEditorViewProps {
   onUpdateDraft?: (noteId: number, title: string, content: string, categoryId?: number | null, visibility?: 'PUBLIC' | 'PRIVATE') => void;
   onSaveNote: (noteId: number, title: string, content: string) => void;
   onDeleteNote?: (noteId: number) => void;
+  onUpdateCategory?: (noteId: number, categoryId: number | null) => void;
+  onUpdateVisibility?: (noteId: number, visibility: 'PUBLIC' | 'PRIVATE') => void;
 }
 
-const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggleFullWidth, onCloseEditor, note, isDirty, isReadOnly, onUpdateDraft, onSaveNote, onDeleteNote }) => {
+const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggleFullWidth, onCloseEditor, note, isDirty, isReadOnly, onUpdateDraft, onSaveNote, onDeleteNote, onUpdateCategory, onUpdateVisibility }) => {
   const [width, setWidth] = useState(440); // Adjusted default width to avoid overlap with search bar
   const isResizing = useRef(false);
   const isClosingRef = useRef(false);
@@ -132,17 +134,19 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
       latestCategoryIdRef.current = note.categoryId;
 
       if (editor) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const currentMarkdown = (editor.storage as any).markdown?.getMarkdown?.() ?? '';
-        const noteChanged = lastSyncedNoteIdRef.current !== note.noteId;
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const currentMarkdown = (editor.storage as any).markdown?.getMarkdown?.() ?? '';
+          const noteChanged = lastSyncedNoteIdRef.current !== note.noteId;
 
-        // 💡 [수정] 다른 유저의 노트(읽기 전용)이거나 로딩 중인 상태에서 데이터가 도착하면
-        // 사용자의 포커스 여부와 상관없이 에디터 내용을 강제로 업데이트합니다. (로딩 지연 현상 해결)
-        const shouldForceUpdate = isReadOnly || safeContent === '내용을 불러오는 중...';
+          const shouldForceUpdate = isReadOnly || safeContent === '내용을 불러오는 중...';
 
-        if (noteChanged || (currentMarkdown !== safeContent && (!editor.isFocused || shouldForceUpdate))) {
-          editor.commands.setContent(safeContent, { emitUpdate: false });
-          lastSyncedNoteIdRef.current = note.noteId;
+          if (noteChanged || (currentMarkdown !== safeContent && (!editor.isFocused || shouldForceUpdate))) {
+            editor.commands.setContent(safeContent, { emitUpdate: false });
+            lastSyncedNoteIdRef.current = note.noteId;
+          }
+        } catch (e) {
+          console.error('[Editor] Content Sync Error:', e);
         }
       }
     }
@@ -175,7 +179,6 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
       }
     };
 
-    // 💡 에디터 외부 클릭 시 닫기 (Dirty 체크 포함)
     const handleClickOutside = (e: MouseEvent) => {
       if (mode === 'side' && editorRef.current && !editorRef.current.contains(e.target as Node)) {
         handleClose();
@@ -184,7 +187,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
 
     document.addEventListener('mousemove', handleMouseMove);
     document.addEventListener('mouseup', handleMouseUp);
-    document.addEventListener('mousedown', handleClickOutside, { capture: true }); // 💡 Capture 단계에서 감지하여 propagation 차단 대응
+    document.addEventListener('mousedown', handleClickOutside, { capture: true }); 
 
     return () => {
       document.removeEventListener('mousemove', handleMouseMove);
@@ -193,33 +196,14 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
       document.body.style.cursor = '';
       document.body.style.userSelect = '';
     };
-  }, [mode, isDirty, isReadOnly]); // mode/dirty 상태 변화 시 리스너 갱신
+  }, [mode, isDirty, isReadOnly]); 
 
-  // Fetch all categories for the picker
   const { data: categoryData } = useQuery({
     queryKey: categoryQueryKey,
     queryFn: getCategoryNotes,
     enabled: !!userId,
   });
   const allCategories = categoryData?.success ? categoryData.data : [];
-
-  const updateCategoryMutation = useMutation({
-    mutationFn: (newCategoryId: number | null) =>
-      updateNoteCategory(note!.noteId, { categoryId: newCategoryId }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: categoryQueryKey });
-      setIsCategoryPickerOpen(false);
-    }
-  });
-
-  const updateVisibilityMutation = useMutation({
-    mutationFn: (newVisibility: 'PUBLIC' | 'PRIVATE') =>
-      updateNoteVisibility(note!.noteId, { visibility: newVisibility }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: categoryQueryKey });
-      queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
-    }
-  });
 
   const [newCategoryName, setNewCategoryName] = useState('');
   const createCategoryMutation = useMutation({
@@ -239,11 +223,8 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
     }
   };
 
-  // Find which category this note belongs to by searching the categories array
-  // If not found (e.g. newly created draft), fall back to the note property itself
-  const currentCategory = allCategories.find(c =>
-    c.notes.some(n => n.noteId === note?.noteId)
-  ) || allCategories.find(c => c.categoryId === note?.categoryId);
+  // 💡 [수정] 사이드바와 연동을 위해 노트 드래프트의 categoryId를 우선적으로 참조합니다.
+  const currentCategory = allCategories.find(c => c.categoryId === note?.categoryId);
 
   const isHidden = mode === 'hidden';
   const isFull = mode === 'full';
@@ -258,30 +239,31 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
   const handleUpdateCategory = (catId: number | null) => {
     if (note) {
       latestCategoryIdRef.current = catId;
-      // Update parent draft immediately for instant UI feedback
-      if (onUpdateDraft) {
-        onUpdateDraft(note.noteId, latestTitleRef.current || localTitle, latestContentRef.current || localContent, catId, latestVisibilityRef.current);
+      // 1. 드래프트 즉시 반영
+      if (onUpdateDraftRef.current) {
+        onUpdateDraftRef.current(note.noteId, latestTitleRef.current || localTitle, latestContentRef.current || localContent, catId, latestVisibilityRef.current);
       }
 
-      // If saved note, update server too
-      if (note.noteId >= 0) {
-        updateCategoryMutation.mutate(catId);
-      } else {
-        setIsCategoryPickerOpen(false);
+      // 2. 서버 저장 및 사이드바 동기화 (부모 Mutation 호출)
+      if (onUpdateCategory && note.noteId >= 0) {
+        onUpdateCategory(note.noteId, catId);
       }
+      
+      setIsCategoryPickerOpen(false);
     }
   };
 
   const handleUpdateVisibility = (newVisibility: 'PUBLIC' | 'PRIVATE') => {
     if (note) {
       latestVisibilityRef.current = newVisibility;
-      if (onUpdateDraft) {
-        onUpdateDraft(note.noteId, latestTitleRef.current || localTitle, latestContentRef.current || localContent, latestCategoryIdRef.current, newVisibility);
+      // 1. 드래프트 즉시 반영
+      if (onUpdateDraftRef.current) {
+        onUpdateDraftRef.current(note.noteId, latestTitleRef.current || localTitle, latestContentRef.current || localContent, latestCategoryIdRef.current, newVisibility);
       }
       
-      // If saved note, update server too
-      if (note.noteId >= 0) {
-        updateVisibilityMutation.mutate(newVisibility);
+      // 2. 서버 저장 및 사이드바 동기화 (부모 Mutation 호출)
+      if (onUpdateVisibility && note.noteId >= 0) {
+        onUpdateVisibility(note.noteId, newVisibility);
       }
     }
   };
@@ -398,8 +380,8 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                   }
                   setLocalTitle(newTitle);
                   latestTitleRef.current = newTitle;
-                  if (note && onUpdateDraft) {
-                    onUpdateDraft(note.noteId, newTitle, latestContentRef.current, note.categoryId, note.visibility as 'PUBLIC' | 'PRIVATE');
+                  if (note && onUpdateDraftRef.current) {
+                    onUpdateDraftRef.current(note.noteId, newTitle, latestContentRef.current, note.categoryId, note.visibility as 'PUBLIC' | 'PRIVATE');
                   }
                 }}
                 className="w-full text-4xl lg:text-5xl font-bold text-slate-100 mb-4 focus:outline-none placeholder-slate-700 bg-transparent tracking-tight"
@@ -418,8 +400,8 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                 {/* Category Property */}
                 <div className="flex items-center">
                   <span className="text-[10px] w-16 font-bold text-slate-500 uppercase tracking-widest shrink-0">분류</span>
-                  <div className="relative">
-                    {currentCategory ? (
+                  <div className="relative pl-2">
+                    {currentCategory && currentCategory.categoryId !== null ? (
                       <div className="flex items-center px-1.5 py-0.5 rounded border border-blue-500/20 bg-blue-500/10 text-blue-400 text-[11px] font-medium transition-all group/tag">
                         <span
                           className={isReadOnly ? "" : "cursor-pointer hover:text-blue-300 hover:underline underline-offset-2"}
@@ -441,12 +423,12 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                       !isReadOnly ? (
                         <button
                           onClick={() => setIsCategoryPickerOpen(!isCategoryPickerOpen)}
-                          className="text-[10px] font-bold text-slate-500 hover:text-slate-300 transition-colors uppercase tracking-widest border border-dashed border-white/10 px-2.5 py-1 rounded bg-white/5"
+                          className="text-[10px] font-bold text-slate-500 hover:text-slate-300 transition-colors uppercase tracking-widest border border-dashed border-white/10 px-1.5 py-0.5 rounded bg-white/5"
                         >
                           + ADD FOLDER
                         </button>
                       ) : (
-                        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-2.5 py-1">
+                        <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1.5 py-0.5">
                           미분류
                         </span>
                       )
@@ -511,12 +493,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
 
                 {/* Privacy/Visibility Property */}
                 <div className="flex items-center mb-4">
-                  <div className="w-16 flex items-center shrink-0">
-                    <svg className="w-3.5 h-3.5 text-slate-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                    </svg>
-                    <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">공개 여부</span>
-                  </div>
+                  <span className="text-[10px] w-16 font-bold text-slate-500 uppercase tracking-widest shrink-0">공개 여부</span>
                   <div className="flex-1 flex items-center pl-2">
                     <div className="flex items-center bg-white/5 p-1 rounded-lg border border-white/10">
                       <button
@@ -542,7 +519,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                 {/* Date Property */}
                 <div className="flex items-center">
                   <span className="text-[10px] w-16 font-bold text-slate-500 uppercase tracking-widest shrink-0">마지막 수정</span>
-                  <span className="text-[10px] text-slate-400 font-medium">
+                  <span className="text-[10px] text-slate-400 font-medium pl-2 inline-block">
                     {new Date(note.updatedAt).toLocaleString()}
                   </span>
                 </div>

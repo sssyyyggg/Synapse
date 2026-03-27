@@ -7,7 +7,7 @@ JobStatus = Literal["queued", "running", "done", "failed"]
 
 class NotesAnswerJobCreateRequest(BaseModel):
     note_ids: List[int] = Field(..., min_length=1)
-    user_prompt: str = Field(..., min_length=1)
+    user_prompt: str = Field(..., min_length=1, max_length=1000)
 
 
 class NotesAnswerJobCreateResponse(BaseModel):
