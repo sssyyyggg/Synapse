@@ -356,18 +356,25 @@ const WorkspacePage = () => {
   const handleUpdateDraft = (noteId: number, title: string, content: string, categoryId?: number | null, visibility?: 'PUBLIC' | 'PRIVATE') => {
     const idStr = noteId.toString();
     setOpenNotesData(prev => {
-      if (!prev[idStr]) return prev;
-      // If nothing changed, return same instance to avoid re-renders
-      if (
-        prev[idStr].title === title &&
-        prev[idStr].content === content &&
-        prev[idStr].categoryId === categoryId &&
-        prev[idStr].visibility === visibility
-      ) return prev;
+      const current = prev[idStr];
+      if (!current) return prev;
 
-      const updatedNote = { ...prev[idStr], title, content };
+      // 필수 필드와 선택적 필드를 구분하여 업데이트
+      const updatedNote = { ...current, title, content };
+      
+      // categoryId와 visibility는 값이 명시적으로 전달된 경우에만 덮어씌움
       if (categoryId !== undefined) updatedNote.categoryId = categoryId;
       if (visibility !== undefined) updatedNote.visibility = visibility;
+
+      // 렌더링 최적화: 내용이 완전히 동일하면 상태 업데이트 건너뜀
+      if (
+        current.title === updatedNote.title &&
+        current.content === updatedNote.content &&
+        current.categoryId === updatedNote.categoryId &&
+        current.visibility === updatedNote.visibility
+      ) {
+        return prev;
+      }
 
       return { ...prev, [idStr]: updatedNote };
     });
@@ -884,12 +891,19 @@ const WorkspacePage = () => {
   const activeNoteOriginal = activeTab !== 'graph' ? originalNotesData[activeTab] || null : null;
 
   // Calculate if current note is modified
-  const isModified = activeNoteDraft && activeNoteOriginal ? (
-    activeNoteDraft.title !== activeNoteOriginal.title ||
-    (activeNoteDraft.content || '').trim() !== (activeNoteOriginal.content || '').trim() ||
-    (activeNoteDraft.categoryId ?? null) !== (activeNoteOriginal.categoryId ?? null) ||
-    activeNoteDraft.visibility !== activeNoteOriginal.visibility
-  ) : false;
+  const isModified = useMemo(() => {
+    if (!activeNoteDraft || !activeNoteOriginal) return false;
+    
+    const draftTitle = (activeNoteDraft.title || '').trim();
+    const originalTitle = (activeNoteOriginal.title || '').trim();
+    const draftContent = (activeNoteDraft.content || '').trim();
+    const originalContent = (activeNoteOriginal.content || '').trim();
+    
+    return draftTitle !== originalTitle ||
+           draftContent !== originalContent ||
+           (activeNoteDraft.categoryId ?? null) !== (activeNoteOriginal.categoryId ?? null) ||
+           activeNoteDraft.visibility !== activeNoteOriginal.visibility;
+  }, [activeNoteDraft, activeNoteOriginal]);
 
   const isNewNote = activeNoteDraft ? activeNoteDraft.noteId < 0 : false;
 
