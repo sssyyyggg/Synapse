@@ -46,6 +46,12 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
   const [isCategoryPickerOpen, setIsCategoryPickerOpen] = useState(false);
   const [limitMessage, setLimitMessage] = useState<string | null>(null);
 
+  // 💡 [배포 환경 대응] 부모의 콜백 함수를 Ref로 관리하여 클로저 문제 완벽 방지
+  const onUpdateDraftRef = useRef(onUpdateDraft);
+  useEffect(() => {
+    onUpdateDraftRef.current = onUpdateDraft;
+  }, [onUpdateDraft]);
+
   // Local state for auto-save
   const [localTitle, setLocalTitle] = useState('');
   const [localContent, setLocalContent] = useState('');
@@ -73,24 +79,22 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
     ],
     content: note?.content || '',
     onUpdate: ({ editor }) => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const markdown = (editor.storage as any).markdown.getMarkdown();
-      const plainText = editor.getText({ blockSeparator: '\n' });
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const markdown = (editor.storage as any)?.markdown?.getMarkdown?.() ?? editor.getHTML();
+        const plainText = editor.getText({ blockSeparator: '\n' });
 
-      if (countChars(plainText) > CONTENT_MAX_LENGTH) {
-        editor.commands.setContent(latestContentRef.current, { emitUpdate: false });
-        showLimitMessage(`본문은 ${CONTENT_MAX_LENGTH}자까지 입력할 수 있습니다.`);
-        return;
-      }
+        if (countChars(plainText) > CONTENT_MAX_LENGTH) {
+          editor.commands.setContent(latestContentRef.current, { emitUpdate: false });
+          showLimitMessage(`본문은 ${CONTENT_MAX_LENGTH}자까지 입력할 수 있습니다.`);
+          return;
+        }
 
-      setLocalContent(markdown);
-      latestContentRef.current = markdown;
-      if (markdown !== latestContentRef.current) {
         setLocalContent(markdown);
         latestContentRef.current = markdown;
-        
-        if (note && onUpdateDraft) {
-          onUpdateDraft(
+
+        if (note && onUpdateDraftRef.current) {
+          onUpdateDraftRef.current(
             note.noteId, 
             latestTitleRef.current || note.title || '', 
             markdown, 
@@ -98,6 +102,8 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
             latestVisibilityRef.current
           );
         }
+      } catch (err) {
+        console.error('[Editor] Error in onUpdate:', err);
       }
     },
   }, [note?.noteId, note?.updatedAt, isReadOnly]);
