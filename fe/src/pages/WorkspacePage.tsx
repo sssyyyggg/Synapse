@@ -36,6 +36,7 @@ const WorkspacePage = () => {
   const [focusEvent, setFocusEvent] = useState<{ id: string, timestamp: number } | null>(null);
   const noteDetailRequestSeqRef = useRef(0);
   const latestNoteDetailRequestRef = useRef<Record<string, number>>({});
+  const isRelatedGraphMode = !!relatedNodeState;
 
   const [openNotesData, setOpenNotesData] = useState<Record<string, NoteResponse>>({});
   const [originalNotesData, setOriginalNotesData] = useState<Record<string, NoteResponse>>({});
@@ -161,6 +162,11 @@ const WorkspacePage = () => {
     })
   ];
 
+  const closeRelatedGraph = () => {
+    setRelatedNodeState(null);
+    setExpandedNodes(null);
+  };
+
   const handleTabSelect = (tabId: string) => {
     setActiveTab(tabId);
     if (tabId === 'graph') {
@@ -168,6 +174,13 @@ const WorkspacePage = () => {
     } else {
       setEditorMode(editorMode === 'full' ? 'full' : 'side');
     }
+  };
+
+  const handleShowRelatedGraph = (nodeId: string, x?: number, y?: number, prefetchedData?: any) => {
+    setActiveTab('graph');
+    setEditorMode('hidden');
+    setShowOrbitMenu(false);
+    setRelatedNodeState({ id: nodeId, x, y, prefetchedData });
   };
 
   const LOADING_NOTE_CONTENT = '내용을 불러오는 중...';
@@ -648,6 +661,7 @@ const WorkspacePage = () => {
     const previousActiveTab = activeTab;
     const previousEditorMode = editorMode;
     const previousRelatedNodeState = relatedNodeState;
+    const previousExpandedNodes = expandedNodes;
 
     setOpenNoteIds(prev => prev.filter(id => !deletedIdSet.has(id)));
     setOpenNotesData(prev => {
@@ -668,7 +682,7 @@ const WorkspacePage = () => {
       setSelectedNodeId(null);
     }
     if (relatedNodeState && deletedIdSet.has(relatedNodeState.id)) {
-      setRelatedNodeState(null);
+      closeRelatedGraph();
     }
     if (activeTab !== 'graph' && deletedIdSet.has(activeTab)) {
       setActiveTab('graph');
@@ -685,6 +699,7 @@ const WorkspacePage = () => {
       setActiveTab(previousActiveTab);
       setEditorMode(previousEditorMode);
       setRelatedNodeState(previousRelatedNodeState);
+      setExpandedNodes(previousExpandedNodes);
       console.error('Failed to bulk delete notes', e);
     }
   };
@@ -973,10 +988,7 @@ const WorkspacePage = () => {
                   originY={relatedNodeState.y}
                   prefetchedData={relatedNodeState.prefetchedData}
                   onAppendComplete={handleAppendComplete}
-                  onBack={() => {
-                    setRelatedNodeState(null);
-                    setExpandedNodes(null);
-                  }}
+                  onBack={closeRelatedGraph}
                   onNoteSelect={handleNoteSelect}
                   onDataLoaded={(core, others) => setExpandedNodes({ core, others })}
                 />
@@ -986,7 +998,7 @@ const WorkspacePage = () => {
                   edgesData={graphEdges} // 💡 엣지 데이터는 graphEdges 그대로 들어갑니다 (type 속성 이미 포함됨)
                   onNoteSelect={handleNoteSelect}
                   onOpenEditor={handleNoteOpen}
-                  onShowRelated={(nodeId, x, y, prefetchedData) => setRelatedNodeState({ id: nodeId, x, y, prefetchedData })}
+                  onShowRelated={handleShowRelatedGraph}
                   selectedNodeId={selectedNodeId}
                   showOrbitMenu={showOrbitMenu}
                   focusEvent={focusEvent}
@@ -1006,6 +1018,34 @@ const WorkspacePage = () => {
                     await updateNoteVisibilityMutation.mutateAsync({ noteId, visibility: nextVis });
                   }}
                 />
+              )}
+            </div>
+          )}
+
+          {editorMode !== 'full' && (
+            <div className="absolute top-4 left-4 z-20 pointer-events-none">
+              {isRelatedGraphMode ? (
+                <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-cyan-400/40 bg-slate-950/80 px-4 py-3 shadow-[0_0_25px_rgba(34,211,238,0.16)] backdrop-blur-md">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.24em] text-cyan-300/80">
+                      Related Notes Explorer
+                    </p>
+                    <p className="text-sm text-slate-200">
+                      Workspace graph가 아니라 공개 연관 노트 탐색 화면입니다.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closeRelatedGraph}
+                    className="rounded-full border border-cyan-300/50 bg-cyan-400/10 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/20"
+                  >
+                    Return to Workspace Graph
+                  </button>
+                </div>
+              ) : (
+                <div className="rounded-full border border-slate-700/70 bg-slate-950/65 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.24em] text-slate-300 backdrop-blur-md">
+                  Workspace Graph
+                </div>
               )}
             </div>
           )}
