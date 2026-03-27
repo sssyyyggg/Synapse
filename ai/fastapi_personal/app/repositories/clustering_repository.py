@@ -39,7 +39,7 @@ class ClusteringRepository:
         cluster_id: int,
         active_session_id: int,
     ) -> NoteClusterMapping:
-        
+        # 전달된 cluster_id가 정말 active_session_id 소속인지 검증
         cluster_stmt = (
             select(Cluster)
             .where(
@@ -54,6 +54,8 @@ class ClusteringRepository:
                 f"cluster_id={cluster_id} does not belong to active_session_id={active_session_id}"
             )
 
+        # 같은 note_id라도 public 쪽 mapping은 건드리면 안 됨
+        # 오직 active_session_id 소속 mapping만 조회
         stmt = (
             select(NoteClusterMapping)
             .join(Cluster, NoteClusterMapping.cluster_id == Cluster.cluster_id)
@@ -78,7 +80,8 @@ class ClusteringRepository:
         return row
 
     def delete_user_note_cluster_mappings(self, db: Session, user_id: int) -> None:
-        cluster_ids_stmt = (
+        # public(session.user_id is null) 매핑은 지우면 안 됨
+        target_cluster_ids_stmt = (
             select(Cluster.cluster_id)
             .join(ClusteringSession, Cluster.session_id == ClusteringSession.session_id)
             .where(ClusteringSession.user_id == user_id)
@@ -86,6 +89,6 @@ class ClusteringRepository:
 
         db.execute(
             delete(NoteClusterMapping).where(
-                NoteClusterMapping.cluster_id.in_(cluster_ids_stmt)
+                NoteClusterMapping.cluster_id.in_(target_cluster_ids_stmt)
             )
         )
