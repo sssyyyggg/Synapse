@@ -573,7 +573,7 @@ const LandingPage = () => {
                     onChange={(e) => setPasswordConfirm(e.target.value.slice(0, 20))}
                     placeholder="비밀번호 재입력"
                     maxLength={20}
-                    className={`w-full bg-[#0a0f18]/80 border rounded px-3 py-2 text-sm focus:outline-none transition-all text-slate-200 placeholder-slate-600 backdrop-blur-sm ${passwordConfirm.length >= 20 || (passwordConfirm.length > 0 && password !== passwordConfirm) ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600/50 focus:border-blue-400 focus:ring-1 focus:ring-blue-400'}`}
+                    className={`w-full bg-[#0a0f18]/80 border rounded px-3 py-2 text-sm focus:outline-none transition-all text-slate-200 placeholder-slate-600 backdrop-blur-sm ${passwordConfirm.length > 0 && password !== passwordConfirm ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600/50 focus:border-blue-400 focus:ring-1 focus:ring-blue-400'}`}
                     required
                   />
                   {passwordConfirm.length > 0 && password !== passwordConfirm && (

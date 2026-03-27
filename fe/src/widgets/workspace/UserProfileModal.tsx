@@ -324,13 +324,13 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
                   maxLength={20}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value.slice(0, 20))}
-                  className={`w-full bg-[#1a2133] border ${confirmPassword.length >= 20 || (confirmPassword && newPassword !== confirmPassword) ? 'border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-blue-500'} rounded-md px-3 py-2 text-sm text-slate-200 outline-none focus:ring-1 transition-all font-mono`}
+                  className={`w-full bg-[#1a2133] border ${confirmPassword.length > 0 && newPassword !== confirmPassword ? 'border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-blue-500'} rounded-md px-3 py-2 text-sm text-slate-200 outline-none focus:ring-1 transition-all font-mono`}
                   placeholder="비밀번호 재입력"
                   autoComplete="new-password"
                 />
-                {confirmPassword.length >= 20 && (
+                {confirmPassword.length > 0 && newPassword !== confirmPassword && (
                   <p className="text-[10px] text-red-500 mt-1 pl-1">
-                    비밀번호는 최대 20자까지 가능합니다. ({confirmPassword.length}/20)
+                    비밀번호가 일치하지 않습니다.
                   </p>
                 )}
               </div>
