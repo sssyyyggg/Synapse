@@ -290,7 +290,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
   return (
     <div
       ref={editorRef}
-      className={`absolute right-0 top-0 bottom-0 z-[150] h-full bg-[#0d121f]/95 backdrop-blur-md flex shrink-0 border-l border-white/10 shadow-2xl ${!isResizing.current ? 'transition-all duration-500 ease-out' : 'transition-none'}`}
+      className={`absolute right-0 top-0 bottom-0 z-[150] h-full bg-[#0d121f]/95 backdrop-blur-md flex shrink-0 border-l border-white/10 shadow-2xl select-text ${!isResizing.current ? 'transition-all duration-500 ease-out' : 'transition-none'}`}
       style={viewStyle}
     >
       {!isFull && (
