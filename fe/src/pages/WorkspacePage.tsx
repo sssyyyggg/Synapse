@@ -9,7 +9,7 @@ import GlobalSearchBar from '../widgets/workspace/GlobalSearchBar';
 import LLMBottomPanel from '../widgets/workspace/LLMBottomPanel';
 
 import { getCategoryNotes } from '../shared/api/category';
-import { createNote, getNote, updateNote, deleteNote, deleteNotes, updateNoteVisibility, appendPublicNote, type NoteResponse } from '../shared/api/note';
+import { createNote, getNote, updateNote, deleteNote, deleteNotes, updateNoteVisibility, updateNoteCategory, appendPublicNote, type NoteResponse } from '../shared/api/note';
 import { getPersonalGraph, connectNotes, disconnectNotes } from '../shared/api/graph';
 import { useConfirmStore } from '../shared/store/confirmStore';
 import { useAuthStore } from '../shared/store/authStore';
@@ -73,17 +73,21 @@ const WorkspacePage = () => {
     return 'PRIVATE';
   };
 
-  // Prepare categories for Sidebar with normalized visibility from SSoT
-  const categoriesWithVisibility = categories.map((cat: any) => ({
-    ...cat,
-    notes: cat.notes.map((note: any) => ({
-      ...note,
-      visibility: getNoteVisibility(note.noteId.toString())
-    }))
-  }));
+  // Helper to find note title from fetched categories or cached data
+  const getNoteTitle = (noteId: string): string => {
+    if (openNotesData[noteId]) return openNotesData[noteId].title || '새 노트';
+    // 💡 순환 참조 방지를 위해 sidebarCategories 대신 원본 categories를 조회합니다.
+    for (const cat of categories) {
+      const found = cat.notes.find((n: any) => n.noteId.toString() === noteId);
+      if (found) return found.title || '새 노트';
+    }
+    return 'Loading...';
+  };
 
-  // 💡 확장 뷰(Expand) 모드일 때 사이드바를 동적으로 재구성합니다.
-  const sidebarCategories = useMemo(() => {
+
+  // 💡 사이드바를 동적으로 재구성합니다.
+  const sidebarCategories: any[] = useMemo(() => {
+    // 1. 확장 뷰(Expand) 모드일 때 (연관 연구원 노트 등)
     if (relatedNodeState && expandedNodes) {
       return [
         {
@@ -94,7 +98,7 @@ const WorkspacePage = () => {
             title: expandedNodes.core.title,
             visibility: 'PUBLIC' as const,
             categoryId: -1,
-            authorName: '나' // 핵심 노드는 내 노트
+            authorName: '나'
           }] : []
         },
         {
@@ -110,8 +114,40 @@ const WorkspacePage = () => {
         }
       ];
     }
-    return categoriesWithVisibility;
-  }, [relatedNodeState, expandedNodes, categoriesWithVisibility]);
+
+    // 2. 일반 워크스페이스 모드: 드래프트(openNotesData)의 카테고리 설정에 따라 실시간 위치를 반영합니다.
+    // 먼저 모든 노트를 평탄화하여 수집
+    const allDraftNotes = Object.values(openNotesData);
+    const serverCategories = categories;
+
+    return serverCategories.map((cat: any) => {
+      const catId = cat.categoryId;
+      
+      // 현재 이 카테고리에 속해야 하는 노트들 필터링
+      // - 드래프트에서 이 카테고리로 지정된 노트들
+      // - 서버 데이터 기반으로 이 카테고리에 있지만, 드래프트에서 다른 카테고리로 바뀌지 않은 노트들
+      
+      const draftNotesInThisCat = allDraftNotes.filter(n => n.categoryId === catId);
+      const serverNotesStillInThisCat = cat.notes.filter((sn: any) => {
+        const draft = openNotesData[sn.noteId.toString()];
+        // 드래프트에 없거나, 드래프트에서도 여전히 이 카테고리인 경우 유지
+        return !draft || draft.categoryId === catId;
+      });
+
+      // 중복 제거 (드래프트 노트가 서버 노트 목록에도 있을 수 있음)
+      const mergedNotesMap = new Map();
+      serverNotesStillInThisCat.forEach((n: any) => mergedNotesMap.set(n.noteId, { ...n, visibility: getNoteVisibility(n.noteId.toString()) }));
+      draftNotesInThisCat.forEach((n: any) => mergedNotesMap.set(n.noteId, { ...n }));
+
+      return {
+        ...cat,
+        notes: Array.from(mergedNotesMap.values()).map(n => ({
+          ...n,
+          title: getNoteTitle(n.noteId.toString()) // 제목도 드래프트 우선
+        }))
+      };
+    });
+  }, [relatedNodeState, expandedNodes, categories, openNotesData]);
 
   // Prepare nodes for GraphView using backend note IDs as stable graph IDs.
   // 💡 수정: clusterId 속성을 타입 정의에 추가했습니다.
@@ -129,7 +165,7 @@ const WorkspacePage = () => {
   });
 
   // Then, for safety, add any category notes that haven't been synced to graph DB yet
-  categoriesWithVisibility.flatMap(cat => cat.notes).forEach(note => {
+  sidebarCategories.flatMap((cat: any) => cat.notes).forEach((note: any) => {
     const exists = nodesForGraph.some(n => n.noteId === note.noteId.toString());
     if (!exists) {
       nodesForGraph.push({
@@ -144,15 +180,7 @@ const WorkspacePage = () => {
   });
 
 
-  // Helper to find note title from fetched categories or cached data
-  const getNoteTitle = (noteId: string) => {
-    if (openNotesData[noteId]) return openNotesData[noteId].title || '새 노트';
-    for (const cat of sidebarCategories) {
-      const found = cat.notes.find((n: any) => n.noteId.toString() === noteId);
-      if (found) return found.title || '새 노트';
-    }
-    return 'Loading...';
-  };
+
 
   const tabs = [
     { id: 'graph', label: 'Graph' },
@@ -494,11 +522,20 @@ const WorkspacePage = () => {
           ...prev,
           [strId]: { ...prev[strId], visibility: variables.visibility }
         }));
-        // Note: We DO NOT update originalNotesData here to keep dirty tracking baseline stable.
-        // Visibility change is usually treated as a separate immediate action.
       }
-
       return { prevCategories, prevGraph };
+    },
+    onSuccess: (_data, variables) => {
+      const strId = variables.noteId.toString();
+      // 💡 즉시 저장이 성공하면 '원본 데이터'도 동기화하여 저장 버튼을 숨깁니다.
+      if (strId in originalNotesData) {
+        setOriginalNotesData(prev => ({
+          ...prev,
+          [strId]: { ...prev[strId], visibility: variables.visibility }
+        }));
+      }
+      queryClient.invalidateQueries({ queryKey: categoryQueryKey });
+      queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
     },
     onError: (_err, _variables, context) => {
       if (context?.prevCategories) queryClient.setQueryData(categoryQueryKey, context.prevCategories);
@@ -510,6 +547,42 @@ const WorkspacePage = () => {
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
     }
   });
+
+  const updateNoteCategoryMutation = useMutation({
+    mutationFn: (variables: { noteId: number, categoryId: number | null }) =>
+      updateNoteCategory(variables.noteId, { categoryId: variables.categoryId }),
+    onMutate: async (variables) => {
+      const strId = variables.noteId.toString();
+      
+      await queryClient.cancelQueries({ queryKey: categoryQueryKey });
+      const prevCategories = queryClient.getQueryData(categoryQueryKey);
+
+      if (strId in openNotesData) {
+        setOpenNotesData(prev => ({
+          ...prev,
+          [strId]: { ...prev[strId], categoryId: variables.categoryId }
+        }));
+      }
+      return { prevCategories };
+    },
+    onSuccess: (_data, variables) => {
+      const strId = variables.noteId.toString();
+      // 💡 즉시 저장이 성공하면 '원본 데이터'도 동기화하여 저장 버튼을 숨깁니다.
+      if (strId in originalNotesData) {
+        setOriginalNotesData(prev => ({
+          ...prev,
+          [strId]: { ...prev[strId], categoryId: variables.categoryId }
+        }));
+      }
+      queryClient.invalidateQueries({ queryKey: categoryQueryKey });
+    },
+    onError: (_err, _variables, context) => {
+      if (context?.prevCategories) queryClient.setQueryData(categoryQueryKey, context.prevCategories);
+      showAlert('카테고리 이동에 실패했습니다.', 'error');
+    }
+  });
+
+
 
   const bulkDeleteNotesMutation = useMutation({
     mutationFn: (noteIds: number[]) => deleteNotes({ noteIds }),
@@ -919,9 +992,7 @@ const WorkspacePage = () => {
     const originalContent = (activeNoteOriginal.content || '').replace(/\r\n/g, '\n').trim();
     
     return draftTitle !== originalTitle ||
-           draftContent !== originalContent ||
-           (activeNoteDraft.categoryId ?? null) !== (activeNoteOriginal.categoryId ?? null) ||
-           activeNoteDraft.visibility !== activeNoteOriginal.visibility;
+           draftContent !== originalContent;
   }, [activeNoteDraft, activeNoteOriginal]);
 
   const isNewNote = activeNoteDraft ? activeNoteDraft.noteId < 0 : false;
@@ -1085,6 +1156,8 @@ const WorkspacePage = () => {
             onUpdateDraft={handleUpdateDraft}
             onSaveNote={handleSaveNote}
             onDeleteNote={handleDeleteNote}
+            onUpdateCategory={(noteId, categoryId) => updateNoteCategoryMutation.mutate({ noteId, categoryId })}
+            onUpdateVisibility={(noteId, visibility) => updateNoteVisibilityMutation.mutate({ noteId, visibility })}
           />
         </div>
 
