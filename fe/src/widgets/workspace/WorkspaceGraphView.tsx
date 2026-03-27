@@ -75,7 +75,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
   };
 
   // 💡 전역 설정 상태에서 선 밝기(linkOpacity) 등 가져오기
-  const { repulsionStrength, pulseFrequency, enableEffects, linkOpacity } = useSettingsStore();
+  const { repulsionStrength, enableEffects, linkOpacity } = useSettingsStore();
 
   useEffect(() => {
     isMultiSelectModeRef.current = isMultiSelectMode;
@@ -564,8 +564,6 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
       })
       // 💡 테두리(stroke) 완전히 제거 (빛의 덩어리처럼 보이게)
       .attr('stroke-width', 0)
-      // 💡 코어 노드에만 인라인 애니메이션 적용 (맥박 주기)
-      .style('animation', d => d.isCore ? `corePulseAnim ${pulseFrequency}s ease-in-out infinite alternate` : 'none')
       // 💡 [변경] 실제 그려지는 원은 클릭 이벤트를 무시하고 Hitbox에게 위임
       .style('pointer-events', 'none');
 
@@ -595,7 +593,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
       .attr('class', d => `node-text node-text-${d.id}`) // 💡 줌아웃 시 숨기기 위해 클래스 추가
       .attr('dy', d => d.isCore ? 55 : 28)
       .attr('text-anchor', 'middle')
-      .text(d => d.title.length > 20 ? d.title.substring(0, 20) + '...' : d.title)
+      .text(d => d.title.length > 10 ? d.title.substring(0, 10) + '...' : d.title)
       .attr('fill', '#cbd5e1') // slate-300
       .attr('font-size', d => d.isCore ? '13px' : '11px')
       .attr('font-weight', d => d.isCore ? '700' : '400')
@@ -700,15 +698,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
     }
   }, [repulsionStrength]);
 
-  // 💡 실시간 맥박 주기 업데이트
-  useEffect(() => {
-    if (containerRef.current) {
-      d3.select(containerRef.current)
-        .selectAll('.node-circle')
-        .filter((d: any) => d.isCore)
-        .style('animation', `corePulseAnim ${pulseFrequency}s ease-in-out infinite alternate`);
-    }
-  }, [pulseFrequency]);
+  // repulsionStrength useEffect preserves here
 
   // Sync D3 visual selection state smoothly without re-rendering SVG
   useEffect(() => {
@@ -836,14 +826,6 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
 
   return (
     <div className="w-full h-full relative bg-transparent overflow-hidden">
-      {/* 💡 [메모리 누수 최적화] GPU 렌더링을 터트리는 filter: brightness 애니메이션을 제거하고, GPU 친화적인 scale과 opacity로만 펄스 효과 구현 */}
-      <style>{`
-        @keyframes corePulseAnim {
-          0% { transform: scale(0.9); opacity: 0.7; }
-          100% { transform: scale(1.15); opacity: 1; }
-        }
-      `}</style>
-
       {/* Container for SVG */}
       <div ref={containerRef} className="w-full h-full absolute inset-0 z-0"></div>
 
