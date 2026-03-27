@@ -252,7 +252,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
 
         simulation = d3.forceSimulation<GraphNode>(nodes)
           .alphaDecay(0.05) // 💡 [최적화] 시뮬레이션 조기 안정화
-          .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(220))
+          .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(Math.abs(repulsionStrength) * 0.3))
           .force('charge', d3.forceManyBody().strength(repulsionStrength).theta(1.5)) // 💡 [최적화] Barnes-Hut 오차 범위 완화
           .force('collide', d3.forceCollide().radius(d => (d as GraphNode).isCenter ? 75 : 40));
 
@@ -447,8 +447,17 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
   // 💡 [추가] 실시간 척력(repulsionStrength) 업데이트 로직
   useEffect(() => {
     if (simulationRef.current) {
+      // 1. 척력 업데이트
       simulationRef.current.force('charge', d3.forceManyBody().strength(repulsionStrength).theta(1.5));
-      simulationRef.current.alpha(0.01).restart(); // 💡 살짝 자극을 주어 즉시 반영
+      
+      // 2. 💡 엣지 길이 실시간 업데이트 (개인 워크스페이스와 로직 동기화)
+      const linkForce = simulationRef.current.force('link') as d3.ForceLink<GraphNode, GraphLink>;
+      if (linkForce) {
+        linkForce.distance(Math.abs(repulsionStrength) * 0.3); // 척력이 세지면 선도 같이 길어짐
+      }
+
+      // 3. 💡 강력한 자극을 주어 즉시 역동적으로 반응 (Alpha 상향)
+      simulationRef.current.alpha(0.3).restart(); 
     }
   }, [repulsionStrength]);
 
