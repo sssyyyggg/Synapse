@@ -245,7 +245,7 @@ public class GraphService {
         Long n2 = Math.max(request.noteId1(), request.noteId2());
 
         // 유효성 확인
-        validateNotes(n1, n2);
+        validateNotes(n1, n2, userId);
 
         // 기존 disconnect 제거
         manualDisconnectRepository
@@ -280,7 +280,7 @@ public class GraphService {
         Long n2 = Math.max(request.noteId1(), request.noteId2());
 
         // 유효성 확인
-        validateNotes(n1, n2);
+        validateNotes(n1, n2, userId);
 
         // 기존 connect 제거
         manualConnectRepository
@@ -335,7 +335,7 @@ public class GraphService {
     /**
      * 두 노트 유효성 검사 (서로 다른지, 존재하는지, 삭제되지 않았는지)
      */
-    private void validateNotes(Long n1, Long n2) {
+    private void validateNotes(Long n1, Long n2, Long userId) {
 
         if (n1.equals(n2)) {
             throw new BusinessException(ErrorCode.SELF_CONNECTION_NOT_ALLOWED);
@@ -345,6 +345,13 @@ public class GraphService {
 
         if (notes.size() != 2) {
             throw new BusinessException(ErrorCode.NOTE_NOT_FOUND);
+        }
+
+        boolean hasForeignNote = notes.stream()
+                .anyMatch(note -> !note.getUser().getUserId().equals(userId));
+
+        if (hasForeignNote) {
+            throw new BusinessException(ErrorCode.NOTE_FORBIDDEN);
         }
     }
 }
