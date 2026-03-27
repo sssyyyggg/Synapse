@@ -34,7 +34,14 @@ def worker_loop(poll_interval: float = 1.0):
                 raise ValueError(f"일부 note_id를 찾을 수 없습니다: {missing_ids}")
 
             client = get_ai_client()
+            # json response
             answer = ask_llm(client, notes, user_prompt)
+
+            if not isinstance(answer, dict):
+                raise ValueError("LLM result is not a JSON object")
+
+            if "title" not in answer or "answer" not in answer:
+                raise ValueError("LLM result must contain title and answer")
 
             mark_job_done(db, job_id, answer)
 

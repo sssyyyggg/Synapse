@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS llm_answer_job (
     status VARCHAR(20) NOT NULL,
     note_ids JSON NOT NULL,
     user_prompt TEXT NOT NULL,
-    result LONGTEXT NULL,
+    result JSON NULL,
     error_message TEXT NULL,
     retry_count INT NOT NULL DEFAULT 0,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -65,7 +65,20 @@ def get_job_by_id(db: Session, job_id: int) -> Optional[Dict[str, Any]]:
         WHERE job_id = :job_id
     """)
     row = db.execute(query, {"job_id": job_id}).mappings().first()
-    return dict(row) if row else None
+    if not row:
+        return None
+
+    job = dict(row)
+    raw_result = job.get("result")
+
+    if raw_result is None:
+        job["result"] = None
+    elif isinstance(raw_result, str):
+        job["result"] = json.loads(raw_result)
+    else:
+        job["result"] = raw_result
+
+    return job
 
 
 def claim_next_job(db: Session) -> Optional[Dict[str, Any]]:
@@ -106,17 +119,23 @@ def claim_next_job(db: Session) -> Optional[Dict[str, Any]]:
     return job
 
 
-def mark_job_done(db: Session, job_id: int, result_text: str) -> None:
+def mark_job_done(db: Session, job_id: int, result_payload: dict) -> None:
     query = text("""
         UPDATE llm_answer_job
         SET
             status = 'done',
-            result = :result,
+            result = CAST(:result AS JSON),
             finished_at = NOW(),
             updated_at = NOW()
         WHERE job_id = :job_id
     """)
-    db.execute(query, {"job_id": job_id, "result": result_text})
+    db.execute(
+        query,
+        {
+            "job_id": job_id,
+            "result": json.dumps(result_payload, ensure_ascii=False),
+        },
+    )
     db.commit()
 
 
