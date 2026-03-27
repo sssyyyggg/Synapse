@@ -975,10 +975,12 @@ const WorkspacePage = () => {
           onTabClose={handleTabClose}
         />
 
-        <GlobalSearchBar
-          onNoteSelect={handleNoteSelect}
-          onAppend={(noteId) => appendNoteMutation.mutate(noteId)}
-        />
+        {!isRelatedGraphMode && (
+          <GlobalSearchBar
+            onNoteSelect={handleNoteSelect}
+            onAppend={(noteId) => appendNoteMutation.mutate(noteId)}
+          />
+        )}
 
         <div className="flex-1 bg-transparent overflow-hidden relative h-full w-full">
           {editorMode !== 'full' && (
@@ -1026,18 +1028,21 @@ const WorkspacePage = () => {
 
           {editorMode !== 'full' && isRelatedGraphMode && (
             <div className="absolute top-4 left-4 z-20 pointer-events-none">
-              <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-cyan-400/40 bg-slate-950/80 px-4 py-3 shadow-[0_0_25px_rgba(34,211,238,0.16)] backdrop-blur-md max-w-fit">
-                <div>
-                  <p className="text-sm font-semibold text-cyan-200">연관 노트 탐색</p>
-                  <p className="text-sm text-slate-200">연관 노트 탐색 화면입니다.</p>
+              <div className="relative pointer-events-auto">
+                <div className="rounded-[28px] border border-cyan-400/30 bg-[#07111f]/92 px-6 py-4 shadow-[0_18px_40px_rgba(2,12,27,0.48),0_0_24px_rgba(34,211,238,0.1)] backdrop-blur-md">
+                  <p className="text-[1.75rem] font-black tracking-[-0.05em] text-cyan-100 [text-shadow:0_0_12px_rgba(125,211,252,0.3)] sm:text-[2.1rem]">
+                    연관 노트 탐색
+                  </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={closeRelatedGraph}
-                  className="rounded-full border border-cyan-300/50 bg-cyan-400/10 px-3 py-1.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/20"
-                >
-                  내 워크스페이스로
-                </button>
+                <div className="-mt-3 ml-5 rounded-[24px] border border-cyan-400/20 bg-[#050d1a]/94 px-5 py-5 shadow-[0_14px_32px_rgba(2,12,27,0.45)] backdrop-blur-md">
+                  <button
+                    type="button"
+                    onClick={closeRelatedGraph}
+                    className="rounded-full border border-cyan-400/55 bg-[linear-gradient(180deg,rgba(11,33,53,0.98),rgba(7,25,42,0.98))] px-7 py-3 text-[1rem] font-bold tracking-[-0.02em] text-cyan-50 shadow-[inset_0_0_0_1px_rgba(125,211,252,0.14),0_8px_20px_rgba(8,47,73,0.3)] transition hover:border-cyan-300 hover:bg-[linear-gradient(180deg,rgba(14,42,68,1),rgba(9,30,50,1))] hover:shadow-[inset_0_0_0_1px_rgba(165,243,252,0.18),0_10px_24px_rgba(8,47,73,0.38)]"
+                  >
+                    내 워크스페이스로
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -1083,7 +1088,7 @@ const WorkspacePage = () => {
           />
         </div>
 
-        {editorMode !== 'full' && (
+        {editorMode !== 'full' && !isRelatedGraphMode && (
           <div className="absolute bottom-8 right-8 z-20 pointer-events-auto">
             <button
               onClick={() => handleCreateNoteInCategory(null)}
