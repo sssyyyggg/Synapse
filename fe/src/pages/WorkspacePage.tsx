@@ -870,7 +870,9 @@ const WorkspacePage = () => {
   const handleLLMComplete = async (prompt: string, answer: string, sourceNodeIds: string[]) => {
     try {
       const res = await createNoteMutation.mutateAsync({
-        title: prompt.length > 50 ? prompt.substring(0, 50) + '...' : prompt,
+        title: (prompt.trim() 
+          ? (prompt.trim().length > 50 ? prompt.trim().substring(0, 47) + '...' : prompt.trim()) 
+          : 'AI 생성 노트'),
         content: answer,
         categoryId: null,
         visibility: 'PRIVATE'
