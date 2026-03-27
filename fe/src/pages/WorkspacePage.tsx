@@ -21,6 +21,7 @@ const WorkspacePage = () => {
   const token = useAuthStore(state => state.accessToken);
   const userId = getUserIdFromToken(token);
   const showAlert = useAlertStore(state => state.showAlert);
+  const categoryQueryKey = ['categories', userId];
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [activeTab, setActiveTab] = useState('graph');
@@ -41,8 +42,9 @@ const WorkspacePage = () => {
 
   // 1. Fetch Categories via React Query
   const { data: categoryData } = useQuery({
-    queryKey: ['categories'],
+    queryKey: categoryQueryKey,
     queryFn: getCategoryNotes,
+    enabled: !!userId,
   });
   const categories = categoryData?.success ? categoryData.data : [];
 
@@ -348,7 +350,7 @@ const WorkspacePage = () => {
 
   const handleAppendComplete = async () => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['categories'] }),
+      queryClient.invalidateQueries({ queryKey: categoryQueryKey }),
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] }),
     ]);
   };
@@ -384,7 +386,7 @@ const WorkspacePage = () => {
   const createNoteMutation = useMutation({
     mutationFn: createNote,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: categoryQueryKey });
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
     }
   });
@@ -393,7 +395,7 @@ const WorkspacePage = () => {
     mutationFn: (variables: { noteId: number, title: string, content: string }) =>
       updateNote(variables.noteId, { title: variables.title, content: variables.content }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: categoryQueryKey });
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
     }
   });
@@ -402,10 +404,10 @@ const WorkspacePage = () => {
     mutationFn: deleteNote,
     onMutate: async (deletedNoteId) => {
       await queryClient.cancelQueries({ queryKey: ['personalGraph', userId] });
-      await queryClient.cancelQueries({ queryKey: ['categories'] });
+      await queryClient.cancelQueries({ queryKey: categoryQueryKey });
 
       const previousGraph = queryClient.getQueryData(['personalGraph', userId]);
-      const previousCategories = queryClient.getQueryData(['categories']);
+      const previousCategories = queryClient.getQueryData(categoryQueryKey);
 
       queryClient.setQueryData(['personalGraph', userId], (old: any) => {
         if (!old || !old.data) return old;
@@ -419,7 +421,7 @@ const WorkspacePage = () => {
         };
       });
 
-      queryClient.setQueryData(['categories'], (old: any) => {
+      queryClient.setQueryData(categoryQueryKey, (old: any) => {
         if (!old || !old.data || !Array.isArray(old.data)) return old;
         return {
           ...old,
@@ -437,11 +439,11 @@ const WorkspacePage = () => {
         queryClient.setQueryData(['personalGraph', userId], context.previousGraph);
       }
       if (context?.previousCategories) {
-        queryClient.setQueryData(['categories'], context.previousCategories);
+        queryClient.setQueryData(categoryQueryKey, context.previousCategories);
       }
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: categoryQueryKey });
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
     }
   });
@@ -453,14 +455,14 @@ const WorkspacePage = () => {
       const strId = variables.noteId.toString();
 
       // Cancel outgoing refetches
-      await queryClient.cancelQueries({ queryKey: ['categories'] });
+      await queryClient.cancelQueries({ queryKey: categoryQueryKey });
       await queryClient.cancelQueries({ queryKey: ['personalGraph', userId] });
 
-      const prevCategories = queryClient.getQueryData(['categories']);
+      const prevCategories = queryClient.getQueryData(categoryQueryKey);
       const prevGraph = queryClient.getQueryData(['personalGraph', userId]);
 
       // Optimistically update categories
-      queryClient.setQueryData(['categories'], (old: any) => {
+      queryClient.setQueryData(categoryQueryKey, (old: any) => {
         if (!old || !old.data || !Array.isArray(old.data)) return old;
         return {
           ...old,
@@ -486,12 +488,12 @@ const WorkspacePage = () => {
       return { prevCategories, prevGraph };
     },
     onError: (_err, _variables, context) => {
-      if (context?.prevCategories) queryClient.setQueryData(['categories'], context.prevCategories);
+      if (context?.prevCategories) queryClient.setQueryData(categoryQueryKey, context.prevCategories);
       if (context?.prevGraph) queryClient.setQueryData(['personalGraph', userId], context.prevGraph);
       showAlert('공개 범위 변경에 실패했습니다.', 'error');
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: categoryQueryKey });
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
     }
   });
@@ -500,10 +502,10 @@ const WorkspacePage = () => {
     mutationFn: (noteIds: number[]) => deleteNotes({ noteIds }),
     onMutate: async (deletedNoteIds) => {
       await queryClient.cancelQueries({ queryKey: ['personalGraph', userId] });
-      await queryClient.cancelQueries({ queryKey: ['categories'] });
+      await queryClient.cancelQueries({ queryKey: categoryQueryKey });
 
       const previousGraph = queryClient.getQueryData(['personalGraph', userId]);
-      const previousCategories = queryClient.getQueryData(['categories']);
+      const previousCategories = queryClient.getQueryData(categoryQueryKey);
 
       queryClient.setQueryData(['personalGraph', userId], (old: any) => {
         if (!old || !old.data) return old;
@@ -518,7 +520,7 @@ const WorkspacePage = () => {
         };
       });
 
-      queryClient.setQueryData(['categories'], (old: any) => {
+      queryClient.setQueryData(categoryQueryKey, (old: any) => {
         if (!old || !old.data || !Array.isArray(old.data)) return old;
         const deletedSet = new Set(deletedNoteIds);
         return {
@@ -533,7 +535,7 @@ const WorkspacePage = () => {
       return { previousGraph, previousCategories };
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: categoryQueryKey });
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
       showAlert('선택한 노트를 삭제했습니다.', 'success');
     },
@@ -542,7 +544,7 @@ const WorkspacePage = () => {
         queryClient.setQueryData(['personalGraph', userId], context.previousGraph);
       }
       if (context?.previousCategories) {
-        queryClient.setQueryData(['categories'], context.previousCategories);
+        queryClient.setQueryData(categoryQueryKey, context.previousCategories);
       }
       showAlert('선택한 노트를 삭제하지 못했습니다.', 'error');
     }
@@ -842,7 +844,7 @@ const WorkspacePage = () => {
     mutationFn: (noteId: number) => appendPublicNote(noteId),
     onSuccess: () => {
       showAlert('노트가 내 워크스페이스로 복제되었습니다.', 'success');
-      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: categoryQueryKey });
       queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
     },
     onError: (error: any) => {
@@ -928,7 +930,7 @@ const WorkspacePage = () => {
         categories={sidebarCategories}
         onNoteSelect={handleNoteSelect}
         onOpenEditor={handleNoteOpen}
-        onRefresh={() => queryClient.invalidateQueries({ queryKey: ['categories'] })}
+        onRefresh={() => queryClient.invalidateQueries({ queryKey: categoryQueryKey })}
         onCreateNoteInCategory={handleCreateNoteInCategory}
         selectedNodeId={selectedNodeId}
         focusEvent={focusEvent}

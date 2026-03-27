@@ -11,6 +11,8 @@ import { useConfirmStore } from '../../shared/store/confirmStore';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getCategoryNotes, createCategory } from '../../shared/api/category';
 import { updateNoteCategory, updateNoteVisibility } from '../../shared/api/note';
+import { useAuthStore } from '../../shared/store/authStore';
+import { getUserIdFromToken } from '../../shared/utils/jwt';
 
 import type { NoteResponse } from '../../shared/api/note';
 
@@ -43,6 +45,9 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
   const latestVisibilityRef = useRef<'PUBLIC' | 'PRIVATE'>('PRIVATE');
   const latestCategoryIdRef = useRef<number | null>(null);
   const queryClient = useQueryClient();
+  const token = useAuthStore(state => state.accessToken);
+  const userId = getUserIdFromToken(token);
+  const categoryQueryKey = ['categories', userId];
   const [isCategoryPickerOpen, setIsCategoryPickerOpen] = useState(false);
   const [limitMessage, setLimitMessage] = useState<string | null>(null);
 
@@ -192,8 +197,9 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
 
   // Fetch all categories for the picker
   const { data: categoryData } = useQuery({
-    queryKey: ['categories'],
+    queryKey: categoryQueryKey,
     queryFn: getCategoryNotes,
+    enabled: !!userId,
   });
   const allCategories = categoryData?.success ? categoryData.data : [];
 
@@ -201,7 +207,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
     mutationFn: (newCategoryId: number | null) =>
       updateNoteCategory(note!.noteId, { categoryId: newCategoryId }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: categoryQueryKey });
       setIsCategoryPickerOpen(false);
     }
   });
@@ -210,8 +216,8 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
     mutationFn: (newVisibility: 'PUBLIC' | 'PRIVATE') =>
       updateNoteVisibility(note!.noteId, { visibility: newVisibility }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['categories'] });
-      queryClient.invalidateQueries({ queryKey: ['personalGraph'] });
+      queryClient.invalidateQueries({ queryKey: categoryQueryKey });
+      queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] });
     }
   });
 
@@ -222,7 +228,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
       if (res.success) {
         handleUpdateCategory(res.data.categoryId);
         setNewCategoryName('');
-        queryClient.invalidateQueries({ queryKey: ['categories'] });
+        queryClient.invalidateQueries({ queryKey: categoryQueryKey });
       }
     }
   });
