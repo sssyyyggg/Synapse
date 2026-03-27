@@ -896,8 +896,8 @@ const WorkspacePage = () => {
     
     const draftTitle = (activeNoteDraft.title || '').trim();
     const originalTitle = (activeNoteOriginal.title || '').trim();
-    const draftContent = (activeNoteDraft.content || '').trim();
-    const originalContent = (activeNoteOriginal.content || '').trim();
+    const draftContent = (activeNoteDraft.content || '').replace(/\r\n/g, '\n').trim();
+    const originalContent = (activeNoteOriginal.content || '').replace(/\r\n/g, '\n').trim();
     
     return draftTitle !== originalTitle ||
            draftContent !== originalContent ||
