@@ -43,10 +43,10 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
   const editorRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const lastSyncedNoteIdRef = useRef<number | null>(null);
-  const latestTitleRef = useRef('');
-  const latestContentRef = useRef('');
-  const latestVisibilityRef = useRef<'PUBLIC' | 'PRIVATE'>('PRIVATE');
-  const latestCategoryIdRef = useRef<number | null>(null);
+  const latestTitleRef = useRef(note?.title || '');
+  const latestContentRef = useRef(note?.content || '');
+  const latestVisibilityRef = useRef<'PUBLIC' | 'PRIVATE'>(note?.visibility as 'PUBLIC' | 'PRIVATE' || 'PRIVATE');
+  const latestCategoryIdRef = useRef<number | null>(note?.categoryId ?? null);
   const queryClient = useQueryClient();
   const token = useAuthStore(state => state.accessToken);
   const userId = getUserIdFromToken(token);
@@ -156,7 +156,9 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
           const currentMarkdown = (editor.storage as any).markdown?.getMarkdown?.() ?? '';
           const noteChanged = lastSyncedNoteIdRef.current !== note.noteId;
 
-          const shouldForceUpdate = isReadOnly || safeContent === '내용을 불러오는 중...';
+          // 💡 [수정] 강제 업데이트 조건을 단순 텍스트 비교 대신 정합성 위주로 변경 (로딩 문구 의존성 제거)
+          const isInitialLoad = !lastSyncedNoteIdRef.current || lastSyncedNoteIdRef.current !== note.noteId;
+          const shouldForceUpdate = isReadOnly || isInitialLoad;
 
           if (noteChanged || (currentMarkdown !== safeContent && (!editor.isFocused || shouldForceUpdate))) {
             editor.commands.setContent(safeContent, { emitUpdate: false });
@@ -246,8 +248,14 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
     }
   };
 
-  // 💡 [수정] 사이드바와 연동을 위해 노트 드래프트의 categoryId를 우선적으로 참조합니다.
-  const currentCategory = allCategories.find(c => c.categoryId === note?.categoryId);
+  // 💡 [수정] 사이드바와 연동을 위해 노트 드래프트의 categoryId를 우선적으로 참조하며, 문자열 기반으로 매칭하여 타입 불일치를 해결합니다.
+  const isSameId = (id1: any, id2: any) => {
+    if (id1 === id2) return true;
+    if ((id1 === null || id1 === undefined) && (id2 === null || id2 === undefined)) return true;
+    if (id1 === null || id1 === undefined || id2 === null || id2 === undefined) return false;
+    return String(id1) === String(id2);
+  };
+  const currentCategory = allCategories.find(c => isSameId(c.categoryId, note?.categoryId));
 
   const isHidden = mode === 'hidden';
   const isFull = mode === 'full';
