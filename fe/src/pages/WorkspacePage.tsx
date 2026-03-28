@@ -1106,11 +1106,22 @@ const WorkspacePage = () => {
     
     const draftTitle = (activeNoteDraft.title || '').trim();
     const originalTitle = (activeNoteOriginal.title || '').trim();
-    const draftContent = (activeNoteDraft.content || '').replace(/\r\n/g, '\n').trim();
-    const originalContent = (activeNoteOriginal.content || '').replace(/\r\n/g, '\n').trim();
+
+    // 💡 HTML 정규화: 태그 제거 후 실질적인 텍스트만 추출하여 비교 (빈 태그 <p></p> 등 무시)
+    const normalize = (html: string) => {
+      if (!html) return '';
+      // 1. HTML 태그 및 가상 공백(&nbsp;) 제거
+      const textOnly = html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
+      // 2. 만약 텍스트가 아예 없다면 완전 빈 값으로 취급
+      if (textOnly === '') return '';
+      // 3. 실질적 내용이 있다면 줄바꿈 등 정규화하여 반환
+      return html.replace(/\r\n/g, '\n').trim();
+    };
+
+    const draftContent = normalize(activeNoteDraft.content);
+    const originalContent = normalize(activeNoteOriginal.content);
     
-    return draftTitle !== originalTitle ||
-           draftContent !== originalContent;
+    return draftTitle !== originalTitle || draftContent !== originalContent;
   }, [activeNoteDraft, activeNoteOriginal]);
 
   const isNewNote = activeNoteDraft ? activeNoteDraft.noteId < 0 : false;
