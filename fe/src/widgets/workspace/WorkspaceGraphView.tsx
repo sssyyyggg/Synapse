@@ -371,8 +371,6 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
       const feMerge = filter.append("feMerge");
       feMerge.append("feMergeNode").attr("in", "coloredBlur");
       feMerge.append("feMergeNode").attr("in", "coloredBlur");
-      feMerge.append("feMergeNode").attr("in", "coloredBlur");
-      feMerge.append("feMergeNode").attr("in", "coloredBlur");
       feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 💡 5겹 중첩으로 극한의 밝기 구현
       feMerge.append("feMergeNode").attr("in", "SourceGraphic");
     };
