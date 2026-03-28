@@ -85,6 +85,17 @@ const WorkspacePage = () => {
     return 'Loading...';
   };
 
+  // Helper to find note's current category ID from fetched categories
+  const getNoteCategoryId = (noteId: string): number | null => {
+    // Search in original categories source
+    for (const cat of categories) {
+      if (cat.notes.some((n: any) => n.noteId.toString() === noteId)) {
+        return cat.categoryId;
+      }
+    }
+    return null;
+  };
+
 
   // 💡 사이드바를 동적으로 재구성합니다.
   const sidebarCategories: any[] = useMemo(() => {
@@ -117,25 +128,19 @@ const WorkspacePage = () => {
     }
 
     // 2. 일반 워크스페이스 모드: 드래프트(openNotesData)의 카테고리 설정에 따라 실시간 위치를 반영합니다.
-    // 먼저 모든 노트를 평탄화하여 수집
     const allDraftNotes = Object.values(openNotesData);
     const serverCategories = categories;
 
-    return serverCategories.map((cat: any) => {
+    // 서버 카테고리들에 속한 노트들을 매핑하고 드래프트와 병합
+    const mappedCategories = serverCategories.map((cat: any) => {
       const catId = cat.categoryId;
-      
-      // 현재 이 카테고리에 속해야 하는 노트들 필터링
-      // - 드래프트에서 이 카테고리로 지정된 노트들
-      // - 서버 데이터 기반으로 이 카테고리에 있지만, 드래프트에서 다른 카테고리로 바뀌지 않은 노트들
       
       const draftNotesInThisCat = allDraftNotes.filter(n => n.categoryId === catId);
       const serverNotesStillInThisCat = cat.notes.filter((sn: any) => {
         const draft = openNotesData[sn.noteId.toString()];
-        // 드래프트에 없거나, 드래프트에서도 여전히 이 카테고리인 경우 유지
         return !draft || draft.categoryId === catId;
       });
 
-      // 중복 제거 (드래프트 노트가 서버 노트 목록에도 있을 수 있음)
       const mergedNotesMap = new Map();
       serverNotesStillInThisCat.forEach((n: any) => mergedNotesMap.set(n.noteId, { ...n, visibility: getNoteVisibility(n.noteId.toString()) }));
       draftNotesInThisCat.forEach((n: any) => mergedNotesMap.set(n.noteId, { ...n }));
@@ -144,10 +149,27 @@ const WorkspacePage = () => {
         ...cat,
         notes: Array.from(mergedNotesMap.values()).map(n => ({
           ...n,
-          title: getNoteTitle(n.noteId.toString()) // 제목도 드래프트 우선
+          title: getNoteTitle(n.noteId.toString())
         }))
       };
     });
+
+    // 만약 서버 데이터에 'null'(미분류) 폴더가 아예 없는 경우 가상 추가
+    const hasUncategorizedInServer = serverCategories.some((c: any) => c.categoryId === null);
+    const draftUncategorizedNotes = allDraftNotes.filter(n => n.categoryId === null);
+    
+    if (!hasUncategorizedInServer && draftUncategorizedNotes.length > 0) {
+      const mergedUncategorizedMap = new Map();
+      draftUncategorizedNotes.forEach((n: any) => mergedUncategorizedMap.set(n.noteId, { ...n, title: getNoteTitle(n.noteId.toString()) }));
+      
+      mappedCategories.push({
+        categoryId: null,
+        categoryName: '미분류',
+        notes: Array.from(mergedUncategorizedMap.values())
+      });
+    }
+
+    return mappedCategories;
   }, [relatedNodeState, expandedNodes, categories, openNotesData]);
 
   // Prepare nodes for GraphView using backend note IDs as stable graph IDs.
@@ -214,7 +236,7 @@ const WorkspacePage = () => {
 
   const LOADING_NOTE_CONTENT = '내용을 불러오는 중...';
 
-  const handleNoteOpen = async (noteIdStr: string, title?: string) => {
+  const handleNoteOpen = async (noteIdStr: string, title?: string, explicitCategoryId?: number | null) => {
     const cachedNote = openNotesData[noteIdStr];
 
     if (!openNoteIds.includes(noteIdStr)) {
@@ -236,7 +258,7 @@ const WorkspacePage = () => {
         noteId: Number(noteIdStr),
         title: title,
         content: LOADING_NOTE_CONTENT,
-        categoryId: null,
+        categoryId: explicitCategoryId !== undefined ? explicitCategoryId : getNoteCategoryId(noteIdStr),
         visibility: getNoteVisibility(noteIdStr),
         isCore: false,
         authorId: placeholderAuthorId,
@@ -281,14 +303,15 @@ const WorkspacePage = () => {
     }
   };
 
-  const handleNoteSelect = async (noteIdStr: string, title?: string, options: { isCtrl?: boolean, shouldFocusGraph?: boolean, shouldOpenEditor?: boolean } | boolean = {}) => {
+  const handleNoteSelect = async (noteIdStr: string, title?: string, options: { isCtrl?: boolean, shouldFocusGraph?: boolean, shouldOpenEditor?: boolean, categoryId?: number | null } | boolean = {}) => {
     setFocusEvent({ id: noteIdStr, timestamp: Date.now() });
 
     // Normalize options
-    const optObj = typeof options === 'boolean' ? { isCtrl: options, shouldFocusGraph: true, shouldOpenEditor: false } : options;
+    const optObj = typeof options === 'boolean' ? { isCtrl: options, shouldFocusGraph: true, shouldOpenEditor: false, categoryId: undefined } : options;
     const isCtrl = optObj.isCtrl ?? false;
     const shouldFocus = optObj.shouldFocusGraph ?? true;
     const shouldOpen = optObj.shouldOpenEditor ?? (typeof options === 'boolean' ? false : true);
+    const categoryId = optObj.categoryId;
 
     if (isMultiSelectMode || isCtrl) {
       setMultiSelectedNodeIds(prev => {
@@ -313,7 +336,7 @@ const WorkspacePage = () => {
 
     // Only attempt to open the editor if explicitly requested
     if (shouldOpen) {
-      await handleNoteOpen(noteIdStr, title);
+      await handleNoteOpen(noteIdStr, title, categoryId);
     }
   };
 

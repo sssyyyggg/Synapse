@@ -84,8 +84,12 @@ const DraggableNote = ({ note, onSelect, onDoubleClick, onDelete, onToggleVisibi
       </div>
       <div className="hidden group-hover/note:flex items-center shrink-0">
         <button
-          onClick={(e) => e.stopPropagation()}
-          onPointerDown={async (e) => { e.stopPropagation(); await onToggleVisibility(note.noteId, note.visibility || 'PRIVATE'); }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleVisibility(note.noteId, note.visibility || 'PRIVATE');
+          }}
           className="text-slate-500 hover:text-blue-400 hover:bg-white/10 rounded p-1 transition-colors mr-0.5"
           title={isPublic ? "비공개로 변경" : "공개로 변경"}
         >
@@ -96,8 +100,12 @@ const DraggableNote = ({ note, onSelect, onDoubleClick, onDelete, onToggleVisibi
           )}
         </button>
         <button
-          onClick={(e) => e.stopPropagation()}
-          onPointerDown={(e) => { e.stopPropagation(); onDelete(); }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete();
+          }}
           className="text-slate-500 hover:text-red-400 hover:bg-white/10 rounded p-1 transition-colors"
           title="노트 삭제"
         >
@@ -112,8 +120,8 @@ interface WorkspaceSidebarProps {
   isOpen: boolean;
   onToggle: () => void;
   categories: CategoryNoteResponse[];
-  onNoteSelect: (noteId: string, title?: string, options?: { isCtrl?: boolean, shouldFocusGraph?: boolean, shouldOpenEditor?: boolean } | boolean) => void;
-  onOpenEditor?: (noteId: string, title?: string) => void;
+  onNoteSelect: (noteId: string, title?: string, options?: { isCtrl?: boolean, shouldFocusGraph?: boolean, shouldOpenEditor?: boolean, categoryId?: number | null } | boolean) => void;
+  onOpenEditor?: (noteId: string, title?: string, categoryId?: number | null) => void;
   onRefresh: () => void;
   onCreateNoteInCategory: (categoryId: number | null) => void;
   onDeleteNote: (noteId: number, noteTitle: string) => void;
@@ -520,8 +528,8 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                       <DraggableNote
                         key={note.noteId}
                         note={note}
-                        onSelect={() => onNoteSelect(note.noteId.toString(), note.title, { shouldOpenEditor: true })}
-                        onDoubleClick={() => onOpenEditor && onOpenEditor(note.noteId.toString(), note.title)}
+                        onSelect={() => onNoteSelect(note.noteId.toString(), note.title, { shouldOpenEditor: true, categoryId: category.categoryId })}
+                        onDoubleClick={() => onOpenEditor && onOpenEditor(note.noteId.toString(), note.title, category.categoryId)}
                         onDelete={() => onDeleteNote(note.noteId, note.title)}
                         onToggleVisibility={handleToggleVisibility}
                         isSelected={selectedNodeId === note.noteId.toString() || multiSelectedNodeIds?.includes(note.noteId.toString())}
@@ -554,8 +562,8 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                       <DraggableNote
                         key={note.noteId}
                         note={note}
-                        onSelect={() => onNoteSelect(note.noteId.toString(), note.title)}
-                        onDoubleClick={() => onOpenEditor && onOpenEditor(note.noteId.toString(), note.title)}
+                        onSelect={() => onNoteSelect(note.noteId.toString(), note.title, { shouldOpenEditor: true, categoryId: null })}
+                        onDoubleClick={() => onOpenEditor && onOpenEditor(note.noteId.toString(), note.title, null)}
                         onDelete={() => onDeleteNote(note.noteId, note.title)}
                         onToggleVisibility={handleToggleVisibility}
                         isSelected={selectedNodeId === note.noteId.toString() || multiSelectedNodeIds?.includes(note.noteId.toString())}
