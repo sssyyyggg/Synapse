@@ -13,6 +13,7 @@ import com.ssafy.synapse.domain.user.repository.UserRepository;
 import com.ssafy.synapse.global.exception.BusinessException;
 import com.ssafy.synapse.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +30,7 @@ public class CategoryService {
     private final CategoryRepository categoryRepository;
     private final NoteRepository noteRepository;
     private final UserRepository userRepository;
+    private final StringRedisTemplate stringRedisTemplate;
 
     public List<CategoryResponse> getCategories(Long userId) {
         return categoryRepository.findAllByUser_UserId(userId).stream()
@@ -100,7 +102,9 @@ public class CategoryService {
                 .categoryName(request.getCategoryName())
                 .build();
 
-        return CategoryResponse.from(categoryRepository.save(category));
+        Category savedCategory = categoryRepository.save(category);
+        invalidatePersonalGraphCache(userId);
+        return CategoryResponse.from(savedCategory);
     }
 
     @Transactional
@@ -113,6 +117,7 @@ public class CategoryService {
         }
 
         category.updateCategoryName(request.getCategoryName());
+        invalidatePersonalGraphCache(userId);
         return CategoryResponse.from(category);
     }
 
@@ -125,5 +130,10 @@ public class CategoryService {
         noteRepository.setCategoryToNullByCategoryId(categoryId, userId);
 
         categoryRepository.delete(category);
+        invalidatePersonalGraphCache(userId);
+    }
+
+    private void invalidatePersonalGraphCache(Long userId) {
+        stringRedisTemplate.delete("personal-graph:user:" + userId);
     }
 }
