@@ -463,31 +463,41 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                             <div className="px-3 py-1.5 text-[9px] font-bold text-slate-500 uppercase tracking-widest border-b border-white/5 mb-1">Folder Operations</div>
                             <div className="px-3 py-2 border-b border-white/5 mb-2">
                               <div className="flex items-center space-x-1.5">
-                                <input
-                                  type="text"
-                                  value={newCategoryName}
-                                  onChange={(e) => setNewCategoryName(e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') handleCreateCategory();
-                                  }}
-                                  placeholder="새 폴더 이름..."
-                                  className="flex-1 bg-white/5 border border-white/10 rounded px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-blue-500/50 transition-all"
-                                />
-                                <button
-                                  onClick={handleCreateCategory}
-                                  disabled={!newCategoryName.trim() || createCategoryMutation.isPending}
-                                  className="p-1.5 bg-blue-500/20 hover:bg-blue-500/40 text-blue-400 rounded transition-all disabled:opacity-30"
-                                  title="새 폴더 만들기"
-                                >
-                                  {createCategoryMutation.isPending ? (
-                                    <svg className="animate-spin h-3 w-3" viewBox="0 0 24 24">
-                                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-                                    </svg>
-                                  ) : (
-                                    <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+                                <div className="flex flex-col w-full">
+                                  <div className="flex items-center space-x-1.5">
+                                    <input
+                                      type="text"
+                                      maxLength={20}
+                                      value={newCategoryName}
+                                      onChange={(e) => setNewCategoryName(e.target.value.slice(0, 20))}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') handleCreateCategory();
+                                      }}
+                                      placeholder="새 폴더 이름..."
+                                      className={`flex-1 bg-white/5 border rounded px-2 py-1 text-[11px] text-slate-200 focus:outline-none transition-all ${newCategoryName.length >= 20 ? 'border-red-500 focus:border-red-500' : 'border-white/10 focus:border-blue-500/50'}`}
+                                    />
+                                    <button
+                                      onClick={handleCreateCategory}
+                                      disabled={!newCategoryName.trim() || createCategoryMutation.isPending}
+                                      className="p-1.5 bg-blue-500/20 hover:bg-blue-500/40 text-blue-400 rounded transition-all disabled:opacity-30"
+                                      title="새 폴더 만들기"
+                                    >
+                                      {createCategoryMutation.isPending ? (
+                                        <svg className="animate-spin h-3 w-3" viewBox="0 0 24 24">
+                                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                                        </svg>
+                                      ) : (
+                                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" /></svg>
+                                      )}
+                                    </button>
+                                  </div>
+                                  {newCategoryName.length >= 20 && (
+                                    <p className="text-[9px] text-red-500 mt-1 pl-1 animation-pulse font-medium">
+                                      최대 20자까지 입력 가능합니다. (20/20)
+                                    </p>
                                   )}
-                                </button>
+                                </div>
                               </div>
                             </div>
                             <div className="max-h-48 overflow-y-auto custom-scrollbar">
