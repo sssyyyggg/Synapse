@@ -1107,15 +1107,27 @@ const WorkspacePage = () => {
     const draftTitle = (activeNoteDraft.title || '').trim();
     const originalTitle = (activeNoteOriginal.title || '').trim();
 
-    // 💡 HTML 정규화: 태그 제거 후 실질적인 텍스트만 추출하여 비교 (빈 태그 <p></p> 등 무시)
+    // 💡 HTML 정규화: 태그 포맷 차이 및 가상 공백(&nbsp;) 등으로 인한 오탐지 방지
     const normalize = (html: string) => {
       if (!html) return '';
-      // 1. HTML 태그 및 가상 공백(&nbsp;) 제거
-      const textOnly = html.replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim();
-      // 2. 만약 텍스트가 아예 없다면 완전 빈 값으로 취급
-      if (textOnly === '') return '';
-      // 3. 실질적 내용이 있다면 줄바꿈 등 정규화하여 반환
-      return html.replace(/\r\n/g, '\n').trim();
+
+      // 1. DOMParser를 사용하여 부하가 적은 방식으로 HTML 구조 정규화 (브라우저 표준 활용)
+      // 실무적으로 가장 확실한 방법은 텍스트 노드와 마크업 노드의 구조적 일치 확인
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      
+      // 2. 가상 공백(&nbsp;)을 일반 공백으로 치환하고 연속된 공백 줄이기
+      let text = doc.body.textContent || '';
+      text = text.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+      
+      // 3. 만약 실질적 텍스트가 전혀 없다면(공백 포함) 빈 값으로 수렴
+      if (!text) return '';
+
+      // 4. 일반적인 비교를 위해 HTML 문자열 정규화 (태그 사이 공백 제거, 소문자화 등)
+      return doc.body.innerHTML
+        .replace(/\r\n/g, '\n')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/>\s+</g, '><') // 태그 사이의 의미 없는 공백 제거
+        .trim();
     };
 
     const draftContent = normalize(activeNoteDraft.content);
