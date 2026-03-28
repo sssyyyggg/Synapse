@@ -8,9 +8,11 @@ from app.repositories.note_repository import NoteRepository
 from app.repositories.user_private_threshold_repository import UserPrivateThresholdRepository
 from app.services.similarity_service import SimilarityService
 
+from app.core.timing import log_execution_time
+
 DEFAULT_THRESHOLD = 0.6
 MIN_EDGE_COUNT_FOR_DYNAMIC_THRESHOLD = 5
-
+HOW_MUCH = 1
 
 class UserPrivateThresholdService:
     def __init__(self) -> None:
@@ -45,7 +47,7 @@ class UserPrivateThresholdService:
         if edge_count < MIN_EDGE_COUNT_FOR_DYNAMIC_THRESHOLD:
             threshold = DEFAULT_THRESHOLD
         else:
-            threshold = med + 0.5 * mad
+            threshold = med + HOW_MUCH * mad
 
         return {
             "threshold": threshold,
@@ -54,7 +56,7 @@ class UserPrivateThresholdService:
             "edge_count": edge_count,
             "all_scores": all_scores,
         }
-
+    
     def recompute_and_upsert_for_user(self, db: Session, user_id: int) -> dict:
         result = self.compute_from_all_pairs(db, user_id)
 

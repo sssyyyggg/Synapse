@@ -16,6 +16,8 @@ from app.services.kmeans_service import KMeansService
 from app.services.similarity_service import SimilarityService
 from app.services.user_private_threshold_service import UserPrivateThresholdService
 
+from app.core.timing import log_execution_time
+
 logger = logging.getLogger(__name__)
 
 
@@ -30,6 +32,7 @@ class StartupBackfillService:
         self.user_threshold_service = UserPrivateThresholdService()
         self.producer = KafkaEventProducer()
 
+    @log_execution_time("StartupBackfillService.run")
     async def run(self) -> dict:
         if not settings.ENABLE_STARTUP_BACKFILL:
             logger.info("startup backfill skipped: ENABLE_STARTUP_BACKFILL=false")
@@ -120,6 +123,7 @@ class StartupBackfillService:
         finally:
             db.close()
 
+    @log_execution_time("StartupBackfillService.run")
     def _backfill_cluster_for_user(self, db: Session, user_id: int) -> dict:
         note_embeddings = self.batch_repo.get_user_note_embeddings(db, user_id)
         if len(note_embeddings) < 1:
@@ -170,6 +174,7 @@ class StartupBackfillService:
             "assigned_count": assigned_count,
         }
 
+    @log_execution_time("StartupBackfillService._backfill_edge_for_user")
     def _backfill_edge_for_user(self, db: Session, user_id: int) -> dict:
         threshold_result = self.user_threshold_service.recompute_and_upsert_for_user(
             db=db,

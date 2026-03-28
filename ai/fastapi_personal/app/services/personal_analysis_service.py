@@ -12,6 +12,7 @@ from app.services.kmeans_service import KMeansService
 from app.services.similarity_service import SimilarityService
 from app.services.user_private_threshold_service import UserPrivateThresholdService
 
+from app.core.timing import log_execution_time, timed_block
 
 class PersonalAnalysisService:
     def __init__(self) -> None:
@@ -79,6 +80,7 @@ class PersonalAnalysisService:
 
         return new_session.session_id
 
+    @log_execution_time("PersonalAnalysisService.process_embedding_generated")
     def process_embedding_generated(self, db: Session, event: EmbeddingGeneratedEvent) -> dict:
         note = self.note_repo.get_note_by_id(db, event.note_id)
         if note is None:
@@ -125,49 +127,51 @@ class PersonalAnalysisService:
                     cluster_id=assigned_cluster_id,
                     active_session_id=clustering_session.session_id,
                 )
+        with timed_block("process_embedding_generated.edge_filter_mutual_knn"):
+            # edge는 항상 user 단위 full rebuild
+            all_note_embeddings = self.note_repo.get_user_note_embeddings(db, event.user_id)
+            for note_id, emb in all_note_embeddings:
+                self._validate_embedding(emb, note_id)
 
-        # edge는 항상 user 단위 full rebuild
-        all_note_embeddings = self.note_repo.get_user_note_embeddings(db, event.user_id)
-        for note_id, emb in all_note_embeddings:
-            self._validate_embedding(emb, note_id)
-
-        threshold_result = self.user_threshold_service.recompute_and_upsert_for_user(
-            db=db,
-            user_id=event.user_id,
-        )
-
-        floor_similarity = threshold_result["threshold"]
-        all_scores = threshold_result["all_scores"]
-
-        selected_edges = self.similarity_service.filter_mutual_knn_edges(
-            all_scores=all_scores,
-            k=5,
-            floor_similarity=floor_similarity,
-        )
-
-        self.edge_repo.deactivate_active_edge_sessions(db, event.user_id)
-        new_edge_session = self.edge_repo.create_edge_session(db, event.user_id)
-
-        for note1_id, note2_id, score in selected_edges:
-            is_auto_connected = self.edge_repo.decide_is_auto_connected(
+            threshold_result = self.user_threshold_service.recompute_and_upsert_for_user(
                 db=db,
                 user_id=event.user_id,
-                note1_id=note1_id,
-                note2_id=note2_id,
-            )
-            self.edge_repo.upsert_edge(
-                db=db,
-                edge_session_id=new_edge_session.edge_session_id,
-                note1_id=note1_id,
-                note2_id=note2_id,
-                similarity_score=score,
-                is_auto_connected=is_auto_connected,
             )
 
-        edge_session_id = new_edge_session.edge_session_id
-        selected_edge_count = len(selected_edges)
+            floor_similarity = threshold_result["threshold"]
+            all_scores = threshold_result["all_scores"]
 
-        db.commit()
+            selected_edges = self.similarity_service.filter_mutual_knn_edges(
+                all_scores=all_scores,
+                k=5,
+                floor_similarity=floor_similarity,
+            )
+
+        with timed_block("process_embedding_generated.edge_insert"):
+            self.edge_repo.deactivate_active_edge_sessions(db, event.user_id)
+            new_edge_session = self.edge_repo.create_edge_session(db, event.user_id)
+
+            for note1_id, note2_id, score in selected_edges:
+                is_auto_connected = self.edge_repo.decide_is_auto_connected(
+                    db=db,
+                    user_id=event.user_id,
+                    note1_id=note1_id,
+                    note2_id=note2_id,
+                )
+                self.edge_repo.upsert_edge(
+                    db=db,
+                    edge_session_id=new_edge_session.edge_session_id,
+                    note1_id=note1_id,
+                    note2_id=note2_id,
+                    similarity_score=score,
+                    is_auto_connected=is_auto_connected,
+                )
+
+            edge_session_id = new_edge_session.edge_session_id
+            selected_edge_count = len(selected_edges)
+            
+        with timed_block("process_embedding_generated.edge_insert"):
+            db.commit()
 
         return {
             "event_id": event.event_id,
