@@ -365,30 +365,36 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
     const defs = svg.append("defs");
 
     // 💡 3. 성능을 위해 feMergeNode 계층을 1겹으로 줄인 후광(Glow)
-    const createGlow = (id: string, stdDeviation: string = "12") => {
-      const filter = defs.append("filter").attr("id", id).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
+    const createGlow = (id: string, stdDeviation: string = "25") => {
+      const filter = defs.append("filter").attr("id", id).attr("x", "-400%").attr("y", "-400%").attr("width", "900%").attr("height", "900%");
       filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
       const feMerge = filter.append("feMerge");
-      feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 👈 빛 레이어 1겹으로 최적화 (성능 하락 방지)
+      feMerge.append("feMergeNode").attr("in", "coloredBlur");
+      feMerge.append("feMergeNode").attr("in", "coloredBlur");
+      feMerge.append("feMergeNode").attr("in", "coloredBlur");
+      feMerge.append("feMergeNode").attr("in", "coloredBlur");
+      feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 💡 5겹 중첩으로 극한의 밝기 구현
       feMerge.append("feMergeNode").attr("in", "SourceGraphic");
     };
-    createGlow("glow-core", "12");
-    createGlow("glow-cyan", "6");
-    createGlow("glow-orange", "6");
-    createGlow("glow-selected", "12"); // Stronger glow for selection bubble
+    createGlow("glow-core", "25");
+    createGlow("glow-cyan", "15");
+    createGlow("glow-orange", "15");
+    createGlow("glow-selected", "30"); // 선택 시 더 강렬하게
 
     // 💡 클러스터 아이디별 동적 후광(Glow) 생성 (1겹으로 최적화)
     nodes.forEach(n => {
       if (n.clusterId != null) {
         const glowId = `glow-cluster-${n.clusterId}`;
         if (defs.select(`#${glowId}`).empty()) {
-          const filter = defs.append("filter").attr("id", glowId).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
-          filter.append("feGaussianBlur").attr("stdDeviation", "10").attr("result", "coloredBlur"); // 👈 10으로 범위 유지
+          const filter = defs.append("filter").attr("id", glowId).attr("x", "-400%").attr("y", "-400%").attr("width", "900%").attr("height", "900%");
+          filter.append("feGaussianBlur").attr("stdDeviation", "20").attr("result", "coloredBlur");
           filter.append("feFlood").attr("flood-color", getClusterColor(n.clusterId)).attr("result", "glowColor");
           filter.append("feComposite").attr("in", "glowColor").attr("in2", "coloredBlur").attr("operator", "in").attr("result", "coloredBlur");
-
+          
           const feMerge = filter.append("feMerge");
-          feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 👈 레이어 1겹 최적화
+          feMerge.append("feMergeNode").attr("in", "coloredBlur");
+          feMerge.append("feMergeNode").attr("in", "coloredBlur");
+          feMerge.append("feMergeNode").attr("in", "coloredBlur");
           feMerge.append("feMergeNode").attr("in", "SourceGraphic");
         }
       }
@@ -785,7 +791,15 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
         return isRelated ? 3 : 1;
       });
 
+
   }, [isMultiSelectMode, multiSelectedNodeIds, selectedNodeId, nodesHash, edgesHash, linkOpacity]); // 💡 수정됨: 의존성 배열에 linkOpacity 추가
+
+  // 💡 [추가] 초기 렌더링 이후 플래그를 변경하여 이후에 추가되는 노드들이 '신규'로 판별되게 합니다.
+  useEffect(() => {
+    if (isInitialRender.current) {
+      isInitialRender.current = false;
+    }
+  }, [nodesHash]);
 
   // Drag behavior generator
   function drag(simulation: d3.Simulation<GraphNode, undefined>) {
@@ -815,14 +829,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
       });
   }
 
-  // Map selected graph node IDs to note IDs expected by business APIs.
-  // multiSelectedNodeIds에는 이미 d.noteId || d.id 형태의 유효한 문자열 ID가 들어있으므로, 안전하게 존재하는지만 확인합니다.
-  const validNoteIdsForBusiness = multiSelectedNodeIds
-    .map((graphId: string) => {
-      const node = nodesData.find(n => n.noteId === graphId || n.id === graphId);
-      return node ? node.noteId : null;
-    })
-    .filter(Boolean) as string[];
+
 
   return (
     <div className="w-full h-full relative bg-transparent overflow-hidden">

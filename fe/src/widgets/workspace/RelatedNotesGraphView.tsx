@@ -126,6 +126,13 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
               ...(isCenter && { fx: cx, fy: cy })
             };
           });
+        // 💡 [수정] 재렌더링 후에도 궤도가 따라오도록 selectedNodeRef 동기화
+        if (selectedNodeId) {
+          const newNode = nodes.find(n => n.id === selectedNodeId);
+          if (newNode) {
+            selectedNodeRef.current = newNode;
+          }
+        }
         
         const nodeIdSet = new Set(nodes.map(n => n.id));
 
@@ -151,26 +158,32 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         const defs = svg.append("defs");
 
         // 💡 1. 렌더링 성능을 위해 feMergeNode 깊이 최소화
-        const createGlow = (id: string, stdDeviation: string = "12") => {
-          const filter = defs.append("filter").attr("id", id).attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
+        const createGlow = (id: string, stdDeviation: string = "25") => {
+          const filter = defs.append("filter").attr("id", id).attr("x", "-400%").attr("y", "-400%").attr("width", "900%").attr("height", "900%");
           filter.append("feGaussianBlur").attr("stdDeviation", stdDeviation).attr("result", "coloredBlur");
           const feMerge = filter.append("feMerge");
-          feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 1겹
+          feMerge.append("feMergeNode").attr("in", "coloredBlur");
+          feMerge.append("feMergeNode").attr("in", "coloredBlur");
+          feMerge.append("feMergeNode").attr("in", "coloredBlur");
+          feMerge.append("feMergeNode").attr("in", "coloredBlur");
+          feMerge.append("feMergeNode").attr("in", "coloredBlur"); 
           feMerge.append("feMergeNode").attr("in", "SourceGraphic");
         };
         
-        createGlow("glow-core", "12");
-        createGlow("glow-selected", "12");
+        createGlow("glow-core", "25");
+        createGlow("glow-selected", "30");
 
         // 주변 노드용 오로라 글로우
         if (defs.select(`#glow-public`).empty()) {
-          const filter = defs.append("filter").attr("id", "glow-public").attr("x", "-300%").attr("y", "-300%").attr("width", "700%").attr("height", "700%");
-          filter.append("feGaussianBlur").attr("stdDeviation", "12").attr("result", "coloredBlur");
+          const filter = defs.append("filter").attr("id", "glow-public").attr("x", "-400%").attr("y", "-400%").attr("width", "900%").attr("height", "900%");
+          filter.append("feGaussianBlur").attr("stdDeviation", "20").attr("result", "coloredBlur");
           filter.append("feFlood").attr("flood-color", NEW_NODE_COLOR).attr("result", "glowColor");
           filter.append("feComposite").attr("in", "glowColor").attr("in2", "coloredBlur").attr("operator", "in").attr("result", "coloredBlur");
           
           const feMerge = filter.append("feMerge");
-          feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 1겹
+          feMerge.append("feMergeNode").attr("in", "coloredBlur");
+          feMerge.append("feMergeNode").attr("in", "coloredBlur");
+          feMerge.append("feMergeNode").attr("in", "coloredBlur"); // 중첩
           feMerge.append("feMergeNode").attr("in", "SourceGraphic");
         }
 
@@ -301,8 +314,24 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
                 setSelectedNodeTitle(d.title);
                 setSelectedNodeIds([numId]);
                 
+                // 💡 카메라 Panning (이동) 로직 추가
+                if (container && svgSelectionRef.current && zoom) {
+                  const width = container.clientWidth;
+                  const height = container.clientHeight;
+                  const targetK = transformRef.current.k;
+
+                  const centerTx = (width / 2) - d.x! * targetK;
+                  const centerTy = (height / 2) - d.y! * targetK;
+
+                  svgSelectionRef.current
+                    .transition()
+                    .duration(800)
+                    .ease(d3.easeCubicOut)
+                    .call(zoom.transform as any, d3.zoomIdentity.translate(centerTx, centerTy).scale(targetK));
+                }
+
                 setTimeout(() => {
-                  if (planetWrapperRef.current) {
+                  if (planetWrapperRef.current && transformRef.current) {
                     const sx = transformRef.current.applyX(d.x!);
                     const sy = transformRef.current.applyY(d.y!);
                     planetWrapperRef.current.style.left = `${sx - 25}px`;
@@ -412,20 +441,25 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
 
         // 💡 [추가] 리사이즈 대응: 사이드바 개폐 등으로 컨테이너 크기 변할 때 궤도 메뉴 위치 보정
         const resizeObserver = new ResizeObserver((entries) => {
-          for (const entry of entries) {
-            const { width: w, height: h } = entry.contentRect;
-            if (simulationRef.current) {
-              simulationRef.current.force('center', d3.forceCenter(w / 2, h / 2));
-              simulationRef.current.alpha(0.01).restart();
-            }
-            // 궤도 메뉴 실시간 재배치
-            if (planetWrapperRef.current && selectedNodeRef.current && transformRef.current) {
-              const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
-              const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
-              planetWrapperRef.current.style.left = `${sx - 25}px`;
-              planetWrapperRef.current.style.top = `${sy - 25}px`;
-              planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
-            }
+          if (!entries.length || !container) return;
+          const { width: w, height: h } = entries[0].contentRect;
+
+          // SVG viewBox 업데이트로 왜곡 방지
+          svg.attr('viewBox', [0, 0, w, h]);
+
+          if (simulationRef.current) {
+            simulationRef.current.force('center', d3.forceCenter(w / 2, h / 2));
+            // 리사이즈 시에는 시뮬레이션을 좀 더 강하게 다시 시작하여 중앙으로 모이게 함
+            simulationRef.current.alpha(0.3).restart();
+          }
+
+          // 궤도 메뉴 실시간 재배치 (리사이즈 프레임 동기화)
+          if (planetWrapperRef.current && selectedNodeRef.current && transformRef.current) {
+            const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
+            const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
+            planetWrapperRef.current.style.left = `${sx - 25}px`;
+            planetWrapperRef.current.style.top = `${sy - 25}px`;
+            planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
           }
         });
         resizeObserver.observe(container);
