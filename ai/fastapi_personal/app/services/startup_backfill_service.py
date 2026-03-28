@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 import logging
 from datetime import datetime
 
@@ -15,6 +14,9 @@ from app.repositories.edge_repository import EdgeRepository
 from app.repositories.note_repository import NoteRepository
 from app.services.kmeans_service import KMeansService
 from app.services.similarity_service import SimilarityService
+from app.services.user_private_threshold_service import UserPrivateThresholdService
+
+from app.core.timing import log_execution_time
 
 logger = logging.getLogger(__name__)
 
@@ -27,14 +29,17 @@ class StartupBackfillService:
         self.cluster_repo = ClusteringRepository()
         self.kmeans_service = KMeansService()
         self.similarity_service = SimilarityService()
+        self.user_threshold_service = UserPrivateThresholdService()
         self.producer = KafkaEventProducer()
 
+    @log_execution_time("StartupBackfillService.run")
     async def run(self) -> dict:
         if not settings.ENABLE_STARTUP_BACKFILL:
             logger.info("startup backfill skipped: ENABLE_STARTUP_BACKFILL=false")
             return {
                 "cluster_backfilled_users": 0,
                 "edge_backfilled_users": 0,
+                "threshold_backfilled_users": 0,
                 "cluster_event_published": 0,
                 "edge_event_published": 0,
                 "skipped": True,
@@ -43,6 +48,7 @@ class StartupBackfillService:
         db = SessionLocal()
         cluster_backfilled_users = 0
         edge_backfilled_users = 0
+        threshold_backfilled_users = 0
         cluster_event_published = 0
         edge_event_published = 0
 
@@ -89,16 +95,23 @@ class StartupBackfillService:
                         "user_id": user_id,
                         "note_id": None,
                         "edge_session_id": result["edge_session_id"],
-                        "mode": "startup_full",
+                        "mode": "startup_full_filtered",
                         "new_edge_count": result["new_edge_count"],
                         "occurred_at": datetime.now().isoformat(),
                     },
                 )
                 edge_event_published += 1
 
+            threshold_backfilled_users = self.user_threshold_service.backfill_missing_for_users(
+                db=db,
+                user_ids=user_ids,
+            )
+            db.commit()
+
             return {
                 "cluster_backfilled_users": cluster_backfilled_users,
                 "edge_backfilled_users": edge_backfilled_users,
+                "threshold_backfilled_users": threshold_backfilled_users,
                 "cluster_event_published": cluster_event_published,
                 "edge_event_published": edge_event_published,
                 "skipped": False,
@@ -110,6 +123,7 @@ class StartupBackfillService:
         finally:
             db.close()
 
+    @log_execution_time("StartupBackfillService.run")
     def _backfill_cluster_for_user(self, db: Session, user_id: int) -> dict:
         note_embeddings = self.batch_repo.get_user_note_embeddings(db, user_id)
         if len(note_embeddings) < 1:
@@ -160,18 +174,23 @@ class StartupBackfillService:
             "assigned_count": assigned_count,
         }
 
+    @log_execution_time("StartupBackfillService._backfill_edge_for_user")
     def _backfill_edge_for_user(self, db: Session, user_id: int) -> dict:
-        note_embeddings = self.note_repo.get_user_note_embeddings(db, user_id)
+        threshold_result = self.user_threshold_service.recompute_and_upsert_for_user(
+            db=db,
+            user_id=user_id,
+        )
+
+        selected_edges = self.similarity_service.filter_mutual_knn_edges(
+            all_scores=threshold_result["all_scores"],
+            k=5,
+            floor_similarity=threshold_result["threshold"],
+        )
 
         self.edge_repo.deactivate_active_edge_sessions(db, user_id)
         new_edge_session = self.edge_repo.create_edge_session(db, user_id)
 
-        scores = self.similarity_service.score_all_pairs(
-            note_embeddings=note_embeddings,
-            normalize=True,
-        )
-
-        for note1_id, note2_id, score in scores:
+        for note1_id, note2_id, score in selected_edges:
             is_auto_connected = self.edge_repo.decide_is_auto_connected(
                 db=db,
                 user_id=user_id,
@@ -189,5 +208,5 @@ class StartupBackfillService:
 
         return {
             "edge_session_id": new_edge_session.edge_session_id,
-            "new_edge_count": len(scores),
+            "new_edge_count": len(selected_edges),
         }

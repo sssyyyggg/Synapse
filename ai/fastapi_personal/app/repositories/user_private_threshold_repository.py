@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from datetime import datetime
+
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.edge import Edge
-from app.models.edge_session import EdgeSession
 from app.models.user_private_threshold import UserPrivateThreshold
 
-from datetime import datetime
 
 class UserPrivateThresholdRepository:
     def get_by_user_id(self, db: Session, user_id: int) -> UserPrivateThreshold | None:
@@ -26,25 +25,13 @@ class UserPrivateThresholdRepository:
         )
         return db.execute(stmt).scalar_one_or_none() is not None
 
-    def get_similarity_scores_for_active_user_edges(self, db: Session, user_id: int) -> list[float]:
-        stmt = (
-            select(Edge.similarity_score)
-            .join(EdgeSession, Edge.edge_session_id == EdgeSession.edge_session_id)
-            .where(
-                EdgeSession.user_id == user_id,
-                EdgeSession.is_active.is_(True),
-            )
-            .order_by(Edge.edge_id.asc())
-        )
-        return [float(row[0]) for row in db.execute(stmt).all()]
-
     def upsert(
         self,
         db: Session,
         user_id: int,
         threshold: float,
-        mean: float,
-        std: float,
+        mean: float,   # 실제로는 median 저장
+        std: float,    # 실제로는 MAD 저장
         edge_count: int,
     ) -> UserPrivateThreshold:
         row = self.get_by_user_id(db, user_id)
@@ -56,7 +43,7 @@ class UserPrivateThresholdRepository:
                 mean=mean,
                 std=std,
                 edge_count=edge_count,
-                updated_at = datetime.now()
+                updated_at=datetime.now(),
             )
         else:
             row.threshold = threshold

@@ -12,6 +12,8 @@ from app.repositories.batch_repository import BatchRepository
 from app.repositories.clustering_repository import ClusteringRepository
 from app.services.kmeans_service import KMeansService
 
+from app.core.timing import log_execution_time
+
 logger = logging.getLogger(__name__)
 
 
@@ -132,7 +134,8 @@ class ClusteringBatchService:
             "skipped_users": skipped_users,
             "details": details,
         }
-
+    
+    @log_execution_time("ClusteringBatchService.recluster_user")
     def recluster_user(
         self,
         db: Session,
