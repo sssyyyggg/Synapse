@@ -10,7 +10,7 @@ DEFAULT_THRESHOLD = 0.6
 MIN_EDGE_COUNT_FOR_DYNAMIC_THRESHOLD = 5
 
 # 정규분포에서 하위 20% 절단점 z-score
-LOWER_20_PERCENT_Z = -0.8416212335729143
+LOWER_20_PERCENT_Z = 1
 
 
 class UserPrivateThresholdService:
