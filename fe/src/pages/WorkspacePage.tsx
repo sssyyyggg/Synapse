@@ -77,19 +77,19 @@ const WorkspacePage = () => {
   // Helper to find note title from fetched categories or cached data
   const getNoteTitle = (noteId: string): string => {
     if (openNotesData[noteId]) return openNotesData[noteId].title || '새 노트';
-    // 💡 순환 참조 방지를 위해 sidebarCategories 대신 원본 categories를 조회합니다.
+    const targetId = Number(noteId);
     for (const cat of categories) {
-      const found = cat.notes.find((n: any) => n.noteId.toString() === noteId);
+      const found = cat.notes.find((n: any) => Number(n.noteId) === targetId);
       if (found) return found.title || '새 노트';
     }
     return 'Loading...';
   };
 
-  // Helper to find note's current category ID from fetched categories
   const getNoteCategoryId = (noteId: string): number | null => {
+    const targetId = Number(noteId);
     // Search in original categories source
     for (const cat of categories) {
-      if (cat.notes.some((n: any) => n.noteId.toString() === noteId)) {
+      if (cat.notes.some((n: any) => Number(n.noteId) === targetId)) {
         return cat.categoryId;
       }
     }
@@ -127,6 +127,21 @@ const WorkspacePage = () => {
       ];
     }
 
+    // 💡 [추약] 카테고리 ID 비교를 위한 안전한 함수
+    const isSameCategory = (id1: any, id2: any) => {
+      // 숫자/문자열 상관없이 비교, 둘 다 null/undefined 면 같음으로 처리
+      if (id1 === id2) return true;
+      const norm1 = (id1 === null || id1 === undefined) ? null : Number(id1);
+      const norm2 = (id2 === null || id2 === undefined) ? null : Number(id2);
+      
+      // Number(null)은 0이므로, 실제 null인 경우와 0인 경우를 엄격히 분리하여 비교
+      const isActuallyNull1 = (id1 === null || id1 === undefined);
+      const isActuallyNull2 = (id2 === null || id2 === undefined);
+      
+      if (isActuallyNull1 || isActuallyNull2) return isActuallyNull1 === isActuallyNull2;
+      return norm1 === norm2;
+    };
+
     // 2. 일반 워크스페이스 모드: 드래프트(openNotesData)의 카테고리 설정에 따라 실시간 위치를 반영합니다.
     const allDraftNotes = Object.values(openNotesData);
     const serverCategories = categories;
@@ -135,10 +150,12 @@ const WorkspacePage = () => {
     const mappedCategories = serverCategories.map((cat: any) => {
       const catId = cat.categoryId;
       
-      const draftNotesInThisCat = allDraftNotes.filter(n => n.categoryId === catId);
+      const draftNotesInThisCat = allDraftNotes.filter(n => isSameCategory(n.categoryId, catId));
       const serverNotesStillInThisCat = cat.notes.filter((sn: any) => {
-        const draft = openNotesData[sn.noteId.toString()];
-        return !draft || draft.categoryId === catId;
+        const draftId = sn.noteId.toString();
+        const draft = openNotesData[draftId];
+        // 드래프트에 없거나, 드래프트상 수동으로 지정된 카테고리가 현재 이 폴더와 같은 경우 유지
+        return !draft || isSameCategory(draft.categoryId, catId);
       });
 
       const mergedNotesMap = new Map();
@@ -156,7 +173,7 @@ const WorkspacePage = () => {
 
     // 만약 서버 데이터에 'null'(미분류) 폴더가 아예 없는 경우 가상 추가
     const hasUncategorizedInServer = serverCategories.some((c: any) => c.categoryId === null);
-    const draftUncategorizedNotes = allDraftNotes.filter(n => n.categoryId === null);
+    const draftUncategorizedNotes = allDraftNotes.filter(n => isSameCategory(n.categoryId, null));
     
     if (!hasUncategorizedInServer && draftUncategorizedNotes.length > 0) {
       const mergedUncategorizedMap = new Map();
@@ -234,10 +251,26 @@ const WorkspacePage = () => {
     setRelatedNodeState({ id: nodeId, x, y, prefetchedData });
   };
 
-  const LOADING_NOTE_CONTENT = '내용을 불러오는 중...';
+  const LOADING_NOTE_CONTENT = ''; 
+  // 💡 [수정] 빈 문자열로 로딩하여 깜빡임 제거
 
   const handleNoteOpen = async (noteIdStr: string, title?: string, explicitCategoryId?: number | null) => {
     const cachedNote = openNotesData[noteIdStr];
+
+    // 💡 [추가] 이미 에디터에 열려 있더라도 카테고리 정보가 어긋나 있다면 즉시 교정하여 사이드바 정렬을 올바르게 맞춥니다.
+    const isSameCategoryInDraft = (draftCat: any, targetCat: any) => {
+      if (draftCat === targetCat) return true;
+      const n1 = (draftCat === null || draftCat === undefined) ? null : Number(draftCat);
+      const n2 = (targetCat === null || targetCat === undefined) ? null : Number(targetCat);
+      return n1 === n2;
+    };
+
+    if (cachedNote && explicitCategoryId !== undefined && !isSameCategoryInDraft(cachedNote.categoryId, explicitCategoryId)) {
+      setOpenNotesData(prev => ({
+        ...prev,
+        [noteIdStr]: { ...prev[noteIdStr], categoryId: explicitCategoryId }
+      }));
+    }
 
     if (!openNoteIds.includes(noteIdStr)) {
       setOpenNoteIds(prev => [...prev, noteIdStr]);
@@ -277,8 +310,16 @@ const WorkspacePage = () => {
       try {
         const res = await getNote(Number(noteIdStr));
         if (res.success && latestNoteDetailRequestRef.current[noteIdStr] === requestId) {
-          setOpenNotesData(prev => ({ ...prev, [noteIdStr]: res.data }));
-          setOriginalNotesData(prev => ({ ...prev, [noteIdStr]: res.data }));
+          // 💡 [수정] 서버 데이터에서 카테고리 정보가 누락된 경우, 현재 에디터가 알고 있는 정보를 보존하거나 보완합니다.
+          const finalNoteData = { ...res.data };
+          if (finalNoteData.categoryId === undefined || finalNoteData.categoryId === null) {
+            // 만약 서버에서 null을 줬지만, 사실 우리가 이 노트의 카테고리를 이미 알고 있다면 (사이드바 정보 등)
+            const backupId = getNoteCategoryId(noteIdStr);
+            if (backupId !== null) finalNoteData.categoryId = backupId;
+          }
+
+          setOpenNotesData(prev => ({ ...prev, [noteIdStr]: finalNoteData }));
+          setOriginalNotesData(prev => ({ ...prev, [noteIdStr]: finalNoteData }));
         }
       } catch (e: any) {
         console.error('Failed to fetch note detail', e);
@@ -426,14 +467,12 @@ const WorkspacePage = () => {
       const current = prev[idStr];
       if (!current) return prev;
 
-      // 필수 필드와 선택적 필드를 구분하여 업데이트
+      // 💡 [수정] 기존 데이터와 병합하여 카테고리 등 메타데이터 유실 방지
       const updatedNote = { ...current, title, content };
       
-      // categoryId와 visibility는 값이 명시적으로 전달된 경우에만 덮어씌움
       if (categoryId !== undefined) updatedNote.categoryId = categoryId;
       if (visibility !== undefined) updatedNote.visibility = visibility;
 
-      // 렌더링 최적화: 내용이 완전히 동일하면 상태 업데이트 건너뜀
       if (
         current.title === updatedNote.title &&
         current.content === updatedNote.content &&
@@ -674,17 +713,25 @@ const WorkspacePage = () => {
         if (res.success) {
           const newIdStr = res.data.noteId.toString();
 
+          setOpenNotesData(prev => ({
+            ...prev,
+            [newIdStr]: { ...prev[noteId.toString()], ...res.data }
+          }));
+          setOriginalNotesData(prev => ({
+            ...prev,
+            [newIdStr]: { ...prev[noteId.toString()], ...res.data }
+          }));
+          
+          // 기존 템플릿 데이터 삭제
           setOpenNotesData(prev => {
-            const newData = { ...prev };
-            delete newData[noteId.toString()];
-            newData[newIdStr] = res.data;
-            return newData;
+            const next = { ...prev };
+            delete next[noteId.toString()];
+            return next;
           });
           setOriginalNotesData(prev => {
-            const newData = { ...prev };
-            delete newData[noteId.toString()];
-            newData[newIdStr] = res.data;
-            return newData;
+            const next = { ...prev };
+            delete next[noteId.toString()];
+            return next;
           });
 
           setOpenNoteIds(prev => prev.map(id => id === noteId.toString() ? newIdStr : id));
@@ -696,8 +743,17 @@ const WorkspacePage = () => {
       } else {
         const res = await updateNoteMutation.mutateAsync({ noteId, title, content });
         if (res.success) {
-          setOpenNotesData(prev => ({ ...prev, [noteId]: res.data }));
-          setOriginalNotesData(prev => ({ ...prev, [noteId]: res.data }));
+          // 💡 [근본적인 해결] 서버 응답(res.data)으로 전체를 덮어쓰지 않고, 
+          // 기존 우리가 가진 정보(categoryId 등) 위에 바뀐 본문만 얹어서 병합(Merge)합니다.
+          const idStr = noteId.toString();
+          setOpenNotesData(prev => ({ 
+            ...prev, 
+            [idStr]: { ...prev[idStr], ...res.data } 
+          }));
+          setOriginalNotesData(prev => ({ 
+            ...prev, 
+            [idStr]: { ...prev[idStr], ...res.data } 
+          }));
         }
       }
     } catch (e) {
