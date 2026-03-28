@@ -419,10 +419,11 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
               <div className="flex flex-col space-y-1 px-2 mb-2">
                 <input
                   autoFocus
-                  className={`text-sm px-2 py-1.5 bg-[#1a2133] border text-slate-200 rounded outline-none w-full transition-all font-light ${newCategoryName.length > 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'}`}
+                  maxLength={20}
+                  className={`text-sm px-2 py-1.5 bg-[#1a2133] border text-slate-200 rounded outline-none w-full transition-all font-light ${newCategoryName.length >= 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'}`}
                   placeholder="폴더 이름"
                   value={newCategoryName}
-                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  onChange={(e) => setNewCategoryName(e.target.value.slice(0, 20))}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleCreateCategory();
                     if (e.key === 'Escape') setIsAdding(false);
@@ -434,7 +435,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                     if (newCategoryName.length <= 20) setIsAdding(false);
                   }}
                 />
-                {newCategoryName.length > 20 && (
+                {newCategoryName.length >= 20 && (
                   <span className="text-[10px] text-red-500 mt-1 pl-1 animation-pulse">
                     최대 20자까지 입력 가능합니다. ({newCategoryName.length}/20)
                   </span>
@@ -457,10 +458,11 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                       <>
                         <input
                           autoFocus
+                          maxLength={20}
                           onClick={(e) => e.stopPropagation()}
-                          className={`text-[13px] px-1.5 py-0.5 bg-[#1a2133] border rounded outline-none w-full font-light text-slate-200 ${editName.length > 20 ? 'border-red-500 focus:border-red-500' : 'border-slate-600 focus:border-blue-500'}`}
+                          className={`text-[13px] px-1.5 py-0.5 bg-[#1a2133] border rounded outline-none w-full font-light text-slate-200 ${editName.length >= 20 ? 'border-red-500 focus:border-red-500' : 'border-slate-600 focus:border-blue-500'}`}
                           value={editName}
-                          onChange={e => setEditName(e.target.value)}
+                          onChange={e => setEditName(e.target.value.slice(0, 20))}
                           onKeyDown={e => {
                             if (e.key === 'Enter') handleUpdateCategory(category.categoryId!);
                             if (e.key === 'Escape') setEditingId(null);
@@ -469,9 +471,9 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                             if (editName.length <= 20) setEditingId(null);
                           }}
                         />
-                        {editName.length > 20 && (
+                        {editName.length >= 20 && (
                           <div className="absolute top-full left-0 mt-1 bg-red-500/90 text-white text-[9px] px-1.5 py-0.5 rounded shadow-lg z-50">
-                            20자 초과 ({editName.length}/20)
+                            20자 도달 ({editName.length}/20)
                           </div>
                         )}
                       </>

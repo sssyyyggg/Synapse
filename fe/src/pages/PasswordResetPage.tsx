@@ -109,14 +109,19 @@ const PasswordResetPage = () => {
                 <input
                   type="password"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => setPassword(e.target.value.slice(0, 20))}
                   placeholder="••••••••"
                   minLength={8}
                   maxLength={20}
-                  className="w-full bg-[#0a0f18]/80 border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600 backdrop-blur-sm"
+                  className={`w-full bg-[#0a0f18]/80 border rounded px-3 py-2 text-sm focus:outline-none transition-all placeholder-slate-600 backdrop-blur-sm ${password.length >= 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600/50 focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200'}`}
                   required
                   disabled={isResetting}
                 />
+                {password.length >= 20 && (
+                  <p className="text-[10px] text-red-500 mt-1 pl-1 animation-pulse">
+                    최대 20자까지 입력 가능합니다. ({password.length}/20)
+                  </p>
+                )}
               </div>
 
               <div>
@@ -126,12 +131,18 @@ const PasswordResetPage = () => {
                 <input
                   type="password"
                   value={passwordConfirm}
-                  onChange={(e) => setPasswordConfirm(e.target.value)}
+                  onChange={(e) => setPasswordConfirm(e.target.value.slice(0, 20))}
                   placeholder="비밀번호 재입력"
-                  className="w-full bg-[#0a0f18]/80 border border-slate-600/50 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600 backdrop-blur-sm"
+                  maxLength={20}
+                  className={`w-full bg-[#0a0f18]/80 border rounded px-3 py-2 text-sm focus:outline-none transition-all placeholder-slate-600 backdrop-blur-sm ${passwordConfirm.length > 0 && password !== passwordConfirm ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600/50 focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200'}`}
                   required
                   disabled={isResetting}
                 />
+                {passwordConfirm.length > 0 && password !== passwordConfirm && (
+                  <p className="text-[10px] text-red-500 mt-1 pl-1">
+                    비밀번호가 일치하지 않습니다.
+                  </p>
+                )}
               </div>
 
               <button

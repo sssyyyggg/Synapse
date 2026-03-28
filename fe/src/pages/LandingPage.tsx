@@ -534,13 +534,14 @@ const LandingPage = () => {
                   <input
                     type="text"
                     value={nickname}
-                    onChange={(e) => setNickname(e.target.value)}
+                    onChange={(e) => setNickname(e.target.value.slice(0, 20))}
                     placeholder="2~20자"
                     minLength={2}
-                    className={`w-full bg-[#0a0f18]/80 border rounded px-3 py-2 text-sm focus:outline-none transition-all text-slate-200 placeholder-slate-600 backdrop-blur-sm ${nickname.length > 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600/50 focus:border-blue-400 focus:ring-1 focus:ring-blue-400'}`}
+                    maxLength={20}
+                    className={`w-full bg-[#0a0f18]/80 border rounded px-3 py-2 text-sm focus:outline-none transition-all text-slate-200 placeholder-slate-600 backdrop-blur-sm ${nickname.length >= 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600/50 focus:border-blue-400 focus:ring-1 focus:ring-blue-400'}`}
                     required
                   />
-                  {nickname.length > 20 && (
+                  {nickname.length >= 20 && (
                     <div className="mt-1 text-[10px] text-red-400 font-medium">
                       닉네임은 최대 20자까지 가능합니다. ({nickname.length}/20)
                     </div>
@@ -551,13 +552,14 @@ const LandingPage = () => {
                   <input
                     type="password"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => setPassword(e.target.value.slice(0, 20))}
                     placeholder="8~20자"
                     minLength={8}
-                    className={`w-full bg-[#0a0f18]/80 border rounded px-3 py-2 text-sm focus:outline-none transition-all text-slate-200 placeholder-slate-600 backdrop-blur-sm ${(password.length > 0 && (password.length < 8 || password.length > 20)) ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600/50 focus:border-blue-400 focus:ring-1 focus:ring-blue-400'}`}
+                    maxLength={20}
+                    className={`w-full bg-[#0a0f18]/80 border rounded px-3 py-2 text-sm focus:outline-none transition-all text-slate-200 placeholder-slate-600 backdrop-blur-sm ${(password.length >= 20 || (password.length > 0 && (password.length < 8 || password.length > 20))) ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600/50 focus:border-blue-400 focus:ring-1 focus:ring-blue-400'}`}
                     required
                   />
-                  {password.length > 20 && (
+                  {password.length >= 20 && (
                     <div className="mt-1 text-[10px] text-red-400 font-medium">
                       비밀번호는 최대 20자까지 가능합니다. ({password.length}/20)
                     </div>
@@ -568,9 +570,10 @@ const LandingPage = () => {
                   <input
                     type="password"
                     value={passwordConfirm}
-                    onChange={(e) => setPasswordConfirm(e.target.value)}
+                    onChange={(e) => setPasswordConfirm(e.target.value.slice(0, 20))}
                     placeholder="비밀번호 재입력"
-                    className={`w-full bg-[#0a0f18]/80 border rounded px-3 py-2 text-sm focus:outline-none transition-all text-slate-200 placeholder-slate-600 backdrop-blur-sm ${(passwordConfirm.length > 0 && password !== passwordConfirm) ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600/50 focus:border-blue-400 focus:ring-1 focus:ring-blue-400'}`}
+                    maxLength={20}
+                    className={`w-full bg-[#0a0f18]/80 border rounded px-3 py-2 text-sm focus:outline-none transition-all text-slate-200 placeholder-slate-600 backdrop-blur-sm ${passwordConfirm.length > 0 && password !== passwordConfirm ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600/50 focus:border-blue-400 focus:ring-1 focus:ring-blue-400'}`}
                     required
                   />
                   {passwordConfirm.length > 0 && password !== passwordConfirm && (

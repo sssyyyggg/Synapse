@@ -245,12 +245,13 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
                 <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Nickname</label>
                 <input
                   type="text"
+                  maxLength={20}
                   value={nickname}
-                  onChange={(e) => setNickname(e.target.value)}
-                  className={`w-full bg-[#1a2133] border rounded-md px-3 py-2 text-sm text-slate-200 outline-none transition-all ${nickname.length > 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'}`}
+                  onChange={(e) => setNickname(e.target.value.slice(0, 20))}
+                  className={`w-full bg-[#1a2133] border rounded-md px-3 py-2 text-sm text-slate-200 outline-none transition-all ${nickname.length >= 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'}`}
                   placeholder="Enter your nickname"
                 />
-                {nickname.length > 20 && (
+                {nickname.length >= 20 && (
                   <p className="text-[10px] text-red-500 mt-1 pl-1">
                     닉네임은 최대 20자까지 가능합니다. ({nickname.length}/20)
                   </p>
@@ -302,13 +303,14 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
                 <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">New Password</label>
                 <input
                   type="password"
+                  maxLength={20}
                   value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className={`w-full bg-[#1a2133] border ${newPassword.length > 20 ? 'border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-blue-500'} rounded-md px-3 py-2 text-sm text-slate-200 outline-none focus:ring-1 transition-all font-mono`}
+                  onChange={(e) => setNewPassword(e.target.value.slice(0, 20))}
+                  className={`w-full bg-[#1a2133] border ${newPassword.length >= 20 ? 'border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-blue-500'} rounded-md px-3 py-2 text-sm text-slate-200 outline-none focus:ring-1 transition-all font-mono`}
                   placeholder="8자 ~ 20자 입력"
                   autoComplete="new-password"
                 />
-                {newPassword.length > 20 && (
+                {newPassword.length >= 20 && (
                   <p className="text-[10px] text-red-500 mt-1 pl-1">
                     비밀번호는 최대 20자까지 가능합니다. ({newPassword.length}/20)
                   </p>
@@ -319,15 +321,16 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
                 <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Confirm New Password</label>
                 <input
                   type="password"
+                  maxLength={20}
                   value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className={`w-full bg-[#1a2133] border ${confirmPassword.length > 20 || (confirmPassword && newPassword !== confirmPassword) ? 'border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-blue-500'} rounded-md px-3 py-2 text-sm text-slate-200 outline-none focus:ring-1 transition-all font-mono`}
+                  onChange={(e) => setConfirmPassword(e.target.value.slice(0, 20))}
+                  className={`w-full bg-[#1a2133] border ${confirmPassword.length > 0 && newPassword !== confirmPassword ? 'border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-blue-500'} rounded-md px-3 py-2 text-sm text-slate-200 outline-none focus:ring-1 transition-all font-mono`}
                   placeholder="비밀번호 재입력"
                   autoComplete="new-password"
                 />
-                {confirmPassword.length > 20 && (
+                {confirmPassword.length > 0 && newPassword !== confirmPassword && (
                   <p className="text-[10px] text-red-500 mt-1 pl-1">
-                    비밀번호는 최대 20자까지 가능합니다. ({confirmPassword.length}/20)
+                    비밀번호가 일치하지 않습니다.
                   </p>
                 )}
               </div>
