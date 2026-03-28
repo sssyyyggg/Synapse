@@ -943,7 +943,8 @@ const WorkspacePage = () => {
 
   const handleLLMComplete = async (result: NotesAnswerResult, sourceNodeIds: string[]) => {
     try {
-      const res = await createNoteMutation.mutateAsync({
+      // 1. 직접 API 호출 (Mutation의 자동 invalidation에 의한 깜빡임 방지)
+      const res = await createNote({
         title: (result.title?.trim() 
           ? (result.title.trim().length > 50 ? result.title.trim().substring(0, 47) + '...' : result.title.trim()) 
           : 'AI 생성 노트'),
@@ -951,21 +952,41 @@ const WorkspacePage = () => {
         categoryId: null,
         visibility: 'PRIVATE'
       });
+
       if (res.success) {
         const newNoteIdStr = res.data.noteId.toString();
+        const newNoteData = res.data;
+
+        // 2. 에디터 데이터 즉시 바인딩 (Stale State 방지 위해 setOpenNotesData 사용)
+        setOpenNotesData(prev => ({ ...prev, [newNoteIdStr]: newNoteData }));
+        setOriginalNotesData(prev => ({ ...prev, [newNoteIdStr]: newNoteData }));
+        
+        // 3. 탭 추가 및 활성화 (Functional update 적용으로 Stale 이슈 해결)
+        setOpenNoteIds(prev => prev.includes(newNoteIdStr) ? prev : [...prev, newNoteIdStr]);
+        setActiveTab(newNoteIdStr);
+        setEditorMode(prev => (prev === 'hidden' ? 'side' : prev));
+
         showAlert('AI 답변을 바탕으로 새 노트가 생성되었습니다.', 'success');
 
-
-        // Auto connect with sources
+        // 4. 연관 노트들과의 연결을 병렬로 처리 (Network Blast 방지)
         if (sourceNodeIds.length > 0 && userId) {
-          sourceNodeIds.forEach(sourceIdStr => {
-            const source = Number(sourceIdStr);
-            const target = Number(newNoteIdStr);
-            if (!isNaN(source) && !isNaN(target)) {
-              manualConnectMutation.mutate({ source, target });
-            }
-          });
+          const connectPromises = sourceNodeIds
+            .map(id => Number(id))
+            .filter(id => !isNaN(id))
+            .map(sourceId => connectNotes(userId, {
+              noteId1: sourceId,
+              noteId2: res.data.noteId,
+              type: 'CONNECT'
+            }));
+          
+          await Promise.allSettled(connectPromises);
         }
+
+        // 5. 모든 작업 완료 후 딱 한 번만 쿼리 무효화 (Layout Shift/깜빡임 방지)
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: categoryQueryKey }),
+          queryClient.invalidateQueries({ queryKey: ['personalGraph', userId] }),
+        ]);
       }
     } catch (e) {
       console.error('Failed to create note from LLM response', e);
