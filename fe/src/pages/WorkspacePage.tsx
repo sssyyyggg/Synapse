@@ -173,34 +173,42 @@ const WorkspacePage = () => {
   }, [relatedNodeState, expandedNodes, categories, openNotesData]);
 
   // Prepare nodes for GraphView using backend note IDs as stable graph IDs.
-  // 💡 수정: clusterId 속성을 타입 정의에 추가했습니다.
-  const nodesForGraph: { id: string, noteId: string | null, title: string, isCore?: boolean, clusterId?: number | null, visibility?: string }[] = [];
+  // 💡 [개선] nodesForGraph를 useMemo로 관리하여 데이터 일관성을 확보하고 불필요한 재생성을 방지합니다.
+  const nodesForGraph = useMemo(() => {
+    const nodes: { id: string, noteId: string | null, title: string, isCore?: boolean, clusterId?: number | null, visibility?: string }[] = [];
 
-  graphNodes.forEach((gn) => {
-    nodesForGraph.push({
-      id: gn.noteId.toString(),
-      noteId: gn.noteId.toString(),
-      title: gn.title || 'Core Node',
-      isCore: gn.isCore || false,
-      clusterId: gn.clusterId,
-      visibility: gn.isCore ? 'PUBLIC' : getNoteVisibility(gn.noteId.toString())
-    });
-  });
-
-  // Then, for safety, add any category notes that haven't been synced to graph DB yet
-  sidebarCategories.flatMap((cat: any) => cat.notes).forEach((note: any) => {
-    const exists = nodesForGraph.some(n => n.noteId === note.noteId.toString());
-    if (!exists) {
-      nodesForGraph.push({
-        id: `temp-${note.noteId}`, // Fake ID for D3 unlinked node
-        noteId: note.noteId.toString(),
-        title: note.title,
-        isCore: false,
-        clusterId: null,
-        visibility: note.visibility // Already normalized via categoriesWithVisibility
+    // 1. 서버에서 가져온 공식 그래프 노드 추가
+    graphNodes.forEach((gn: any) => {
+      nodes.push({
+        id: gn.noteId.toString(),
+        noteId: gn.noteId.toString(),
+        title: gn.title || 'Core Node',
+        isCore: gn.isCore || false,
+        clusterId: gn.clusterId,
+        visibility: gn.isCore ? 'PUBLIC' : getNoteVisibility(gn.noteId.toString())
       });
-    }
-  });
+    });
+
+    // 2. 서버 데이터에 아직 반영되지 않은 드래프트/카테고리 노드 보완 (저장 직후 대응)
+    sidebarCategories.flatMap((cat: any) => cat.notes).forEach((note: any) => {
+      // 저장되지 않은 임시 노트(음수 ID)는 그래프 렌더링 대상에서 제외
+      if (note.noteId < 0) return;
+
+      const exists = nodes.some(n => n.noteId === note.noteId.toString());
+      if (!exists) {
+        nodes.push({
+          id: `temp-${note.noteId}`, // D3 unlinked node용 임시 ID
+          noteId: note.noteId.toString(),
+          title: note.title,
+          isCore: false,
+          clusterId: null,
+          visibility: note.visibility
+        });
+      }
+    });
+
+    return nodes;
+  }, [graphNodes, sidebarCategories]);
 
 
 
@@ -661,12 +669,15 @@ const WorkspacePage = () => {
   });
 
   const handleSaveNote = async (noteId: number, title: string, content: string) => {
+    // 💡 제목만 입력하고 저장할 경우를 위해, 비어있는 내용(또는 HTML 빈 태그)에 대한 기본값 처리
+    const finalContent = content.replace(/<[^>]*>/g, '').trim() === '' ? '<p>&nbsp;</p>' : content;
+    
     try {
       if (noteId < 0) {
         const draftNote = openNotesData[noteId.toString()];
         const res = await createNoteMutation.mutateAsync({
-          title,
-          content,
+          title: title.trim(),
+          content: finalContent,
           categoryId: draftNote.categoryId,
           visibility: draftNote.visibility as 'PUBLIC' | 'PRIVATE'
         });
@@ -694,7 +705,7 @@ const WorkspacePage = () => {
 
         }
       } else {
-        const res = await updateNoteMutation.mutateAsync({ noteId, title, content });
+        const res = await updateNoteMutation.mutateAsync({ noteId, title: title.trim(), content: finalContent });
         if (res.success) {
           setOpenNotesData(prev => ({ ...prev, [noteId]: res.data }));
           setOriginalNotesData(prev => ({ ...prev, [noteId]: res.data }));
@@ -702,6 +713,7 @@ const WorkspacePage = () => {
       }
     } catch (e) {
       console.error('Failed to save note', e);
+      showAlert('노트를 저장하는 데 실패했습니다. 내용을 확인해 주세요.', 'error');
     }
   };
 
