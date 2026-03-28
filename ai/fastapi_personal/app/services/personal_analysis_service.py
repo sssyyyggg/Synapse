@@ -66,7 +66,6 @@ class PersonalAnalysisService:
             for cluster in created_clusters
         }
 
-        # 우리 personal session에 해당하는 매핑만 교체
         self.clustering_repo.delete_user_note_cluster_mappings(db, user_id)
 
         for note_id, label in zip(note_ids, labels):
@@ -99,7 +98,6 @@ class PersonalAnalysisService:
 
         clustering_session = self.clustering_repo.get_active_session_by_user_id(db, event.user_id)
 
-        # 1) 우리 user의 active cluster_session 없으면 새로 clustering
         if clustering_session is None:
             created_session_id = self._create_initial_clustering_session(db, event.user_id)
             if created_session_id is not None:
@@ -110,7 +108,6 @@ class PersonalAnalysisService:
         assigned_cluster_id = None
         assignment_distance = None
 
-        # 2) active cluster_session 있으면 그 session 기준으로만 배정/update
         if clustering_session is not None:
             clusters = self.clustering_repo.get_clusters_by_session_id(
                 db, clustering_session.session_id
@@ -129,96 +126,46 @@ class PersonalAnalysisService:
                     active_session_id=clustering_session.session_id,
                 )
 
-        active_edge_session = self.edge_repo.get_active_edge_session_by_user_id(db, event.user_id)
-
-        if active_edge_session is None:
-            mode = "full"
-            all_note_embeddings = self.note_repo.get_user_note_embeddings(db, event.user_id)
-            for note_id, emb in all_note_embeddings:
-                self._validate_embedding(emb, note_id)
-
-            self.edge_repo.deactivate_active_edge_sessions(db, event.user_id)
-            new_edge_session = self.edge_repo.create_edge_session(db, event.user_id)
-
-            all_scores = self.similarity_service.score_all_pairs(
-                note_embeddings=all_note_embeddings,
-                normalize=True,
-            )
-
-            for note1_id, note2_id, score in all_scores:
-                is_auto_connected = self.edge_repo.decide_is_auto_connected(
-                    db=db,
-                    user_id=event.user_id,
-                    note1_id=note1_id,
-                    note2_id=note2_id,
-                )
-                self.edge_repo.upsert_edge(
-                    db=db,
-                    edge_session_id=new_edge_session.edge_session_id,
-                    note1_id=note1_id,
-                    note2_id=note2_id,
-                    similarity_score=score,
-                    is_auto_connected=is_auto_connected,
-                )
-
-            edge_session_id = new_edge_session.edge_session_id
-            new_edge_count = len(all_scores)
-
-        else:
-            mode = "incremental"
-            existing_embeddings = self.note_repo.get_user_note_embeddings_excluding_note(
-                db=db,
-                user_id=event.user_id,
-                exclude_note_id=event.note_id,
-            )
-            for note_id, emb in existing_embeddings:
-                self._validate_embedding(emb, note_id)
-
-            new_scores = self.similarity_service.score_new_note_against_existing(
-                new_note_id=event.note_id,
-                new_embedding=new_embedding,
-                candidate_embeddings=existing_embeddings,
-                normalize=True,
-            )
-
-            self.edge_repo.deactivate_active_edge_sessions(db, event.user_id)
-            new_edge_session = self.edge_repo.create_edge_session(db, event.user_id)
-
-            self.edge_repo.copy_edges_to_new_session(
-                db=db,
-                source_edge_session_id=active_edge_session.edge_session_id,
-                target_edge_session_id=new_edge_session.edge_session_id,
-            )
-
-            for note1_id, note2_id, score in new_scores:
-                is_auto_connected = self.edge_repo.decide_is_auto_connected(
-                    db=db,
-                    user_id=event.user_id,
-                    note1_id=note1_id,
-                    note2_id=note2_id,
-                )
-                self.edge_repo.upsert_edge(
-                    db=db,
-                    edge_session_id=new_edge_session.edge_session_id,
-                    note1_id=note1_id,
-                    note2_id=note2_id,
-                    similarity_score=score,
-                    is_auto_connected=is_auto_connected,
-                )
-
-            self.edge_repo.refresh_auto_connected_flags(
-                db=db,
-                user_id=event.user_id,
-                edge_session_id=new_edge_session.edge_session_id,
-            )
-
-            edge_session_id = new_edge_session.edge_session_id
-            new_edge_count = len(new_scores)
+        # edge는 항상 user 단위 full rebuild
+        all_note_embeddings = self.note_repo.get_user_note_embeddings(db, event.user_id)
+        for note_id, emb in all_note_embeddings:
+            self._validate_embedding(emb, note_id)
 
         threshold_result = self.user_threshold_service.recompute_and_upsert_for_user(
             db=db,
             user_id=event.user_id,
         )
+
+        floor_similarity = threshold_result["threshold"]
+        all_scores = threshold_result["all_scores"]
+
+        selected_edges = self.similarity_service.filter_mutual_knn_edges(
+            all_scores=all_scores,
+            k=5,
+            floor_similarity=floor_similarity,
+        )
+
+        self.edge_repo.deactivate_active_edge_sessions(db, event.user_id)
+        new_edge_session = self.edge_repo.create_edge_session(db, event.user_id)
+
+        for note1_id, note2_id, score in selected_edges:
+            is_auto_connected = self.edge_repo.decide_is_auto_connected(
+                db=db,
+                user_id=event.user_id,
+                note1_id=note1_id,
+                note2_id=note2_id,
+            )
+            self.edge_repo.upsert_edge(
+                db=db,
+                edge_session_id=new_edge_session.edge_session_id,
+                note1_id=note1_id,
+                note2_id=note2_id,
+                similarity_score=score,
+                is_auto_connected=is_auto_connected,
+            )
+
+        edge_session_id = new_edge_session.edge_session_id
+        selected_edge_count = len(selected_edges)
 
         db.commit()
 
@@ -228,13 +175,13 @@ class PersonalAnalysisService:
             "user_id": event.user_id,
             "note_id": event.note_id,
             "edge_session_id": edge_session_id,
-            "mode": mode,
-            "new_edge_count": new_edge_count,
+            "mode": "full_filtered",
+            "new_edge_count": selected_edge_count,
             "occurred_at": event.occurred_at.isoformat(),
             "assigned_cluster_id": assigned_cluster_id,
             "assignment_distance": assignment_distance,
             "threshold": threshold_result["threshold"],
-            "threshold_mean": threshold_result["mean"],
-            "threshold_std": threshold_result["std"],
+            "threshold_mean": threshold_result["mean"],  # 실제 median
+            "threshold_std": threshold_result["std"],    # 실제 MAD
             "threshold_edge_count": threshold_result["edge_count"],
         }

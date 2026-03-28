@@ -1,11 +1,37 @@
 from __future__ import annotations
 
+from collections import defaultdict
 from itertools import combinations
-
-from app.utils.vector_utils import cosine_similarity, l2_normalize
+from math import sqrt
 
 
 class SimilarityService:
+    def _dot(self, a: list[float], b: list[float]) -> float:
+        return float(sum(x * y for x, y in zip(a, b)))
+
+    def _l2_norm(self, v: list[float]) -> float:
+        return float(sqrt(sum(x * x for x in v)))
+
+    def _cosine_similarity(self, a: list[float], b: list[float]) -> float:
+        denom = self._l2_norm(a) * self._l2_norm(b)
+        if denom == 0:
+            return 0.0
+        return self._dot(a, b) / denom
+
+    def score_all_pairs(
+        self,
+        note_embeddings: list[tuple[int, list[float]]],
+        normalize: bool = True,
+    ) -> list[tuple[int, int, float]]:
+        scores: list[tuple[int, int, float]] = []
+
+        for (note1_id, emb1), (note2_id, emb2) in combinations(note_embeddings, 2):
+            score = self._cosine_similarity(emb1, emb2)
+            left, right = sorted((note1_id, note2_id))
+            scores.append((left, right, float(score)))
+
+        return scores
+
     def score_new_note_against_existing(
         self,
         new_note_id: int,
@@ -13,38 +39,45 @@ class SimilarityService:
         candidate_embeddings: list[tuple[int, list[float]]],
         normalize: bool = True,
     ) -> list[tuple[int, int, float]]:
-        base = l2_normalize(new_embedding) if normalize else new_embedding
+        scores: list[tuple[int, int, float]] = []
 
-        results: list[tuple[int, int, float]] = []
-        for other_note_id, other_embedding in candidate_embeddings:
-            vec = l2_normalize(other_embedding) if normalize else other_embedding
-            score = cosine_similarity(base, vec)
-            results.append((new_note_id, other_note_id, score))
+        for note_id, emb in candidate_embeddings:
+            score = self._cosine_similarity(new_embedding, emb)
+            left, right = sorted((new_note_id, note_id))
+            scores.append((left, right, float(score)))
 
-        results.sort(key=lambda x: x[2], reverse=True)
-        return results
+        return scores
 
-    def score_all_pairs(
+    def filter_mutual_knn_edges(
         self,
-        note_embeddings: list[tuple[int, list[float]]],
-        normalize: bool = True,
+        all_scores: list[tuple[int, int, float]],
+        k: int,
+        floor_similarity: float,
     ) -> list[tuple[int, int, float]]:
-        results: list[tuple[int, int, float]] = []
+        neighbor_map: dict[int, list[tuple[int, float]]] = defaultdict(list)
 
-        for (note1_id, emb1), (note2_id, emb2) in combinations(note_embeddings, 2):
-            vec1 = l2_normalize(emb1) if normalize else emb1
-            vec2 = l2_normalize(emb2) if normalize else emb2
-            score = cosine_similarity(vec1, vec2)
-            results.append((note1_id, note2_id, score))
+        for note1_id, note2_id, score in all_scores:
+            neighbor_map[note1_id].append((note2_id, score))
+            neighbor_map[note2_id].append((note1_id, score))
 
-        results.sort(key=lambda x: x[2], reverse=True)
-        return results
+        topk_neighbors: dict[int, set[int]] = {}
+        for note_id, neighbors in neighbor_map.items():
+            sorted_neighbors = sorted(
+                neighbors,
+                key=lambda x: (-x[1], x[0]),
+            )
+            topk_neighbors[note_id] = {
+                neighbor_id for neighbor_id, _ in sorted_neighbors[:k]
+            }
 
-    def percentile_cutoff(self, scores: list[float], keep_top_ratio: float = 0.7) -> float:
-        if not scores:
-            return 1.0
+        selected: list[tuple[int, int, float]] = []
+        for note1_id, note2_id, score in all_scores:
+            if score < floor_similarity:
+                continue
+            if (
+                note2_id in topk_neighbors.get(note1_id, set())
+                and note1_id in topk_neighbors.get(note2_id, set())
+            ):
+                selected.append((note1_id, note2_id, score))
 
-        sorted_scores = sorted(scores, reverse=True)
-        keep_count = max(1, int(len(sorted_scores) * keep_top_ratio))
-        index = min(keep_count - 1, len(sorted_scores) - 1)
-        return sorted_scores[index]
+        return selected
