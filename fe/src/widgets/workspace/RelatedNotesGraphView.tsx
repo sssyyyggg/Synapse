@@ -65,10 +65,13 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
     if (!containerRef.current) return;
 
     let simulation: d3.Simulation<GraphNode, undefined> | null = null;
-    
+    let currentResizeObserver: ResizeObserver | null = null;
+
     const initGraph = async () => {
       setLoading(true);
       try {
+        const container = containerRef.current;
+        if (!container) return;
         let responseData = prefetchedData;
         if (!responseData) {
           const res = await expandGraph({ baseNoteId: Number(nodeId) });
@@ -88,8 +91,8 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           onDataLoaded(coreNode, pubNodes);
         }
 
-        const width = containerRef.current!.clientWidth;
-        const height = containerRef.current!.clientHeight;
+        const width = container.clientWidth;
+        const height = container.clientHeight;
 
         const cx = originX !== undefined ? originX : (width / 2);
         const cy = originY !== undefined ? originY : (height / 2);
@@ -102,7 +105,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           });
         }
 
-        d3.select(containerRef.current!).select("svg").remove();
+        d3.select(container).select("svg").remove();
 
         const nodes: GraphNode[] = (responseData.nodes || [])
           .filter((n: any) => n && n.noteId != null)
@@ -138,7 +141,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
             return !!sId && !!tId && nodeIdSet.has(sId) && nodeIdSet.has(tId);
           });
 
-        const svg = d3.select(containerRef.current!)
+        const svg = d3.select(container)
           .append('svg')
           .attr('width', '100%')
           .attr('height', '100%')
@@ -209,11 +212,11 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
             });
 
             if (planetWrapperRef.current && selectedNodeRef.current) {
-              const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
-              const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
+              const sx = event.transform.applyX(selectedNodeRef.current.x!);
+              const sy = event.transform.applyY(selectedNodeRef.current.y!);
               planetWrapperRef.current.style.left = `${sx - 25}px`;
               planetWrapperRef.current.style.top = `${sy - 25}px`;
-              planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+              planetWrapperRef.current.style.transform = `scale(${event.transform.k})`;
             }
           });
           
@@ -355,7 +358,6 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .style('cursor', 'pointer');
 
         publicGroup.append('circle')
-          .attr('class', 'public-node-circle')
           .attr('class', d => `selection-ring selection-ring-${d.id}`)
           .attr('r', 24)
           .attr('fill', 'rgba(56, 189, 248, 0.15)')
@@ -408,18 +410,39 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           }
         });
 
-        // 💡 시뮬레이션 참조 저장
-        simulationRef.current = simulation;
+        // 💡 [추가] 리사이즈 대응: 사이드바 개폐 등으로 컨테이너 크기 변할 때 궤도 메뉴 위치 보정
+        const resizeObserver = new ResizeObserver((entries) => {
+          for (const entry of entries) {
+            const { width: w, height: h } = entry.contentRect;
+            if (simulationRef.current) {
+              simulationRef.current.force('center', d3.forceCenter(w / 2, h / 2));
+              simulationRef.current.alpha(0.01).restart();
+            }
+            // 궤도 메뉴 실시간 재배치
+            if (planetWrapperRef.current && selectedNodeRef.current && transformRef.current) {
+              const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
+              const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
+              planetWrapperRef.current.style.left = `${sx - 25}px`;
+              planetWrapperRef.current.style.top = `${sy - 25}px`;
+              planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+            }
+          }
+        });
+        resizeObserver.observe(container);
+        currentResizeObserver = resizeObserver;
 
+        simulationRef.current = simulation;
         setLoading(false);
       } catch (err) {
         console.error("Expand graph error:", err);
         setLoading(false);
       }
     };
+
     initGraph();
 
     return () => {
+      if (currentResizeObserver) currentResizeObserver.disconnect();
       if (simulationRef.current) {
         simulationRef.current.on('tick', null); // 💡 [메모리 누수 최적화] 좀비 리스너 제거
         simulationRef.current.stop();
