@@ -750,6 +750,11 @@ const WorkspacePage = () => {
             setActiveTab(newIdStr);
           }
 
+          // 💡 [추가] 신규 노드가 생성되는 순간, 해당 노드로 화면 중심 이동(Panning) 트리거
+          setTimeout(() => {
+            setFocusEvent({ id: newIdStr, timestamp: Date.now() });
+          }, 100);
+
         }
       } else {
         const res = await updateNoteMutation.mutateAsync({ noteId, title: title.trim(), content: finalContent });
