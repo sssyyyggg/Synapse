@@ -13,6 +13,7 @@ import com.ssafy.synapse.domain.user.repository.UserRepository;
 import com.ssafy.synapse.global.exception.BusinessException;
 import com.ssafy.synapse.global.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +30,7 @@ public class CategoryService {
     private final CategoryRepository categoryRepository;
     private final NoteRepository noteRepository;
     private final UserRepository userRepository;
+    private final StringRedisTemplate stringRedisTemplate;
 
     public List<CategoryResponse> getCategories(Long userId) {
         return categoryRepository.findAllByUser_UserId(userId).stream()
@@ -39,22 +41,22 @@ public class CategoryService {
     public List<CategoryNoteResponse> getCategoryNotes(Long userId) {
         // 1. 카테고리 목록 조회
         List<Category> categories = categoryRepository.findAllByUser_UserId(userId);
-        
+
         // 2. 전체 노트 조회 (성능을 위해 한 번에 조회 후 메모리에서 그룹핑)
         List<Note> allNotes = noteRepository.findAllByUser_UserIdAndDeletedAtIsNull(userId);
-        
+
         // 3. 카테고리 ID별로 노트 그룹핑
         Map<Long, List<NoteResponse>> notesByCategory = allNotes.stream()
                 .map(NoteResponse::from)
                 .collect(Collectors.groupingBy(
                         note -> {
-                            // NoteResponse에는 categoryId가 없으므로 카테고리 이름을 기준으로 하거나 
-                            // 별도의 그룹핑 로직이 필요함. 
+                            // NoteResponse에는 categoryId가 없으므로 카테고리 이름을 기준으로 하거나
+                            // 별도의 그룹핑 로직이 필요함.
                             // 여기서는 엔티티 allNotes를 기준으로 그룹핑하는 것이 더 정확함.
                             return 0L; // 임시값
                         }
                 ));
-        
+
         // 위 로직 수정: 엔티티 기반 그룹핑
         Map<Long, List<Note>> groupingByEntity = allNotes.stream()
                 .collect(Collectors.groupingBy(
@@ -100,7 +102,9 @@ public class CategoryService {
                 .categoryName(request.getCategoryName())
                 .build();
 
-        return CategoryResponse.from(categoryRepository.save(category));
+        Category savedCategory = categoryRepository.save(category);
+        invalidatePersonalGraphCache(userId);
+        return CategoryResponse.from(savedCategory);
     }
 
     @Transactional
@@ -113,6 +117,7 @@ public class CategoryService {
         }
 
         category.updateCategoryName(request.getCategoryName());
+        invalidatePersonalGraphCache(userId);
         return CategoryResponse.from(category);
     }
 
@@ -125,5 +130,10 @@ public class CategoryService {
         noteRepository.setCategoryToNullByCategoryId(categoryId, userId);
 
         categoryRepository.delete(category);
+        invalidatePersonalGraphCache(userId);
+    }
+
+    private void invalidatePersonalGraphCache(Long userId) {
+        stringRedisTemplate.delete("personal-graph:user:" + userId);
     }
 }
