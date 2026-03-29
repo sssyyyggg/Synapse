@@ -14,6 +14,12 @@ interface RelatedNotesGraphViewProps {
   onAppendComplete?: () => void;
   onDataLoaded?: (core: any, publicNotes: any[]) => void;
   onNoteSelect?: (noteId: string, title?: string) => void;
+  selectedNodeId: string | null;
+  focusEvent?: { id: string, timestamp: number } | null;
+  isMultiSelectMode: boolean;
+  multiSelectedNodeIds: string[];
+  setIsMultiSelectMode: (val: boolean) => void;
+  setMultiSelectedNodeIds: (ids: string[] | ((prev: string[]) => string[])) => void;
 }
 
 interface GraphNode extends d3.SimulationNodeDatum {
@@ -27,23 +33,25 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
   target: string | GraphNode;
 }
 
-const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, originX, originY, prefetchedData, onBack, onAppendComplete, onDataLoaded, onNoteSelect }) => {
+const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
+  nodeId, originX, originY, prefetchedData, onBack, onAppendComplete, onDataLoaded, onNoteSelect,
+  selectedNodeId: propsSelectedNodeId, focusEvent, isMultiSelectMode, multiSelectedNodeIds,
+  setIsMultiSelectMode, setMultiSelectedNodeIds
+}) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
 
   const [loading, setLoading] = useState<boolean>(true);
-  const [selectedNodeIds, setSelectedNodeIds] = useState<number[]>([]);
   const [isAppending, setIsAppending] = useState<boolean>(false);
-
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedNodeTitle, setSelectedNodeTitle] = useState<string>('');
-  const [isMultiSelectMode, setIsMultiSelectMode] = useState<boolean>(false);
 
   // Refs for D3 tracking without stale closures
   const isMultiSelectModeRef = useRef<boolean>(isMultiSelectMode);
   const selectedNodeRef = useRef<GraphNode | null>(null);
   const transformRef = useRef<d3.ZoomTransform>(d3.zoomIdentity);
   const svgSelectionRef = useRef<any>(null);
+  const zoomBehaviorRef = useRef<any>(null);
 
   // 💡 [버그 픽스] 설정 변경 시 물리 엔진 재시작에 필요한 참조 추가
   const simulationRef = useRef<d3.Simulation<GraphNode, undefined> | null>(null);
@@ -55,7 +63,61 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
   const { repulsionStrength, enableEffects, linkOpacity } = useSettingsStore();
 
   // 💡 확장 뷰 전용 신비로운 오로라 색상
-  const NEW_NODE_COLOR = '#00f2fe'; 
+  const NEW_NODE_COLOR = '#00f2fe';
+
+  // Sync internal selectedNodeId with prop (from Sidebar/Search)
+  useEffect(() => {
+    if (!simulationRef.current) return;
+
+    if (propsSelectedNodeId) {
+      const node = simulationRef.current.nodes().find(n => n.id === propsSelectedNodeId);
+      if (node && !node.isCenter) {
+        if (!isMultiSelectMode) {
+          selectedNodeRef.current = node;
+          setSelectedNodeId(node.id);
+          setSelectedNodeTitle(node.title);
+          setMultiSelectedNodeIds([node.id]);
+
+          // Update planet position
+          setTimeout(() => {
+            if (planetWrapperRef.current && selectedNodeRef.current === node && transformRef.current) {
+              const sx = transformRef.current.applyX(node.x!);
+              const sy = transformRef.current.applyY(node.y!);
+              planetWrapperRef.current.style.left = `${sx - 25}px`;
+              planetWrapperRef.current.style.top = `${sy - 25}px`;
+              planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+            }
+          }, 0);
+        }
+      }
+    } else {
+      setSelectedNodeId(null);
+      selectedNodeRef.current = null;
+    }
+  }, [propsSelectedNodeId, isMultiSelectMode, setMultiSelectedNodeIds]);
+
+  // Sync focusEvent for camera panning
+  useEffect(() => {
+    if (!simulationRef.current || !containerRef.current || !svgSelectionRef.current) return;
+    if (!focusEvent) return;
+
+    const targetId = focusEvent.id;
+    const node = simulationRef.current.nodes().find(n => n.id === targetId);
+    if (node && node.x !== undefined && node.y !== undefined && !node.isCenter) {
+      const width = containerRef.current.clientWidth;
+      const height = containerRef.current.clientHeight;
+      const targetK = transformRef.current?.k || 0.45;
+
+      const centerTx = (width / 2) - node.x * targetK;
+      const centerTy = (height / 2) - node.y * targetK;
+
+      svgSelectionRef.current
+        .transition()
+        .duration(800)
+        .ease(d3.easeCubicOut)
+        .call(zoomBehaviorRef.current.transform, d3.zoomIdentity.translate(centerTx, centerTy).scale(targetK));
+    }
+  }, [focusEvent]);
 
   useEffect(() => {
     isMultiSelectModeRef.current = isMultiSelectMode;
@@ -100,7 +162,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         // 💡 [버그 픽스] 설정 변경 시 노드들이 중앙에서 다시 폭발하며 줌아웃되는 현상을 막기 위해 이전 좌표 저장
         const oldNodesMap = new Map<string, GraphNode>();
         if (simulationRef.current) {
-          simulationRef.current.nodes().forEach(oldNode => {
+          simulationRef.current.nodes().forEach((oldNode: GraphNode) => {
             oldNodesMap.set(oldNode.id, oldNode);
           });
         }
@@ -126,9 +188,11 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
               ...(isCenter && { fx: cx, fy: cy })
             };
           });
+
         // 💡 [수정] 재렌더링 후에도 궤도가 따라오도록 selectedNodeRef 동기화
-        if (selectedNodeId) {
-          const newNode = nodes.find(n => n.id === selectedNodeId);
+        if (propsSelectedNodeId || selectedNodeId) {
+          const targetId = propsSelectedNodeId || selectedNodeId;
+          const newNode = nodes.find(n => n.id === targetId);
           if (newNode) {
             selectedNodeRef.current = newNode;
           }
@@ -234,6 +298,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           });
           
         svg.call(zoom as any);
+        zoomBehaviorRef.current = zoom;
 
         const targetScale = 0.45;
         const targetTx = (width / 2) - targetScale * cx;
@@ -270,7 +335,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .alphaDecay(0.05) // 💡 [최적화] 시뮬레이션 조기 안정화
           .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(Math.abs(repulsionStrength) * 0.3))
           .force('charge', d3.forceManyBody().strength(repulsionStrength).theta(1.5)) // 💡 [최적화] Barnes-Hut 오차 범위 완화
-          .force('collide', d3.forceCollide().radius(d => (d as GraphNode).isCenter ? 75 : 40));
+          .force('collide', d3.forceCollide().radius((d: any) => (d as GraphNode).isCenter ? 75 : 40));
 
         // 💡 엣지 색상 밝기 상향 및 전역 투명도 적용 (점선/실선 유지)
         const link = g.append('g')
@@ -289,30 +354,29 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           .join('g')
             .attr('class', 'cursor-pointer node-group')
             .call(drag(simulation) as any)
-            .on('mouseover', function(_event, d) {
+            .on('mouseover', function(_event, d: GraphNode) {
               if (!d.isCenter && transformRef.current.k >= 0.6) {
                 d3.select(this).select('.public-title').style('opacity', 1);
               }
             })
-            .on('mouseout', function(_event, d) {
+            .on('mouseout', function(_event, d: GraphNode) {
               if (!d.isCenter) d3.select(this).select('.public-title').style('opacity', 0);
             })
-            .on('click', function(event, d) {
+            .on('click', function(event, d: GraphNode) {
               if (d.isCenter) return;
               event.stopPropagation();
               
-              const numId = Number(d.id);
-              if (isMultiSelectModeRef.current) {
-                setSelectedNodeIds(prev => {
-                  const isSelected = prev.includes(numId);
-                  const next = isSelected ? prev.filter(id => id !== numId) : [...prev, numId];
+              if (isMultiSelectMode) {
+                setMultiSelectedNodeIds(prev => {
+                  const isSelected = prev.includes(d.id);
+                  const next = isSelected ? prev.filter(id => id !== d.id) : [...prev, d.id];
                   return next;
                 });
               } else {
                 selectedNodeRef.current = d;
                 setSelectedNodeId(d.id);
                 setSelectedNodeTitle(d.title);
-                setSelectedNodeIds([numId]);
+                setMultiSelectedNodeIds([d.id]);
                 
                 // 💡 카메라 Panning (이동) 로직 추가
                 if (container && svgSelectionRef.current && zoom) {
@@ -346,7 +410,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           selectedNodeRef.current = null;
           setSelectedNodeId(null);
           setIsMultiSelectMode(false);
-          setSelectedNodeIds([]);
+          setMultiSelectedNodeIds([]);
         });
 
         // 💡 중심 노드 렌더링 (하얗게, 테두리 제거)
@@ -557,14 +621,14 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
       .style('opacity', (d: any) => {
         if (!d || d.isCenter) return 0;
         const isSel = isMultiSelectMode 
-          ? selectedNodeIds.includes(Number(d.id))
+          ? multiSelectedNodeIds.includes(d.id)
           : selectedNodeId === d.id;
         return isSel ? 1 : 0;
       })
       .attr('r', (d: any) => {
         if (!d || d.isCenter) return 0;
         const isSel = isMultiSelectMode 
-          ? selectedNodeIds.includes(Number(d.id))
+          ? multiSelectedNodeIds.includes(d.id)
           : selectedNodeId === d.id;
         return isSel ? 24 : 0;
       });
@@ -599,7 +663,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         return isRelated ? 3 : 1;
       });
 
-  }, [isMultiSelectMode, selectedNodeIds, selectedNodeId, linkOpacity]);
+  }, [isMultiSelectMode, multiSelectedNodeIds, selectedNodeId, linkOpacity]);
 
   function drag(simulation: d3.Simulation<GraphNode, undefined>) {
     return d3.drag<SVGGElement, GraphNode>()
@@ -627,10 +691,11 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
   }
 
   const handleAppend = async () => {
-    if (selectedNodeIds.length === 0) return;
+    if (multiSelectedNodeIds.length === 0) return;
     setIsAppending(true);
     try {
-      await appendExpandedNotes({ baseNoteId: Number(nodeId), targetNoteIds: selectedNodeIds });
+      const numericNodeIds = multiSelectedNodeIds.map(Number).filter(n => !isNaN(n));
+      await appendExpandedNotes({ baseNoteId: Number(nodeId), targetNoteIds: numericNodeIds });
       await onAppendComplete?.();
       onBack();
     } catch (e) {
@@ -702,7 +767,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
           <button 
             onClick={() => {
                setIsMultiSelectMode(false);
-               setSelectedNodeIds([]);
+               setMultiSelectedNodeIds([]);
                setSelectedNodeId(null);
                selectedNodeRef.current = null;
             }}
@@ -714,14 +779,14 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({ nodeId, o
         )}
       </div>
 
-      {isMultiSelectMode && selectedNodeIds.length > 0 && !loading && (
+      {isMultiSelectMode && multiSelectedNodeIds.length > 0 && !loading && (
         <div className="absolute bottom-10 z-20 pointer-events-auto animate-bounce-in">
           <button 
             onClick={handleAppend}
             disabled={isAppending}
             className={`px-8 py-3 rounded-full border ${isAppending ? 'bg-slate-700 border-slate-500' : 'bg-[#0f172a]/90 border-cyan-400 shadow-[0_0_15px_rgba(34,211,238,0.4)] hover:bg-[#1e293b] hover:shadow-[0_0_25px_rgba(34,211,238,0.6)]'} text-cyan-300 font-bold tracking-wide transition-all`}
           >
-            {isAppending ? 'APPENDING...' : `APPEND ${selectedNodeIds.length} NOTES TO WORKSPACE`}
+            {isAppending ? 'APPENDING...' : `APPEND ${multiSelectedNodeIds.length} NOTES TO WORKSPACE`}
           </button>
         </div>
       )}
