@@ -241,6 +241,8 @@ const WorkspacePage = () => {
   const closeRelatedGraph = () => {
     setRelatedNodeState(null);
     setExpandedNodes(null);
+    setSelectedNodeId(null);
+    setMultiSelectedNodeIds([]);
   };
 
   const handleTabSelect = (tabId: string) => {
