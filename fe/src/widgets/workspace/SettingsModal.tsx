@@ -114,13 +114,6 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
           </div>
 
         </div>
-
-        {/* Footer */}
-        <div className="px-6 py-4 bg-[#1e293b]/30 flex justify-end">
-          <button onClick={onClose} className="px-6 py-2 text-sm font-semibold text-slate-200 bg-slate-700 hover:bg-slate-600 rounded-md transition-colors">
-            확인
-          </button>
-        </div>
       </div>
     </div>
   );
