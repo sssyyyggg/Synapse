@@ -92,6 +92,8 @@ public class NoteService {
                 note.getContent()
         ));
 
+        invalidatePersonalGraphCache(userId);
+
         return NoteResponse.from(note);
     }
 
@@ -117,6 +119,8 @@ public class NoteService {
                 note.getTitle(),
                 note.getContent()
         ));
+
+        invalidatePersonalGraphCache(userId);
 
         return NoteResponse.from(note);
     }
@@ -151,6 +155,8 @@ public class NoteService {
                 handlePublicToPrivate(note);
             }
         }
+
+        invalidatePersonalGraphCache(userId);
 
         return NoteResponse.from(note);
     }
@@ -224,6 +230,8 @@ public class NoteService {
         // 5. 저장
         noteRepository.save(copied);
 
+        invalidatePersonalGraphCache(userId);
+
         return NoteResponse.from(copied);
     }
 
@@ -240,6 +248,8 @@ public class NoteService {
         }
 
         note.updateCategory(category);
+
+        invalidatePersonalGraphCache(userId);
 
         return NoteResponse.from(note);
     }
