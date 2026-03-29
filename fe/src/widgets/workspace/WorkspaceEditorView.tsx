@@ -8,6 +8,7 @@ import TaskItem from '@tiptap/extension-task-item';
 import './WorkspaceEditorView.css';
 import Placeholder from '@tiptap/extension-placeholder';
 import { useConfirmStore } from '../../shared/store/confirmStore';
+import { useAlertStore } from '../../shared/store/alertStore';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getCategoryNotes, createCategory } from '../../shared/api/category';
 
@@ -242,10 +243,18 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
     }
   });
 
-  const handleCreateCategory = () => {
-    if (newCategoryName.trim()) {
-      createCategoryMutation.mutate({ categoryName: newCategoryName.trim() });
+  const handleCreateCategory = async () => {
+    const trimmedName = newCategoryName.trim();
+    if (!trimmedName) return;
+
+    // 💡 [추가] 중복 폴더명 체크 로직
+    const isDuplicate = allCategories.some(c => c.categoryName === trimmedName);
+    if (isDuplicate) {
+      useAlertStore.getState().showAlert('이미 사용 중인 폴더 이름입니다.', 'warning');
+      return;
     }
+
+    createCategoryMutation.mutate({ categoryName: trimmedName });
   };
 
   // 💡 [수정] 사이드바와 연동을 위해 노트 드래프트의 categoryId를 우선적으로 참조하며, 문자열 기반으로 매칭하여 타입 불일치를 해결합니다.
