@@ -1207,6 +1207,12 @@ const WorkspacePage = () => {
                   onBack={closeRelatedGraph}
                   onNoteSelect={handleNoteSelect}
                   onDataLoaded={(core, others) => setExpandedNodes({ core, others })}
+                  selectedNodeId={selectedNodeId}
+                  focusEvent={focusEvent}
+                  isMultiSelectMode={isMultiSelectMode}
+                  multiSelectedNodeIds={multiSelectedNodeIds}
+                  setIsMultiSelectMode={setIsMultiSelectMode}
+                  setMultiSelectedNodeIds={setMultiSelectedNodeIds}
                 />
               ) : (
                  <WorkspaceGraphView
