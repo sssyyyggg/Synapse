@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  public-service-1:
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile
+    container_name: synapse-public-1
+    restart: always
+    command: ["/app/deployment/entrypoint.public.sh"]
+    ports:
+      - "18011:8002"
+    env_file:
+      - .env
+    environment:
+      RUN_BACKFILL_ON_STARTUP: "false"
+    networks:
+      - synapse-net
+
+  public-service-2:
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile
+    container_name: synapse-public-2
+    restart: always
+    command: ["/app/deployment/entrypoint.public.sh"]
+    ports:
+      - "18012:8002"
+    env_file:
+      - .env
+    environment:
+      RUN_BACKFILL_ON_STARTUP: "false"
+    networks:
+      - synapse-net
+
+  public-service-3:
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile
+    container_name: synapse-public-3
+    restart: always
+    command: ["/app/deployment/entrypoint.public.sh"]
+    ports:
+      - "18013:8002"
+    env_file:
+      - .env
+    environment:
+      RUN_BACKFILL_ON_STARTUP: "false"
+    networks:
+      - synapse-net
+
+networks:
+  synapse-net:
+    external: true

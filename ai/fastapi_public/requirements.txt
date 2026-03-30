@@ -1,0 +1,20 @@
+# --- Web Framework ---
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+
+# --- Database ---
+sqlalchemy==2.0.35
+pymysql==1.1.1
+
+# --- Data Validation & Settings ---
+pydantic==2.9.2
+pydantic-settings==2.5.2
+python-dotenv==1.0.1
+
+# --- Math & AI ---
+numpy==2.1.1
+scikit-learn==1.5.2
+
+tqdm==4.66.1
+# 💡 [핵심 변경 사항]
+# aiokafka==0.10.0  <-- Public 서버는 동기 API 호출(WebClient)을 사용하므로 카프카 패키지를 제거했습니다!

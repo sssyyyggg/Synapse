@@ -1,0 +1,38 @@
+/* The opening transition */
+.alert-enter {
+  animation: sciFiAlertOpen 0.7s cubic-bezier(0.19, 1, 0.22, 1) forwards;
+}
+
+.alert-exit {
+  animation: sciFiAlertClose 0.4s cubic-bezier(0.19, 1, 0.22, 1) forwards;
+}
+
+@keyframes sciFiAlertOpen {
+  0% {
+    clip-path: polygon(49.9% 0%, 50.1% 0%, 50.1% 100%, 49.9% 100%);
+    opacity: 0;
+    filter: brightness(2) drop-shadow(0 0 15px rgba(34, 211, 238, 0.8));
+  }
+  20% {
+    clip-path: polygon(49.9% 0%, 50.1% 0%, 50.1% 100%, 49.9% 100%);
+    opacity: 1;
+    filter: brightness(1.5) drop-shadow(0 0 20px rgba(34, 211, 238, 0.8));
+  }
+  100% {
+    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
+    opacity: 1;
+    filter: brightness(1) drop-shadow(0 0 10px rgba(34, 211, 238, 0.3));
+  }
+}
+
+@keyframes sciFiAlertClose {
+  0% {
+    clip-path: polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%);
+    opacity: 1;
+  }
+  100% {
+    clip-path: polygon(49.8% 0%, 50.2% 0%, 50.2% 100%, 49.8% 100%);
+    opacity: 0;
+    filter: brightness(2);
+  }
+}

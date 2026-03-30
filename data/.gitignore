@@ -1,0 +1,23 @@
+# environment variables
+.env
+
+# logs
+logs/
+*.log
+
+# temporary files
+tmp/
+temp/
+
+# Hadoop / Spark runtime
+*.pid
+*.out
+metastore_db/
+spark-warehouse/
+
+# python cache
+__pycache__/
+*.pyc
+
+# mac
+.DS_Store

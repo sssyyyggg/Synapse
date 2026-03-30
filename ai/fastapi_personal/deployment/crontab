@@ -1,0 +1,1 @@
+*/30 * * * * flock -n /tmp/clustering_batch.lock sh -lc 'cd /app && python -m app.batch.run_clustering_batch >> /proc/1/fd/1 2>> /proc/1/fd/2'

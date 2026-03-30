@@ -1,0 +1,70 @@
+version: '3.8'
+
+services:
+  # --- AI Personal Services ---
+  personal-service-1:
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile
+    container_name: synapse_personal_1
+    restart: always
+    command: ["/app/deployment/entrypoint.personal.sh"]
+    ports:
+      - "18001:8002"
+    env_file:
+      - .env
+    environment:
+      ENABLE_STARTUP_BACKFILL: "true"
+    # 💡 [핵심] 앵커를 빼고 각 컨테이너마다 명시적으로 네트워크를 지정합니다!
+    networks:
+      - synapse-net
+
+  personal-service-2:
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile
+    container_name: synapse_personal_2
+    restart: always
+    command: ["/app/deployment/entrypoint.personal.sh"]
+    ports:
+      - "18002:8002"
+    env_file:
+      - .env
+    environment:
+      ENABLE_STARTUP_BACKFILL: "false"
+    networks:
+      - synapse-net
+
+  personal-service-3:
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile
+    container_name: synapse_personal_3
+    restart: always
+    command: ["/app/deployment/entrypoint.personal.sh"]
+    ports:
+      - "18003:8002"
+    env_file:
+      - .env
+    environment:
+      ENABLE_STARTUP_BACKFILL: "false"
+    networks:
+      - synapse-net
+
+  # --- Batch Scheduler ---
+  clustering-batch:
+    build:
+      context: .
+      dockerfile: deployment/Dockerfile
+    container_name: synapse_personal_batch
+    restart: always
+    command: ["/usr/local/bin/supercronic", "/app/deployment/crontab"]
+    env_file:
+      - .env
+    networks:
+      - synapse-net
+
+# 💡 메인 compose 파일과 완벽하게 동일한 네트워크 참조
+networks:
+  synapse-net:
+    external: true

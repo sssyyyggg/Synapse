@@ -1,0 +1,75 @@
+pipeline {
+    agent any
+
+    environment {
+        APP_DIR = 'ai/fastapi_llm_app'
+        // 💡 젠킨스 Credentials에 'fastapi-note-llm-env' 라는 이름의 Secret File이 있어야 합니다!
+        ENV_FILE = credentials('fastapi-note-llm-env')
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Prepare Env') {
+            steps {
+                dir("${APP_DIR}") {
+                    sh 'rm -f .env'
+                    sh 'cp ${ENV_FILE} .env'
+                }
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                dir("${APP_DIR}") {
+                    // 이전 컨테이너 종료
+                    sh 'docker compose down || true'
+                    // 💡 도커 캐시 꼬임 방지를 위해 --no-cache 빌드 후 실행
+                    sh 'docker compose build --no-cache'
+                    sh 'docker compose up -d --force-recreate'
+                }
+            }
+        }
+
+        stage('Cleanup') {
+            steps {
+                sh 'docker image prune -f || true'
+            }
+        }
+    }
+
+    post {
+        always {
+            // 💡 Mattermost 알림 (기존 백엔드/퍼블릭 서버와 동일한 포맷 적용)
+            withCredentials([string(credentialsId: 'MATTERMOST_WEBHOOK_URL', variable: 'MM_WEBHOOK')]) {
+                script {
+                    def currentResult = currentBuild.currentResult ?: 'SUCCESS'
+                    def statusIcon = currentResult == 'SUCCESS' ? '✅' : '❌'
+                    def statusText = currentResult == 'SUCCESS' ? '성공' : '실패'
+                    def statusEmoji = currentResult == 'SUCCESS' ? ':jenkins_muscle:' : ':angry_jenkins_face:'
+                    
+                    def message = """
+                        # :jenkins1: 
+                        아가씨/도련님, 배포가 완료되었습니다. 
+                        배포 결과는 ${statusText} 입니다. 
+                        # ${statusEmoji}
+                        ${statusIcon} **[Synapse AI LLM 서버] 배포 ${statusText}**
+                        - 빌드 번호: #${env.BUILD_NUMBER}
+                        - 실행 결과: **${currentResult}**
+                        - 링크: [Jenkins 빌드 로그 보기](${env.BUILD_URL})
+                    """.stripIndent()
+
+                    sh """
+                        curl -i -X POST -H 'Content-Type: application/json' \
+                        -d '{"text": "${message}"}' \
+                        ${MM_WEBHOOK}
+                    """
+                }
+            }
+        }
+    }
+}

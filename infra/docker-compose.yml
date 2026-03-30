@@ -1,0 +1,89 @@
+version: '3.8'
+
+services:
+  # --- Databases ---
+  synapse-mysql:
+    image: ${MYSQL_IMAGE}
+    container_name: ${MYSQL_CONTAINER_NAME}
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      TZ: ${TZ}
+    ports:
+      - "${MYSQL_PORT_EXTERNAL}:${MYSQL_PORT_INTERNAL}"
+    volumes:
+      - synapse-mysql-data:/var/lib/mysql
+    networks:
+      - synapse-net
+
+  synapse-redis:
+    image: ${REDIS_IMAGE}
+    container_name: ${REDIS_CONTAINER_NAME}
+    restart: always
+    ports:
+      - "${REDIS_PORT_EXTERNAL}:${REDIS_PORT_INTERNAL}"
+    volumes:
+      - synapse-redis-data:/data
+    networks:
+      - synapse-net
+
+  # --- Applications ---
+  synapse-be:
+    image: ${DOCKER_HUB_ID}/synapse-be:${BE_IMAGE_TAG}
+    container_name: ${BE_CONTAINER_NAME}
+    restart: always
+    depends_on:
+      - synapse-mysql
+      - synapse-redis
+    env_file:
+      - .env # 컨테이너 내부 환경변수로 .env의 모든 값 주입
+    environment:
+      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE}
+      - SPRING_DATASOURCE_URL=jdbc:mysql://${MYSQL_CONTAINER_NAME}:${MYSQL_PORT_INTERNAL}/${MYSQL_DATABASE}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=${TZ}
+      - SPRING_REDIS_HOST=${REDIS_CONTAINER_NAME}
+      - MAIL_USERNAME=${MAIL_USERNAME}
+      - MAIL_PASSWORD=${MAIL_PASSWORD}
+    volumes:
+      # 호스트의 보안 설정 파일을 컨테이너 내부로 마운트
+      - /home/ubuntu/synapse/config/application-prod.yml:/app/config/application.yml
+    ports:
+      - "${BE_PORT_EXTERNAL}:${BE_PORT_INTERNAL}"
+    networks:
+      - synapse-net
+
+  synapse-fe:
+    image: ${DOCKER_HUB_ID}/synapse-fe:${FE_IMAGE_TAG}
+    container_name: ${FE_CONTAINER_NAME}
+    restart: always
+    ports:
+      - "${FE_PORT_EXTERNAL}:${FE_PORT_INTERNAL}"
+    networks:
+      - synapse-net
+
+  # --- Admin Tools ---
+  synapse-phpmyadmin:
+    image: ${PMA_IMAGE}
+    container_name: ${PMA_CONTAINER_NAME}
+    restart: always
+    depends_on:
+      - synapse-mysql
+    ports:
+      - "${PMA_PORT_EXTERNAL}:${PMA_PORT_INTERNAL}"
+    environment:
+      PMA_HOST: ${MYSQL_CONTAINER_NAME}
+      PMA_PORT: ${MYSQL_PORT_INTERNAL}
+      PMA_ARBITRARY: 0
+      TZ: ${TZ}
+    networks:
+      - synapse-net
+
+networks:
+  synapse-net:
+    external: true
+
+volumes:
+  synapse-mysql-data:
+  synapse-redis-data:
