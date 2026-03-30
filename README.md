@@ -1,7 +1,7 @@
 # Synapse
 
 Synapse는 개인 메모를 그래프 기반 지식 워크스페이스로 확장하는 서비스입니다.  
-사용자는 메모를 작성하고, 공개 노트를 자신의 워크스페이스에 가져오고, 노트 간 연결을 그래프로 탐색하며, AI를 통해 임베딩·클러스터링·확장 추천·LLM 응답 생성 기능을 사용할 수 있습니다.
+사용자는 메모를 작성하고, 공개 노트를 자신의 워크스페이스에 가져오고, 노트 간 연결을 그래프로 탐색하며, AI를 통해 노트 요약·임베딩·클러스터링·확장 추천·LLM 응답 생성 기능을 사용할 수 있습니다.
 
 ## Why Synapse?
 
@@ -25,9 +25,9 @@ Synapse는 아래 3단계를 통해 이 문제를 해결합니다.
 
 ### 1. 자동 연결
 
-- 노트를 임베딩하여 벡터화
-- 유사도를 기반으로 노트 간 연결 생성
-- Threshold 기반으로 의미 있는 연결만 유지
+- 노트를 요약, 임베딩하여 벡터화
+- 유사도를 기반 mutual kNN으로 노트 간 연결 생성
+- Threshold 기반으로 최소한의 lower bound 연결 유지
 
 사용자가 직접 정리하지 않아도 지식 네트워크가 자동으로 형성됩니다.
 
@@ -42,7 +42,7 @@ Synapse는 아래 3단계를 통해 이 문제를 해결합니다.
 ### 3. AI 기반 인사이트 생성
 
 - 클러스터 내 핵심 노트 추출
-- 관련 노트들을 RAG 방식으로 조합
+- 클러스터로 관련 노트들을 시각화 및 선택 
 - LLM을 통해 새로운 아이디어 생성
 
 단순 요약을 넘어서 실행 가능한 아이디어 생성까지 확장합니다.
@@ -102,7 +102,7 @@ Synapse는 크게 5개 축으로 구성됩니다.
 
 - `fe`: React + Vite 기반 프론트엔드 워크스페이스
 - `be`: Spring Boot 기반 메인 API 서버
-- `ai`: FastAPI 기반 AI/LLM/클러스터링 서비스
+- `ai`: FastAPI 기반 AI/sLLM/클러스터링 서비스
 - `data-pipeline`: Spark/Hadoop/Kafka 기반 배치 파이프라인
 - `infra`, `data`: Docker Compose 기반 운영/로컬 인프라 정의
 
@@ -138,7 +138,7 @@ Synapse는 크게 5개 축으로 구성됩니다.
 ├─ ai/
 │  ├─ fastapi_personal/ # 개인 그래프 계산 서비스 + 배치
 │  ├─ fastapi_public/   # 공개 노트 확장/클러스터 API
-│  ├─ fastapi_ai_inference/ # 임베딩/요약 생성 워커
+│  ├─ fastapi_ai_inference/ # 임베딩/요약 생성 GPU 워커
 │  ├─ fastapi_llm_app/  # 노트 답변 Job API
 │  ├─ embedding_analysis/
 │  └─ summarization_analysis/
@@ -154,14 +154,14 @@ Synapse는 크게 5개 축으로 구성됩니다.
 
 1. 사용자가 프론트 워크스페이스에서 노트를 작성합니다.
 2. `be`가 노트/카테고리/공개 여부를 저장합니다.
-3. AI 임베딩 생성 파이프라인이 노트 임베딩을 생성합니다.
+3. AI 임베딩 생성 파이프라인이 노트 요약 및 임베딩을 생성합니다.
 4. `fastapi_personal`이 Kafka 이벤트를 소비해 개인 edge와 cluster를 갱신합니다.
 5. 프론트에서 개인 그래프를 다시 조회해 시각화합니다.
 
 ### 2. 공개 노트 확장
 
 1. 사용자가 그래프에서 특정 노트를 기준으로 확장을 요청합니다.
-2. `be`가 `fastapi_public`에 확장 계산을 요청합니다.
+2. `be`가 `fastapi_public`에 확장 edge 계산을 요청합니다.
 3. 공개 노트 후보와 클러스터 기반 결과를 받아 UI에 표시합니다.
 4. 사용자가 선택한 공개 노트를 append하면 개인 워크스페이스에 편입됩니다.
 
@@ -290,9 +290,38 @@ docker compose up -d --build
 예시 실행:
 
 ```bash
-cd ai/fastapi_ai_inference
+# 터널링으로 Kafka 길 뚫기 
+autossh -M 0 -N \
+  -i ~/.ssh/J14A203T.pem \
+  -o "ServerAliveInterval 30" \
+  -o "ServerAliveCountMax 3" \
+  -o "ExitOnForwardFailure yes" \
+  -L 19093:127.0.0.1:19093 \
+  ubuntu@j14a203a.p.ssafy.io
+
+# 터널링으로 MySQL 길 뚫기
+autossh -M 0 -N \
+  -i ~/.ssh/J14A203T.pem \
+  -o "ServerAliveInterval 30" \
+  -o "ServerAliveCountMax 3" \
+  -o "ExitOnForwardFailure yes" \
+  -L 23306:127.0.0.1:13306 \
+  ubuntu@j14a203.p.ssafy.io
+
+# 터널링 접속 가능 확인
+nc -vz 127.0.0.1 19093
+nc -vz 127.0.0.1 23306
+
+# fastapi_ai_inference 내의 .venv 활성화
+source .venv/bin/activate
+
+# dependency 설치
+pip install torch==2.9.0 --index-url https://download.pytorch.org/whl/cu129
 pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000
+
+# 실행
+sh run.sh
+
 ```
 
 #### `fastapi_llm_app`
