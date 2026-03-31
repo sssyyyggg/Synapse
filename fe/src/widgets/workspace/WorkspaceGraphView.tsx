@@ -593,11 +593,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
     // Node Labels
     node.append('text')
       .attr('class', d => `node-text node-text-${d.id}`) // 💡 줌아웃 시 숨기기 위해 클래스 추가
-      .attr('dy', d => d.isCore ? 55 : 28)
+      .attr('dy', d => d.isCore ? 65 : 36)
       .attr('text-anchor', 'middle')
-      .text(d => d.title.length > 10 ? d.title.substring(0, 10) + '...' : d.title)
+      .text(d => d.title.length > 15 ? d.title.substring(0, 15) + '...' : d.title)
       .attr('fill', '#cbd5e1') // slate-300
-      .attr('font-size', d => d.isCore ? '13px' : '11px')
+      .attr('font-size', d => d.isCore ? '18px' : '16px')
       .attr('font-weight', d => d.isCore ? '700' : '400')
       .attr('letter-spacing', '0.5px')
       .style('opacity', transformRef.current.k < 0.6 ? 0 : 1)

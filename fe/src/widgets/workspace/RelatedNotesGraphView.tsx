@@ -435,11 +435,11 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
 
         centerGroup.append('text')
           .attr('class', 'core-title')
-          .attr('dy', 45)
+          .attr('dy', 50)
           .attr('text-anchor', 'middle')
-          .text(d => d.title.length > 10 ? d.title.substring(0, 10) + '...' : d.title)
+          .text(d => d.title.length > 15 ? d.title.substring(0, 15) + '...' : d.title)
           .attr('fill', '#ffffff')
-          .attr('font-size', '15px')
+          .attr('font-size', '18px')
           .attr('font-weight', '700')
           .attr('letter-spacing', '1px')
           .style('transition', 'opacity 0.2s ease-in-out');
@@ -472,11 +472,11 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
 
         publicGroup.append('text')
           .attr('class', 'public-title')
-          .attr('dy', 35)
+          .attr('dy', 40)
           .attr('text-anchor', 'middle')
-          .text(d => d.title.length > 10 ? d.title.substring(0, 10) + '...' : d.title)
+          .text(d => d.title.length > 15 ? d.title.substring(0, 15) + '...' : d.title)
           .attr('fill', '#cbd5e1')
-          .attr('font-size', '12px')
+          .attr('font-size', '16px')
           .attr('font-weight', '600')
           .attr('letter-spacing', '0.5px')
           .style('opacity', 0)
@@ -778,7 +778,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
             className="w-auto h-12 px-4 rounded-full border border-slate-400/50 bg-[#0f172a]/80 flex items-center justify-center hover:bg-[#1e293b] transition-all group"
             title="선택 해제"
           >
-            <span className="text-slate-300 font-bold text-sm">CANCEL MULTIPLE SELECT</span>
+            <span className="text-slate-300 font-bold text-[17px]">CANCEL MULTIPLE SELECT</span>
           </button>
         )}
       </div>
