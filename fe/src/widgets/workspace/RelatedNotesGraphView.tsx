@@ -145,9 +145,9 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
         }
 
         if (!responseData || !responseData.nodes || responseData.nodes.length === 0) {
-           console.error("No node data returned");
-           setLoading(false);
-           return;
+          console.error("No node data returned");
+          setLoading(false);
+          return;
         }
 
         if (onDataLoaded) {
@@ -179,7 +179,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
             const idStr = n.noteId.toString();
             const isCenter = idStr === nodeId;
             const oldNode = oldNodesMap.get(idStr);
-            
+
             return {
               id: idStr,
               isCenter,
@@ -201,7 +201,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
             selectedNodeRef.current = newNode;
           }
         }
-        
+
         const nodeIdSet = new Set(nodes.map(n => n.id));
 
         const links: GraphLink[] = (responseData.edges || [])
@@ -234,10 +234,10 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
           feMerge.append("feMergeNode").attr("in", "coloredBlur");
           feMerge.append("feMergeNode").attr("in", "coloredBlur");
           feMerge.append("feMergeNode").attr("in", "coloredBlur");
-          feMerge.append("feMergeNode").attr("in", "coloredBlur"); 
+          feMerge.append("feMergeNode").attr("in", "coloredBlur");
           feMerge.append("feMergeNode").attr("in", "SourceGraphic");
         };
-        
+
         createGlow("glow-core", "25");
         createGlow("glow-selected", "30");
 
@@ -247,7 +247,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
           filter.append("feGaussianBlur").attr("stdDeviation", "20").attr("result", "coloredBlur");
           filter.append("feFlood").attr("flood-color", NEW_NODE_COLOR).attr("result", "glowColor");
           filter.append("feComposite").attr("in", "glowColor").attr("in2", "coloredBlur").attr("operator", "in").attr("result", "coloredBlur");
-          
+
           const feMerge = filter.append("feMerge");
           feMerge.append("feMergeNode").attr("in", "coloredBlur");
           feMerge.append("feMergeNode").attr("in", "coloredBlur");
@@ -264,7 +264,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
               .attr("cx", "50%")
               .attr("cy", "50%")
               .attr("r", "50%");
-            
+
             gradient.append("stop").attr("offset", "0%").attr("stop-color", "#ffffff");
             gradient.append("stop").attr("offset", "5%").attr("stop-color", "#ffffff");
             gradient.append("stop").attr("offset", "35%").attr("stop-color", NEW_NODE_COLOR);
@@ -300,7 +300,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
               planetWrapperRef.current.style.transform = `scale(${event.transform.k})`;
             }
           });
-          
+
         svg.call(zoom as any);
         zoomBehaviorRef.current = zoom;
 
@@ -317,13 +317,13 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
           // 처음 접속 시에만 빅뱅 축소 애니메이션 재생
           svg.call(zoom.transform as any, d3.zoomIdentity.translate(startTx, startTy).scale(startScale));
           svg.transition()
-             .duration(1200)
-             .ease(d3.easeExpOut)
-             .call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale))
-             .on('end', () => {
-               zoom.scaleExtent([0.1, 4]); // 애니메이션 끝난 후 4배 제한
-             });
-             
+            .duration(1200)
+            .ease(d3.easeExpOut)
+            .call(zoom.transform as any, d3.zoomIdentity.translate(targetTx, targetTy).scale(targetScale))
+            .on('end', () => {
+              zoom.scaleExtent([0.1, 4]); // 애니메이션 끝난 후 4배 제한
+            });
+
           isInitialRender.current = false; // 첫 렌더링 마킹 완료
         } else {
           // 설정 변경 등 리렌더링 시 기존 줌/이동 위치 완벽하게 복구
@@ -356,59 +356,59 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
           .selectAll('g')
           .data(nodes)
           .join('g')
-            .attr('class', 'cursor-pointer node-group')
-            .call(drag(simulation) as any)
-            .on('mouseover', function(_event, d: GraphNode) {
-              if (!d.isCenter && transformRef.current.k >= 0.6) {
-                d3.select(this).select('.public-title').style('opacity', 1);
+          .attr('class', 'cursor-pointer node-group')
+          .call(drag(simulation) as any)
+          .on('mouseover', function (_event, d: GraphNode) {
+            if (!d.isCenter && transformRef.current.k >= 0.6) {
+              d3.select(this).select('.public-title').style('opacity', 1);
+            }
+          })
+          .on('mouseout', function (_event, d: GraphNode) {
+            if (!d.isCenter) d3.select(this).select('.public-title').style('opacity', 0);
+          })
+          .on('click', function (event, d: GraphNode) {
+            if (d.isCenter) return;
+            event.stopPropagation();
+
+            if (isMultiSelectMode) {
+              setMultiSelectedNodeIds(prev => {
+                const isSelected = prev.includes(d.id);
+                const next = isSelected ? prev.filter(id => id !== d.id) : [...prev, d.id];
+                return next;
+              });
+            } else {
+              selectedNodeRef.current = d;
+              setSelectedNodeId(d.id);
+              setSelectedNodeTitle(d.title);
+              setMultiSelectedNodeIds([d.id]);
+
+              // 💡 카메라 Panning (이동) 로직 추가
+              if (container && svgSelectionRef.current && zoom) {
+                const width = container.clientWidth;
+                const height = container.clientHeight;
+                const targetK = transformRef.current.k;
+
+                const centerTx = (width / 2) - d.x! * targetK;
+                const centerTy = (height / 2) - d.y! * targetK;
+
+                svgSelectionRef.current
+                  .transition()
+                  .duration(800)
+                  .ease(d3.easeCubicOut)
+                  .call(zoom.transform as any, d3.zoomIdentity.translate(centerTx, centerTy).scale(targetK));
               }
-            })
-            .on('mouseout', function(_event, d: GraphNode) {
-              if (!d.isCenter) d3.select(this).select('.public-title').style('opacity', 0);
-            })
-            .on('click', function(event, d: GraphNode) {
-              if (d.isCenter) return;
-              event.stopPropagation();
-              
-              if (isMultiSelectMode) {
-                setMultiSelectedNodeIds(prev => {
-                  const isSelected = prev.includes(d.id);
-                  const next = isSelected ? prev.filter(id => id !== d.id) : [...prev, d.id];
-                  return next;
-                });
-              } else {
-                selectedNodeRef.current = d;
-                setSelectedNodeId(d.id);
-                setSelectedNodeTitle(d.title);
-                setMultiSelectedNodeIds([d.id]);
-                
-                // 💡 카메라 Panning (이동) 로직 추가
-                if (container && svgSelectionRef.current && zoom) {
-                  const width = container.clientWidth;
-                  const height = container.clientHeight;
-                  const targetK = transformRef.current.k;
 
-                  const centerTx = (width / 2) - d.x! * targetK;
-                  const centerTy = (height / 2) - d.y! * targetK;
-
-                  svgSelectionRef.current
-                    .transition()
-                    .duration(800)
-                    .ease(d3.easeCubicOut)
-                    .call(zoom.transform as any, d3.zoomIdentity.translate(centerTx, centerTy).scale(targetK));
+              setTimeout(() => {
+                if (planetWrapperRef.current && transformRef.current) {
+                  const sx = transformRef.current.applyX(d.x!);
+                  const sy = transformRef.current.applyY(d.y!);
+                  planetWrapperRef.current.style.left = `${sx - 25}px`;
+                  planetWrapperRef.current.style.top = `${sy - 25}px`;
+                  planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
                 }
-
-                setTimeout(() => {
-                  if (planetWrapperRef.current && transformRef.current) {
-                    const sx = transformRef.current.applyX(d.x!);
-                    const sy = transformRef.current.applyY(d.y!);
-                    planetWrapperRef.current.style.left = `${sx - 25}px`;
-                    planetWrapperRef.current.style.top = `${sy - 25}px`;
-                    planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
-                  }
-                }, 0);
-              }
-            });
+              }, 0);
+            }
+          });
 
         svg.on('click', () => {
           selectedNodeRef.current = null;
@@ -446,7 +446,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
 
         // 💡 주변 노드 렌더링 (오로라 색상, 그라데이션, 테두리 제거)
         const publicGroup = node.filter(d => !d.isCenter);
-        
+
         // [추가] 주변 노드 투명 Hitbox (반경 35)
         publicGroup.append('circle')
           .attr('class', 'hitbox-circle')
@@ -497,13 +497,13 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
             .attr('y2', d => ((d.target as unknown) as GraphNode).y!);
 
           node.attr('transform', d => `translate(${d.x},${d.y})`);
-          
+
           if (selectedNodeRef.current && planetWrapperRef.current) {
-             const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
-             const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
-             planetWrapperRef.current.style.left = `${sx - 25}px`;
-             planetWrapperRef.current.style.top = `${sy - 25}px`;
-             planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+            const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
+            const sy = transformRef.current.applyY(selectedNodeRef.current.y!);
+            planetWrapperRef.current.style.left = `${sx - 25}px`;
+            planetWrapperRef.current.style.top = `${sy - 25}px`;
+            planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
           }
         });
 
@@ -557,16 +557,16 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
   useEffect(() => {
     if (!containerRef.current) return;
     const svg = d3.select(containerRef.current);
-    
+
     svg.selectAll('.core-node-circle')
-       .attr('filter', enableEffects ? 'url(#glow-core)' : 'none');
-       
+      .attr('filter', enableEffects ? 'url(#glow-core)' : 'none');
+
     svg.selectAll('.public-node-circle')
-       .attr('fill', enableEffects ? 'url(#star-grad-public)' : NEW_NODE_COLOR)
-       .attr('filter', enableEffects ? 'url(#glow-public)' : 'none');
+      .attr('fill', enableEffects ? 'url(#star-grad-public)' : NEW_NODE_COLOR)
+      .attr('filter', enableEffects ? 'url(#glow-public)' : 'none');
 
     svg.selectAll('.selection-ring')
-       .attr('filter', enableEffects ? 'url(#glow-selected)' : 'none');
+      .attr('filter', enableEffects ? 'url(#glow-selected)' : 'none');
   }, [enableEffects]);
 
   // 💡 [추가] 실시간 척력(repulsionStrength) 업데이트 로직
@@ -574,7 +574,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
     if (simulationRef.current) {
       // 1. 척력 업데이트
       simulationRef.current.force('charge', d3.forceManyBody().strength(repulsionStrength).theta(1.5));
-      
+
       // 2. 💡 엣지 길이 실시간 업데이트 (개인 워크스페이스와 로직 동기화)
       const linkForce = simulationRef.current.force('link') as d3.ForceLink<GraphNode, GraphLink>;
       if (linkForce) {
@@ -582,7 +582,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
       }
 
       // 3. 💡 강력한 자극을 주어 즉시 역동적으로 반응 (Alpha 상향)
-      simulationRef.current.alpha(0.3).restart(); 
+      simulationRef.current.alpha(0.3).restart();
     }
   }, [repulsionStrength]);
 
@@ -605,7 +605,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
       // Find neighbors from links data
       const svg = d3.select(containerRef.current);
       const links = svg.selectAll<SVGLineElement, GraphLink>('line').data();
-      
+
       links.forEach(link => {
         const sId = (link.source as any).id || link.source;
         const tId = (link.target as any).id || link.target;
@@ -624,14 +624,14 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
       .ease(d3.easeBackOut.overshoot(1.5))
       .style('opacity', (d: any) => {
         if (!d || d.isCenter) return 0;
-        const isSel = isMultiSelectMode 
+        const isSel = isMultiSelectMode
           ? multiSelectedNodeIds.includes(d.id)
           : selectedNodeId === d.id;
         return isSel ? 1 : 0;
       })
       .attr('r', (d: any) => {
         if (!d || d.isCenter) return 0;
-        const isSel = isMultiSelectMode 
+        const isSel = isMultiSelectMode
           ? multiSelectedNodeIds.includes(d.id)
           : selectedNodeId === d.id;
         return isSel ? 24 : 0;
@@ -680,11 +680,11 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
         event.subject.fx = event.x;
         event.subject.fy = event.y;
         if (selectedNodeRef.current && selectedNodeRef.current.id === event.subject.id && planetWrapperRef.current) {
-           const sx = transformRef.current.applyX(event.x);
-           const sy = transformRef.current.applyY(event.y);
-           planetWrapperRef.current.style.left = `${sx - 25}px`;
-           planetWrapperRef.current.style.top = `${sy - 25}px`;
-           planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
+          const sx = transformRef.current.applyX(event.x);
+          const sy = transformRef.current.applyY(event.y);
+          planetWrapperRef.current.style.left = `${sx - 25}px`;
+          planetWrapperRef.current.style.top = `${sy - 25}px`;
+          planetWrapperRef.current.style.transform = `scale(${transformRef.current.k})`;
         }
       })
       .on('end', (event) => {
@@ -715,52 +715,52 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
       <StarryBackground />
 
       <div ref={containerRef} className="w-full h-full absolute inset-0 z-10"></div>
-      
+
       {/* Planet Menu for the active selected node */}
       {selectedNodeId && !isMultiSelectMode && (
-         <div 
-           key={selectedNodeId}
-           ref={planetWrapperRef}
-           className="absolute pointer-events-auto origin-center z-20"
-           style={{
-             width: '50px',
-             height: '50px',
-             transform: `scale(${transformRef.current.k})`,
-           }}
-         >
-           <Planet
-              centerContent={<div className="w-[50px] h-[50px] rounded-full opacity-0" />}
-              open={true}
-              hideOrbit={false}
-              orbitRadius={60}
-              bounceOnClose
-              rotation={105}
-              bounceDirection="BOTTOM"
-           >
-              <button 
-                className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
-                title="노트 상세보기"
-                onClick={() => {
-                  if (onNoteSelect) onNoteSelect(selectedNodeId, selectedNodeTitle);
-                }}
-              >
-                <span className="text-[16px]">📝</span>
-              </button>
-              <button 
-                className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
-                title="다중 선택"
-                onClick={() => setIsMultiSelectMode(true)}
-              >
-                <span className="text-[16px]">☑️</span>
-              </button>
-           </Planet>
-         </div>
+        <div
+          key={selectedNodeId}
+          ref={planetWrapperRef}
+          className="absolute pointer-events-auto origin-center z-20"
+          style={{
+            width: '50px',
+            height: '50px',
+            transform: `scale(${transformRef.current.k})`,
+          }}
+        >
+          <Planet
+            centerContent={<div className="w-[50px] h-[50px] rounded-full opacity-0" />}
+            open={true}
+            hideOrbit={false}
+            orbitRadius={60}
+            bounceOnClose
+            rotation={105}
+            bounceDirection="BOTTOM"
+          >
+            <button
+              className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
+              title="노트 상세보기"
+              onClick={() => {
+                if (onNoteSelect) onNoteSelect(selectedNodeId, selectedNodeTitle);
+              }}
+            >
+              <span className="text-[16px]">📝</span>
+            </button>
+            <button
+              className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
+              title="다중 선택"
+              onClick={() => setIsMultiSelectMode(true)}
+            >
+              <span className="text-[16px]">☑️</span>
+            </button>
+          </Planet>
+        </div>
       )}
 
       {loading && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0f172a]/80 backdrop-blur-sm">
           <div className="text-cyan-400 text-xl font-bold animate-pulse tracking-widest">
-            CALCULATING BIGBANG...
+            빅뱅 계산 중...
           </div>
         </div>
       )}
@@ -768,29 +768,29 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
       <div className="absolute top-6 left-6 z-20 pointer-events-auto flex items-center gap-3">
 
         {isMultiSelectMode && (
-          <button 
+          <button
             onClick={() => {
-               setIsMultiSelectMode(false);
-               setMultiSelectedNodeIds([]);
-               setSelectedNodeId(null);
-               selectedNodeRef.current = null;
+              setIsMultiSelectMode(false);
+              setMultiSelectedNodeIds([]);
+              setSelectedNodeId(null);
+              selectedNodeRef.current = null;
             }}
             className="w-auto h-12 px-4 rounded-full border border-slate-400/50 bg-[#0f172a]/80 flex items-center justify-center hover:bg-[#1e293b] transition-all group"
             title="선택 해제"
           >
-            <span className="text-slate-300 font-bold text-sm">CANCEL MULTIPLE SELECT</span>
+            <span className="text-slate-300 font-bold text-sm">다중 선택 취소</span>
           </button>
         )}
       </div>
 
       {isMultiSelectMode && multiSelectedNodeIds.length > 0 && !loading && (
         <div className="absolute bottom-10 z-20 pointer-events-auto animate-bounce-in">
-          <button 
+          <button
             onClick={handleAppend}
             disabled={isAppending}
             className={`px-8 py-3 rounded-full border ${isAppending ? 'bg-slate-700 border-slate-500' : 'bg-[#0f172a]/90 border-cyan-400 shadow-[0_0_15px_rgba(34,211,238,0.4)] hover:bg-[#1e293b] hover:shadow-[0_0_25px_rgba(34,211,238,0.6)]'} text-cyan-300 font-bold tracking-wide transition-all`}
           >
-            {isAppending ? 'APPENDING...' : `APPEND ${multiSelectedNodeIds.length} NOTES TO WORKSPACE`}
+            {isAppending ? '추가 중...' : `노트 ${multiSelectedNodeIds.length}개를 내 워크스페이스에 추가`}
           </button>
         </div>
       )}

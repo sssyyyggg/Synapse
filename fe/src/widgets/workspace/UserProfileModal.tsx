@@ -140,11 +140,11 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
     try {
       setIsLoading(true);
       await withdrawUser(userId);
-      showAlert("Your account has been successfully deleted.", "success");
+      showAlert("계정이 성공적으로 삭제되었습니다.", "success");
       logout(); // Clear local state
       onClose(); // Close modal
     } catch (e: any) {
-      showAlert(e.message || "Failed to delete account. Please try again.", "error");
+      showAlert(e.message || "계정 삭제에 실패했습니다. 다시 시도해주세요.", "error");
     } finally {
       setIsLoading(false);
     }
@@ -171,7 +171,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
         <div className="flex justify-between items-center px-6 py-4 border-b border-white/5 bg-white/5">
           <h2 className="text-lg font-bold tracking-wider text-white flex items-center gap-2">
             <svg className="w-5 h-5 text-blue-400" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" /></svg>
-            PROFILE SETTINGS
+            프로필 설정
           </h2>
           <button onClick={onClose} className="text-slate-400 hover:text-white transition-colors bg-white/5 hover:bg-white/10 p-1 rounded">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
@@ -191,7 +191,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
             className={`pb-3 text-sm font-medium tracking-wide transition-colors relative ${activeTab === 'profile' ? 'text-blue-400' : 'text-slate-400 hover:text-slate-200'}`}
             onClick={() => setActiveTab('profile')}
           >
-            ACCOUNT
+            계정 정보
             {activeTab === 'profile' && (
               <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-blue-500 shadow-[0_0_8px_#3b82f6]" />
             )}
@@ -202,7 +202,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
               className={`pb-3 text-sm font-medium tracking-wide transition-colors relative ${activeTab === 'security' ? 'text-blue-400' : 'text-slate-400 hover:text-slate-200'}`}
               onClick={() => setActiveTab('security')}
             >
-              SECURITY
+              보안 설정
               {activeTab === 'security' && (
                 <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-blue-500 shadow-[0_0_8px_#3b82f6]" />
               )}
@@ -227,12 +227,12 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-lg font-bold text-white truncate tracking-wide">{userData.nickname}</p>
-                  <p className="text-[10px] text-slate-500 font-bold uppercase tracking-[0.2em] mt-1 opacity-70">Synapse Explorer</p>
+                  <p className="text-[10px] text-slate-500 font-bold uppercase tracking-[0.2em] mt-1 opacity-70">Synapse 사용자</p>
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Email Address</label>
+                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">이메일 주소</label>
                 <div className="w-full bg-[#0d121f] border border-white/5 rounded-md px-3 py-2.5 text-sm text-slate-400 flex items-center justify-between">
                   <span className="truncate">{userData.email}</span>
                   {userData.socialType !== 'NONE' && (
@@ -242,14 +242,14 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Nickname</label>
+                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">닉네임</label>
                 <input
                   type="text"
                   maxLength={20}
                   value={nickname}
                   onChange={(e) => setNickname(e.target.value.slice(0, 20))}
                   className={`w-full bg-[#1a2133] border rounded-md px-3 py-2 text-sm text-slate-200 outline-none transition-all ${nickname.length >= 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'}`}
-                  placeholder="Enter your nickname"
+                  placeholder="닉네임을 입력하세요"
                 />
                 {nickname.length >= 20 && (
                   <p className="text-[10px] text-red-500 mt-1 pl-1">
@@ -264,7 +264,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
                   disabled={isLoading}
                   className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-medium tracking-wide text-sm px-5 py-2 rounded-md transition-all shadow-[0_0_10px_rgba(37,99,235,0.3)] hover:shadow-[0_0_15px_rgba(37,99,235,0.5)] flex items-center"
                 >
-                  {isLoading ? 'SAVING...' : 'SAVE CHANGES'}
+                  {isLoading ? '저장 중...' : '변경사항 저장'}
                 </button>
               </div>
 
@@ -276,10 +276,10 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
                   disabled={isLoading}
                   className="text-[11px] font-bold text-slate-600 hover:text-red-500/80 transition-colors uppercase tracking-[0.2em] underline underline-offset-4 decoration-slate-800"
                 >
-                  Delete Account
+                  계정 탈퇴
                 </button>
                 <p className="text-[9px] text-slate-700 mt-2 uppercase tracking-tighter opacity-40">
-                  All data will be permanently removed
+                  모든 데이터가 영구적으로 삭제됩니다.
                 </p>
               </div>
             </form>
@@ -288,7 +288,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
           {activeTab === 'security' && (!userData?.socialType || userData?.socialType === 'NONE') && (
             <form onSubmit={handleChangePassword} className="space-y-4 animate-fadeIn">
               <div>
-                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Current Password</label>
+                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">현재 비밀번호</label>
                 <input
                   type="password"
                   value={currentPassword}
@@ -300,7 +300,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">New Password</label>
+                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">새 비밀번호</label>
                 <input
                   type="password"
                   maxLength={20}
@@ -318,7 +318,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Confirm New Password</label>
+                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">새 비밀번호 확인</label>
                 <input
                   type="password"
                   maxLength={20}
@@ -341,7 +341,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
                   disabled={isLoading}
                   className="bg-slate-700 hover:bg-slate-600 border border-slate-600 disabled:opacity-50 text-white font-medium tracking-wide text-sm px-5 py-2 rounded-md transition-all flex items-center"
                 >
-                  {isLoading ? 'UPDATING...' : 'UPDATE PASSWORD'}
+                  {isLoading ? '업데이트 중...' : '비밀번호 변경'}
                 </button>
               </div>
             </form>

@@ -30,7 +30,7 @@ const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({ tabs, activeTab, onTa
             <button 
               onClick={(e) => onTabClose(tab.id, e)}
               className="p-0.5 rounded-full text-slate-500 hover:text-red-400 hover:bg-slate-700/50 transition-colors ml-2 shrink-0"
-              title="Close tab"
+              title="탭 닫기"
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
             </button>
