@@ -76,9 +76,9 @@ const DraggableNote = ({ note, onSelect, onDoubleClick, onDelete, onToggleVisibi
         {isPublic ? (
           <svg className="w-3.5 h-3.5 mr-2 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
         ) : (
-          <svg className="w-3.5 h-3.5 mr-2 text-yellow-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><title>Private</title><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+          <svg className="w-3.5 h-3.5 mr-2 text-teal-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><title>Private</title><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
         )}
-        <span className="truncate text-[20px] font-light" title={note.title}>
+        <span className="truncate text-[16px] font-light" title={note.title}>
           <HighlightText text={note.title} term={searchTerm || ''} />
         </span>
       </div>
@@ -362,7 +362,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
   };
 
   return (
-    <div className={`select-none h-full bg-[#0d121f]/95 backdrop-blur-md flex flex-col transition-all duration-300 text-slate-300 shrink-0 relative border-r border-white/5 shadow-[2px_0_10px_rgba(0,0,0,0.5)] ${isOpen ? 'w-64' : 'w-12'}`}>
+    <div className={`select-none h-full bg-[#0d121f]/95 backdrop-blur-md flex flex-col transition-all duration-300 text-slate-300 shrink-0 relative border-r border-white/5 shadow-[2px_0_10px_rgba(0,0,0,0.5)] ${isOpen ? 'w-80' : 'w-12'}`}>
 
       {/* Toggle Button for Closed State */}
       <div className={`absolute top-4 left-0 w-12 flex justify-center transition-opacity duration-300 ${isOpen ? 'opacity-0 pointer-events-none' : 'opacity-100 delay-150'}`}>
@@ -372,7 +372,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
       </div>
 
       {/* Main Content container with fixed width to prevent squishing during animation */}
-      <div className={`w-64 h-full flex flex-col transition-opacity duration-300 overflow-hidden ${isOpen ? 'opacity-100 delay-100' : 'opacity-0 pointer-events-none'}`}>
+      <div className={`w-80 h-full flex flex-col transition-opacity duration-300 overflow-hidden ${isOpen ? 'opacity-100 delay-100' : 'opacity-0 pointer-events-none'}`}>
         {/* Top Part: User info & Search */}
         <div className="p-4 pt-6 shrink-0">
           <div className="flex items-center justify-between mb-4">
@@ -459,12 +459,12 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
             {filteredFolders.map(category => (
               <DroppableFolder key={category.categoryId} categoryId={category.categoryId}>
                 <div
-                  className="flex items-center space-x-1.5 text-[21px] text-slate-300 cursor-pointer hover:bg-white/5 hover:text-white px-2 py-1.5 rounded transition-colors group/item select-none"
+                  className="flex items-center space-x-1.5 text-[18px] text-slate-300 cursor-pointer hover:bg-white/5 hover:text-white px-2 py-1.5 rounded transition-colors group/item select-none"
                   title={category.categoryName || '미분류'}
                   onClick={() => toggleCategory(category.categoryId!.toString())}
                 >
                   <svg className={`w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ${isCategoryExpanded(category.categoryId!.toString()) ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-                  <svg className="w-4 h-4 text-slate-400 group-hover/item:text-slate-300 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" /></svg>
+                  <svg className="w-4 h-4 text-amber-400 group-hover/item:text-amber-300 shrink-0" fill="currentColor" viewBox="0 0 20 20"><path d="M2 6a2 2 0 012-2h5l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" /></svg>
 
                   <div className="flex-1 min-w-0">
                     {editingId === category.categoryId ? (
@@ -491,7 +491,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                         )}
                       </>
                     ) : (
-                      <span className="font-light tracking-wide truncate block">
+                      <span className="font-medium tracking-wide truncate block">
                         {category.categoryName}
                       </span>
                     )}
@@ -560,7 +560,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                   >
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                   </svg>
-                  <span className="text-[21px] uppercase tracking-widest text-slate-500 font-semibold flex-1 block">Uncategorized</span>
+                  <span className="text-[18px] uppercase tracking-widest text-slate-500 font-medium flex-1 block">Uncategorized</span>
                 </div>
                 {isCategoryExpanded('uncategorized') && (
                   <div className="flex flex-col space-y-0.5 ml-1">
