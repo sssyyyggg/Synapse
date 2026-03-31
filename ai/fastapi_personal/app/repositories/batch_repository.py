@@ -68,7 +68,7 @@ class BatchRepository:
         )
         last_session = db.execute(last_session_stmt).scalar_one_or_none()
 
-        if last_session is None:
+        if last_session is None or last_session.created_at is None:
             return UserClusteringStats(
                 total_notes=total_notes,
                 last_session_at=None,
@@ -197,7 +197,11 @@ class BatchRepository:
             db.add(row)
 
     def create_clustering_session(self, db: Session, user_id: int) -> ClusteringSession:
-        row = ClusteringSession(user_id=user_id, is_active=True)
+        row = ClusteringSession(
+            user_id=user_id,
+            created_at=datetime.now(),
+            is_active=True,
+        )
         db.add(row)
         db.flush()
         return row
