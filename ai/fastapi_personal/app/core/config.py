@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     EVENT_MAX_PENDING_TASKS: int = 32
     STARTUP_BACKFILL_ENABLED: bool = True
     ENABLE_STARTUP_BACKFILL: bool = False
-    UNMAPPED_NOTE_RATIO_THRESHOLD: float = 0.10
+    UNMAPPED_NOTE_RATIO_THRESHOLD: float = 0.15
 
     model_config = SettingsConfigDict(
         env_file=".env",
