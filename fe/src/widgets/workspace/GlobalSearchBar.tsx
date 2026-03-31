@@ -58,32 +58,32 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
     <div 
       ref={containerRef} 
       onMouseDown={(e) => e.stopPropagation()}
-      className="absolute top-12 left-1/2 -translate-x-1/2 z-[100] w-full max-w-lg px-4 flex justify-center select-none"
+      className="absolute top-24 left-1/2 -translate-x-1/2 z-[100] w-full max-w-4xl px-6 flex justify-center select-none"
     >
       {/* 💡 평소에는 '검색' 버튼이다가 클릭하면 활성화 */}
       {!isExpanded ? (
         <button
           onClick={() => setIsExpanded(true)}
-          className="flex items-center space-x-2 bg-[#0f172a]/60 backdrop-blur-md rounded-full px-4 py-1.5 hover:bg-[#1e293b]/80 transition-all shadow-lg group outline-none ring-0 border-none"
+          className="flex items-center space-x-3 bg-[#0f172a]/70 backdrop-blur-md rounded-full px-8 py-3.5 hover:bg-[#1e293b]/90 transition-all shadow-[0_8px_32px_rgba(0,0,0,0.5)] group outline-none ring-0 border border-white/5"
         >
-          <div className="flex items-center px-1.5 py-0.5 rounded-full bg-blue-500/10 border border-blue-500/20 mr-1">
-            <span className="text-[10px] font-bold text-blue-400 uppercase tracking-tighter">Public</span>
+          <div className="flex items-center px-2 py-0.5 rounded-full bg-blue-500/15 border border-blue-500/30 mr-2">
+            <span className="text-[14px] font-bold text-blue-400 uppercase tracking-widest">Public</span>
           </div>
-          <FiSearch className="w-3.5 h-3.5 text-slate-400 group-hover:text-blue-400" />
-          <span className="text-[16px] text-slate-300 font-medium group-hover:text-white">검색</span>
+          <FiSearch className="w-6 h-6 text-slate-400 group-hover:text-blue-400 transition-colors" />
+          <span className="text-[24px] text-slate-300 font-medium group-hover:text-white tracking-wide">시스템 전체 검색</span>
         </button>
       ) : (
         <div className="w-full relative">
-          {/* 💡 Google 스타일의 슬림한 검색 캡슐 */}
+          {/* 💡 Google 스타일의 웅장한 검색 캡슐 */}
           <div className={`
-            relative flex items-center bg-[#0d1117]/80 backdrop-blur-md
-            rounded-full px-4 py-1.5 shadow-xl transition-all duration-300 outline-none border-none ring-0
-            ${isOpen ? 'bg-[#000000]' : 'hover:bg-[#0d1117]'}
+            relative flex items-center bg-[#0d1117]/90 backdrop-blur-xl
+            rounded-full px-8 py-4 shadow-[0_20px_50px_rgba(0,0,0,0.6)] transition-all duration-300 outline-none border border-white/10
+            ${isOpen ? 'ring-2 ring-blue-500/30 bg-[#000000]' : 'hover:bg-[#161b22]'}
           `}>
-            <div className="flex items-center px-2 py-0.5 rounded-l-full bg-blue-500/10 mr-2 -ml-3">
-              <span className="text-[10px] font-bold text-blue-400 uppercase tracking-widest leading-none">Public</span>
+            <div className="flex items-center px-3 py-1 rounded-l-full bg-blue-500/20 mr-4 -ml-6">
+              <span className="text-[14px] font-bold text-blue-400 uppercase tracking-[0.2em] leading-none">Public</span>
             </div>
-            <FiSearch className={`w-3.5 h-3.5 shrink-0 transition-colors ${isOpen ? 'text-blue-400' : 'text-slate-400'}`} />
+            <FiSearch className={`w-7 h-7 shrink-0 transition-colors ${isOpen ? 'text-blue-400' : 'text-slate-400'}`} />
             <input
               ref={inputRef}
               type="text"
@@ -93,12 +93,12 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
                 setIsOpen(true);
               }}
               onFocus={() => setIsOpen(true)}
-              placeholder="노트 제목 및 내용을 검색하세요."
-              className="w-full bg-transparent border-none focus:ring-0 focus:outline-none text-[18px] text-slate-200 px-3 placeholder-slate-500 font-light"
+              placeholder="대규모 지식 베이스에서 노트 제목 및 내용을 검색하세요."
+              className="w-full bg-transparent border-none focus:ring-0 focus:outline-none text-[28px] text-slate-100 px-5 placeholder-slate-600 font-medium"
             />
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center space-x-3">
               {isLoading && debouncedKeyword && (
-                <svg className="animate-spin w-3.5 h-3.5 text-blue-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <svg className="animate-spin w-6 h-6 text-blue-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                   <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                   <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                 </svg>
@@ -106,17 +106,17 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
               {keyword && (
                 <button
                   onClick={() => { setKeyword(''); setIsOpen(false); }}
-                  className="p-1 hover:bg-white/10 rounded-full transition-colors"
+                  className="p-2 hover:bg-white/10 rounded-full transition-colors"
                 >
-                  <FiX className="w-3.5 h-3.5 text-slate-400 hover:text-white" />
+                  <FiX className="w-7 h-7 text-slate-400 hover:text-white" />
                 </button>
               )}
               {!keyword && (
                 <button
                   onClick={() => setIsExpanded(false)}
-                  className="p-1 hover:bg-white/10 rounded-full transition-colors"
+                  className="p-2 hover:bg-white/10 rounded-full transition-colors"
                 >
-                  <FiX className="w-3.5 h-3.5 text-slate-400" />
+                  <FiX className="w-7 h-7 text-slate-400" />
                 </button>
               )}
             </div>
@@ -131,11 +131,11 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
                     <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                     <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
                   </svg>
-                  <span className="text-[18px] text-slate-500 font-light italic">데이터베이스 탐색 중...</span>
+                  <span className="text-[22px] text-slate-500 font-light italic">데이터베이스 탐색 중...</span>
                 </div>
               ) : results.length > 0 ? (
                 <div className="py-2">
-                  <div className="px-5 py-2.5 text-[13px] uppercase tracking-[0.2em] font-bold text-slate-500 border-b border-white/5 mb-1 flex justify-between">
+                  <div className="px-6 py-4 text-[16px] uppercase tracking-[0.25em] font-bold text-slate-500 border-b border-white/5 mb-1 flex justify-between">
                     <span>공용 탐색 결과</span>
                     <span className="text-blue-500/80">{data?.data?.totalElements} hits</span>
                   </div>
@@ -151,7 +151,7 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
                     >
                       <div className="flex items-center justify-between w-full mb-1">
                         <div className="flex items-center flex-1 min-w-0 mr-4">
-                          <span className="text-[18px] font-medium text-slate-200 group-hover:text-blue-300 transition-colors truncate">
+                          <span className="text-[22px] font-semibold text-slate-200 group-hover:text-blue-300 transition-colors truncate">
                             {note.title}
                           </span>
                         </div>
@@ -165,12 +165,12 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
                           >
                             APPEND 1 NOTES
                           </button>
-                          <span className="text-[13px] bg-white/5 px-2 py-0.5 rounded text-slate-500 group-hover:bg-blue-500/20 group-hover:text-blue-400 transition-all">
+                          <span className="text-[16px] bg-white/5 px-2 py-0.5 rounded text-slate-500 group-hover:bg-blue-500/20 group-hover:text-blue-400 transition-all">
                             {note.authorNickname || '익명'}
                           </span>
                         </div>
                       </div>
-                      <p className="text-[16px] text-slate-500 line-clamp-2 text-left font-light leading-relaxed group-hover:text-slate-400">
+                      <p className="text-[18px] text-slate-500 line-clamp-2 text-left font-light leading-relaxed group-hover:text-slate-400">
                         {note.content.replace(/[#*`]/g, '').substring(0, 150)}...
                       </p>
                     </button>
