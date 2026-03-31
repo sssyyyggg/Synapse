@@ -138,7 +138,7 @@ class BatchRepository:
             )
             mapped_notes = int(db.execute(mapped_stmt).scalar() or 0)
 
-        unmapped_notes = max(total_notes_with_embedding - mapped_notes, 0)
+        unmapped_notes = max(abs(total_notes_with_embedding - mapped_notes), 0)
         unmapped_ratio = (
             unmapped_notes / total_notes_with_embedding if total_notes_with_embedding > 0 else 0.0
         )
