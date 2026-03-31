@@ -78,7 +78,7 @@ const DraggableNote = ({ note, onSelect, onDoubleClick, onDelete, onToggleVisibi
         ) : (
           <svg className="w-3.5 h-3.5 mr-2 text-yellow-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><title>Private</title><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
         )}
-        <span className="truncate text-xs font-light" title={note.title}>
+        <span className="truncate text-[20px] font-light" title={note.title}>
           <HighlightText text={note.title} term={searchTerm || ''} />
         </span>
       </div>
@@ -384,7 +384,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
               {userData?.profileImage ? (
                 <img src={userData.profileImage} alt="Profile" className="w-full h-full object-cover" />
               ) : (
-                <span className="text-sm font-bold text-blue-400 uppercase">
+                <span className="text-[22px] font-bold text-blue-400 uppercase">
                   {userData?.nickname ? userData.nickname.charAt(0) : (
                     <svg className="w-5 h-5 text-slate-500" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" /></svg>
                   )}
@@ -403,17 +403,17 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
               placeholder="Search keys..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-transparent text-sm placeholder-slate-500 focus:outline-none text-slate-200"
+              className="w-full bg-transparent text-[22px] placeholder-slate-500 focus:outline-none text-slate-200"
             />
           </div>
         </div>
 
         {/* Notes Header */}
-        <div className="px-5 py-2 text-[11px] uppercase tracking-wider font-semibold text-slate-400 bg-[#141b2b] border-y border-white/5 flex justify-between items-center shadow-sm">
+        <div className="px-5 py-2 text-[20px] uppercase tracking-wider font-semibold text-slate-400 bg-[#141b2b] border-y border-white/5 flex justify-between items-center shadow-sm">
           <div className="flex items-center space-x-2">
             <span>Notes</span>
             {isMultiSelectMode && (
-              <span className="bg-blue-500/80 text-white text-[9px] px-1.5 py-0.5 rounded-sm animate-pulse">MULTI</span>
+              <span className="bg-blue-500/80 text-white text-[14px] px-1.5 py-0.5 rounded-sm animate-pulse">MULTI</span>
             )}
           </div>
           <button
@@ -433,7 +433,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                 <input
                   autoFocus
                   maxLength={20}
-                  className={`text-sm px-2 py-1.5 bg-[#1a2133] border text-slate-200 rounded outline-none w-full transition-all font-light ${newCategoryName.length >= 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'}`}
+                  className={`text-[22px] px-2 py-1.5 bg-[#1a2133] border text-slate-200 rounded outline-none w-full transition-all font-light ${newCategoryName.length >= 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'}`}
                   placeholder="폴더 이름"
                   value={newCategoryName}
                   onChange={(e) => setNewCategoryName(e.target.value.slice(0, 20))}
@@ -449,7 +449,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                   }}
                 />
                 {newCategoryName.length >= 20 && (
-                  <span className="text-[10px] text-red-500 mt-1 pl-1 animation-pulse">
+                  <span className="text-[17px] text-red-500 mt-1 pl-1 animation-pulse">
                     최대 20자까지 입력 가능합니다. ({newCategoryName.length}/20)
                   </span>
                 )}
@@ -459,7 +459,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
             {filteredFolders.map(category => (
               <DroppableFolder key={category.categoryId} categoryId={category.categoryId}>
                 <div
-                  className="flex items-center space-x-1.5 text-[13px] text-slate-300 cursor-pointer hover:bg-white/5 hover:text-white px-2 py-1.5 rounded transition-colors group/item select-none"
+                  className="flex items-center space-x-1.5 text-[21px] text-slate-300 cursor-pointer hover:bg-white/5 hover:text-white px-2 py-1.5 rounded transition-colors group/item select-none"
                   title={category.categoryName || '미분류'}
                   onClick={() => toggleCategory(category.categoryId!.toString())}
                 >
@@ -473,7 +473,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                           autoFocus
                           maxLength={20}
                           onClick={(e) => e.stopPropagation()}
-                          className={`text-[13px] px-1.5 py-0.5 bg-[#1a2133] border rounded outline-none w-full font-light text-slate-200 ${editName.length >= 20 ? 'border-red-500 focus:border-red-500' : 'border-slate-600 focus:border-blue-500'}`}
+                          className={`text-[17px] px-1.5 py-0.5 bg-[#1a2133] border rounded outline-none w-full font-light text-slate-200 ${editName.length >= 20 ? 'border-red-500 focus:border-red-500' : 'border-slate-600 focus:border-blue-500'}`}
                           value={editName}
                           onChange={e => setEditName(e.target.value.slice(0, 20))}
                           onKeyDown={e => {
@@ -485,7 +485,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                           }}
                         />
                         {editName.length >= 20 && (
-                          <div className="absolute top-full left-0 mt-1 bg-red-500/90 text-white text-[9px] px-1.5 py-0.5 rounded shadow-lg z-50">
+                          <div className="absolute top-full left-0 mt-1 bg-red-500/90 text-white text-[14px] px-1.5 py-0.5 rounded shadow-lg z-50">
                             20자 도달 ({editName.length}/20)
                           </div>
                         )}
@@ -560,7 +560,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                   >
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                   </svg>
-                  <span className="text-[10px] uppercase tracking-widest text-slate-500 font-semibold flex-1 block">Uncategorized</span>
+                  <span className="text-[21px] uppercase tracking-widest text-slate-500 font-semibold flex-1 block">Uncategorized</span>
                 </div>
                 {isCategoryExpanded('uncategorized') && (
                   <div className="flex flex-col space-y-0.5 ml-1">
@@ -600,7 +600,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
         {isOpen ? (
           <button
             onClick={handleLogoutClick}
-            className="text-slate-500 hover:text-red-400 transition-colors text-xs tracking-wide font-medium px-3 py-1.5 rounded hover:bg-red-500/10 flex items-center"
+            className="text-slate-500 hover:text-red-400 transition-colors text-[20px] tracking-wide font-medium px-3 py-1.5 rounded hover:bg-red-500/10 flex items-center"
             title="Log out"
           >
             <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" /></svg>

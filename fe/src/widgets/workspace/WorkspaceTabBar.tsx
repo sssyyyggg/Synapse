@@ -19,7 +19,7 @@ const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({ tabs, activeTab, onTa
         <div
           key={tab.id}
           onClick={() => onTabSelect(tab.id)}
-          className={`flex items-center justify-between px-5 py-2 text-[13px] cursor-pointer rounded-t-lg transition-all border border-b-0 min-w-[120px] ${
+          className={`flex items-center justify-between px-5 py-2 text-[20px] cursor-pointer rounded-t-lg transition-all border border-b-0 min-w-[120px] ${
             activeTab === tab.id
               ? 'bg-gradient-to-b from-[#1e293b] to-transparent text-blue-300 font-semibold border-[#334155] shadow-[0_-4px_15px_rgba(59,130,246,0.15)] relative z-10'
               : 'bg-transparent text-slate-500 border-transparent hover:text-slate-300 hover:bg-[#1e293b]/50 translate-y-[1px]'
@@ -32,7 +32,7 @@ const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({ tabs, activeTab, onTa
               className="p-0.5 rounded-full text-slate-500 hover:text-red-400 hover:bg-slate-700/50 transition-colors ml-2 shrink-0"
               title="Close tab"
             >
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
             </button>
           )}
         </div>
