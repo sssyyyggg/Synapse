@@ -169,7 +169,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
 
         {/* Header */}
         <div className="flex justify-between items-center px-6 py-4 border-b border-white/5 bg-white/5">
-          <h2 className="text-xl font-bold tracking-wider text-white flex items-center gap-2">
+          <h2 className="text-[26px] font-bold tracking-wider text-white flex items-center gap-2">
             <svg className="w-5 h-5 text-blue-400" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" /></svg>
             PROFILE SETTINGS
           </h2>
@@ -188,7 +188,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
         {/* Tabs */}
         <div className="flex px-6 pt-4 space-x-6 border-b border-white/5">
           <button
-            className={`pb-3 text-[17px] font-medium tracking-wide transition-colors relative ${activeTab === 'profile' ? 'text-blue-400' : 'text-slate-400 hover:text-slate-200'}`}
+            className={`pb-3 text-[22px] font-medium tracking-wide transition-colors relative ${activeTab === 'profile' ? 'text-blue-400' : 'text-slate-400 hover:text-slate-200'}`}
             onClick={() => setActiveTab('profile')}
           >
             ACCOUNT
@@ -199,7 +199,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
 
           {(!userData?.socialType || userData?.socialType === 'NONE') && (
             <button
-              className={`pb-3 text-[17px] font-medium tracking-wide transition-colors relative ${activeTab === 'security' ? 'text-blue-400' : 'text-slate-400 hover:text-slate-200'}`}
+              className={`pb-3 text-[22px] font-medium tracking-wide transition-colors relative ${activeTab === 'security' ? 'text-blue-400' : 'text-slate-400 hover:text-slate-200'}`}
               onClick={() => setActiveTab('security')}
             >
               SECURITY
@@ -220,39 +220,39 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
                   {userData.profileImage ? (
                     <img src={userData.profileImage} alt="Profile" className="w-full h-full object-cover" />
                   ) : (
-                    <span className="text-2xl font-bold text-blue-400 uppercase tracking-wider">
+                    <span className="text-[31px] font-bold text-blue-400 uppercase tracking-wider">
                       {userData.nickname ? userData.nickname.charAt(0) : '?'}
                     </span>
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-xl font-bold text-white truncate tracking-wide">{userData.nickname}</p>
-                  <p className="text-[13px] text-slate-500 font-bold uppercase tracking-[0.2em] mt-1 opacity-70">Synapse Explorer</p>
+                  <p className="text-[26px] font-bold text-white truncate tracking-wide">{userData.nickname}</p>
+                  <p className="text-[17px] text-slate-500 font-bold uppercase tracking-[0.2em] mt-1 opacity-70">Synapse Explorer</p>
                 </div>
               </div>
 
               <div>
-                <label className="block text-[15px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Email Address</label>
-                <div className="w-full bg-[#0d121f] border border-white/5 rounded-md px-3 py-2.5 text-[17px] text-slate-400 flex items-center justify-between">
+                <label className="block text-[20px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Email Address</label>
+                <div className="w-full bg-[#0d121f] border border-white/5 rounded-md px-3 py-2.5 text-[22px] text-slate-400 flex items-center justify-between">
                   <span className="truncate">{userData.email}</span>
                   {userData.socialType !== 'NONE' && (
-                    <span className="text-[13px] bg-white/10 px-2 py-0.5 rounded text-slate-300 font-bold tracking-wider">{userData.socialType}</span>
+                    <span className="text-[17px] bg-white/10 px-2 py-0.5 rounded text-slate-300 font-bold tracking-wider">{userData.socialType}</span>
                   )}
                 </div>
               </div>
 
               <div>
-                <label className="block text-[15px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Nickname</label>
+                <label className="block text-[20px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Nickname</label>
                 <input
                   type="text"
                   maxLength={20}
                   value={nickname}
                   onChange={(e) => setNickname(e.target.value.slice(0, 20))}
-                  className={`w-full bg-[#1a2133] border rounded-md px-3 py-2 text-[17px] text-slate-200 outline-none transition-all ${nickname.length >= 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'}`}
+                  className={`w-full bg-[#1a2133] border rounded-md px-3 py-2 text-[22px] text-slate-200 outline-none transition-all ${nickname.length >= 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-1 focus:ring-blue-500'}`}
                   placeholder="Enter your nickname"
                 />
                 {nickname.length >= 20 && (
-                  <p className="text-[13px] text-red-500 mt-1 pl-1">
+                  <p className="text-[17px] text-red-500 mt-1 pl-1">
                     닉네임은 최대 20자까지 가능합니다. ({nickname.length}/20)
                   </p>
                 )}
@@ -262,7 +262,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-medium tracking-wide text-[17px] px-5 py-2 rounded-md transition-all shadow-[0_0_10px_rgba(37,99,235,0.3)] hover:shadow-[0_0_15px_rgba(37,99,235,0.5)] flex items-center"
+                  className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-medium tracking-wide text-[22px] px-5 py-2 rounded-md transition-all shadow-[0_0_10px_rgba(37,99,235,0.3)] hover:shadow-[0_0_15px_rgba(37,99,235,0.5)] flex items-center"
                 >
                   {isLoading ? 'SAVING...' : 'SAVE CHANGES'}
                 </button>
@@ -274,11 +274,11 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
                   type="button"
                   onClick={handleWithdraw}
                   disabled={isLoading}
-                  className="text-[15px] font-bold text-slate-600 hover:text-red-500/80 transition-colors uppercase tracking-[0.2em] underline underline-offset-4 decoration-slate-800"
+                  className="text-[20px] font-bold text-slate-600 hover:text-red-500/80 transition-colors uppercase tracking-[0.2em] underline underline-offset-4 decoration-slate-800"
                 >
                   Delete Account
                 </button>
-                <p className="text-[11px] text-slate-700 mt-2 uppercase tracking-tighter opacity-40">
+                <p className="text-[14px] text-slate-700 mt-2 uppercase tracking-tighter opacity-40">
                   All data will be permanently removed
                 </p>
               </div>
@@ -288,48 +288,48 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
           {activeTab === 'security' && (!userData?.socialType || userData?.socialType === 'NONE') && (
             <form onSubmit={handleChangePassword} className="space-y-4 animate-fadeIn">
               <div>
-                <label className="block text-[15px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Current Password</label>
+                <label className="block text-[20px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Current Password</label>
                 <input
                   type="password"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="w-full bg-[#1a2133] border border-slate-600 rounded-md px-3 py-2 text-[17px] text-slate-200 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all font-mono"
+                  className="w-full bg-[#1a2133] border border-slate-600 rounded-md px-3 py-2 text-[22px] text-slate-200 outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all font-mono"
                   placeholder="••••••••"
                   autoComplete="current-password"
                 />
               </div>
 
               <div>
-                <label className="block text-[15px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">New Password</label>
+                <label className="block text-[20px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">New Password</label>
                 <input
                   type="password"
                   maxLength={20}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value.slice(0, 20))}
-                  className={`w-full bg-[#1a2133] border ${newPassword.length >= 20 ? 'border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-blue-500'} rounded-md px-3 py-2 text-[17px] text-slate-200 outline-none focus:ring-1 transition-all font-mono`}
+                  className={`w-full bg-[#1a2133] border ${newPassword.length >= 20 ? 'border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-blue-500'} rounded-md px-3 py-2 text-[22px] text-slate-200 outline-none focus:ring-1 transition-all font-mono`}
                   placeholder="8자 ~ 20자 입력"
                   autoComplete="new-password"
                 />
                 {newPassword.length >= 20 && (
-                  <p className="text-[13px] text-red-500 mt-1 pl-1">
+                  <p className="text-[17px] text-red-500 mt-1 pl-1">
                     비밀번호는 최대 20자까지 가능합니다. ({newPassword.length}/20)
                   </p>
                 )}
               </div>
 
               <div>
-                <label className="block text-[15px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Confirm New Password</label>
+                <label className="block text-[20px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">Confirm New Password</label>
                 <input
                   type="password"
                   maxLength={20}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value.slice(0, 20))}
-                  className={`w-full bg-[#1a2133] border ${confirmPassword.length > 0 && newPassword !== confirmPassword ? 'border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-blue-500'} rounded-md px-3 py-2 text-[17px] text-slate-200 outline-none focus:ring-1 transition-all font-mono`}
+                  className={`w-full bg-[#1a2133] border ${confirmPassword.length > 0 && newPassword !== confirmPassword ? 'border-red-500 focus:ring-red-500' : 'border-slate-600 focus:border-blue-500 focus:ring-blue-500'} rounded-md px-3 py-2 text-[22px] text-slate-200 outline-none focus:ring-1 transition-all font-mono`}
                   placeholder="비밀번호 재입력"
                   autoComplete="new-password"
                 />
                 {confirmPassword.length > 0 && newPassword !== confirmPassword && (
-                  <p className="text-[13px] text-red-500 mt-1 pl-1">
+                  <p className="text-[17px] text-red-500 mt-1 pl-1">
                     비밀번호가 일치하지 않습니다.
                   </p>
                 )}
@@ -339,7 +339,7 @@ const UserProfileModal: React.FC<UserProfileModalProps> = ({ isOpen, onClose }) 
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="bg-slate-700 hover:bg-slate-600 border border-slate-600 disabled:opacity-50 text-white font-medium tracking-wide text-[17px] px-5 py-2 rounded-md transition-all flex items-center"
+                  className="bg-slate-700 hover:bg-slate-600 border border-slate-600 disabled:opacity-50 text-white font-medium tracking-wide text-[22px] px-5 py-2 rounded-md transition-all flex items-center"
                 >
                   {isLoading ? 'UPDATING...' : 'UPDATE PASSWORD'}
                 </button>
