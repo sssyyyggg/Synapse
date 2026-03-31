@@ -112,18 +112,25 @@ public class ExpandService {
 
         // 임시 노트 정보를 반환할 DTO로 고도화
         List<ExpandNodeDto> nodes = aiResponse.nodes().stream()
-                .map(node -> {
-                    Note note = noteMap.get(node.noteId());
-                    Long authorId = (note != null && note.getUser() != null)
-                            ? note.getUser().getUserId()
-                            : null;
+                .collect(Collectors.toMap(
+                        node -> node.noteId(),   // key
+                        node -> {
+                            Note note = noteMap.get(node.noteId());
+                            Long authorId = (note != null && note.getUser() != null)
+                                    ? note.getUser().getUserId()
+                                    : null;
 
-                    return new ExpandNodeDto(
-                            node.noteId(),
-                            node.title(),
-                            node.similarity(),
-                            authorId);
-                })
+                            return new ExpandNodeDto(
+                                    node.noteId(),
+                                    node.title(),
+                                    node.similarity(),
+                                    authorId
+                            );
+                        },
+                        (existing, replacement) -> existing // 중복 시 유지 전략
+                ))
+                .values()
+                .stream()
                 .toList();
 
         // 임시 노트 ID set으로 전환
