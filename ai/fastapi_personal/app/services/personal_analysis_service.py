@@ -167,17 +167,17 @@ class PersonalAnalysisService:
                 now=datetime.now(),
                 cluster_assignment_stats=cluster_assignment_stats,
             )
-
-            if should_run:
-                rebuilt_session_id = self._recluster_user(
-                    db=db,
-                    user_id=event.user_id,
-                    prev_k=stats.last_session_cluster_count,
-                )
-                if rebuilt_session_id is not None:
-                    clustering_session = self.clustering_repo.get_active_session_by_user_id(
-                        db, event.user_id
+            with timed_block("process_embedding_generated.reclustering"):
+                if should_run:
+                    rebuilt_session_id = self._recluster_user(
+                        db=db,
+                        user_id=event.user_id,
+                        prev_k=stats.last_session_cluster_count,
                     )
+                    if rebuilt_session_id is not None:
+                        clustering_session = self.clustering_repo.get_active_session_by_user_id(
+                            db, event.user_id
+                        )
 
         assigned_cluster_id = None
         assignment_distance = None
