@@ -37,3 +37,11 @@ class KafkaEventProducer:
             await self.start()
         assert self._producer is not None
         await self._producer.send_and_wait(topic, payload)
+        
+    async def publish_once(self, topic: str, payload: dict[str, Any]) -> None:
+        await self.start()
+        try:
+            assert self._producer is not None
+            await self._producer.send_and_wait(topic, payload)
+        finally:
+            await self.stop()
