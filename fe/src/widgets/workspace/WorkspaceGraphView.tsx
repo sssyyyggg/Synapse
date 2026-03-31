@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { Planet } from 'react-planet';
-import BigBangTransition from '@/shared/components/BigBangTransition';
 import { useSettingsStore } from '@/shared/store/settingsStore';
 import { getClusterColor } from '@/shared/utils/colorUtils';
 
@@ -37,7 +36,6 @@ interface WorkspaceGraphViewProps {
   edgesData?: { sourceNoteId: number; targetNoteId: number; type?: 'AUTO' | 'MANUAL' | 'CANDIDATE' }[]; // 👈 type 추가  
   onNoteSelect: (noteId: string, title?: string, options?: { isCtrl?: boolean, shouldFocusGraph?: boolean, shouldOpenEditor?: boolean } | boolean) => void;
   onOpenEditor?: (noteId: string, title?: string) => void;
-  onShowRelated: (noteId: string, x?: number, y?: number, prefetchedData?: any) => void;
   selectedNodeId: string | null;
   focusEvent?: { id: string, timestamp: number } | null;
   onNodeFocus: (nodeId: string | null) => void;
@@ -49,13 +47,15 @@ interface WorkspaceGraphViewProps {
   setMultiSelectedNodeIds: (ids: string[] | ((prev: string[]) => string[])) => void;
   showOrbitMenu?: boolean;
   isLLMAnalyzing?: boolean;
+  onBigBangStateChange?: (state: any) => void; // 💡 [최적화] 전역 트랜지션 상태 변경 요청 핸들러
 }
 
 const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
-  nodesData, edgesData = [], onNoteSelect, onOpenEditor, onShowRelated,
+  nodesData, edgesData = [], onNoteSelect, onOpenEditor,
   selectedNodeId, focusEvent, onNodeFocus, onDeleteNode, onToggleVisibility,
   isMultiSelectMode, multiSelectedNodeIds, setIsMultiSelectMode, setMultiSelectedNodeIds,
-  showOrbitMenu = false, isLLMAnalyzing = false
+  showOrbitMenu = false, // 💡 추가됨
+  onBigBangStateChange, isLLMAnalyzing = false
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
@@ -94,15 +94,6 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
   const zoomBehaviorRef = useRef<any>(null);
   const simulationRef = useRef<d3.Simulation<GraphNode, undefined> | null>(null);
 
-  const [bigBangState, setBigBangState] = useState<{
-    phase: 'hidden' | 'gathering' | 'exploding' | 'scattering',
-    x?: number,
-    y?: number,
-    localX?: number,
-    localY?: number,
-    nodeId?: string,
-    prefetchedData?: any
-  }>({ phase: 'hidden' });
 
   const handleShowRelatedClick = (nodeId: string) => {
     if (isLLMAnalyzing) return;
@@ -118,6 +109,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
       // Calculate Target Translate to bring the node to the exact center of viewport
       const centerTx = (width / 2) - nodeX * currentK;
       const centerTy = (height / 2) - nodeY * currentK;
+
+      // 💡 [최적화] 사이드바 전환 애니메이션 가동 전 시뮬레이션 즉시 중지 (CPU 점유율 확보)
+      if (simulationRef.current) {
+        simulationRef.current.stop();
+      }
 
       // Hide planet menu instantly so it doesn't distract
       onNodeFocus(null);
@@ -163,7 +159,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
             .style('opacity', 0);
 
           // Trigger the BigBangTransition gathering phase exactly at the screen center
-          setBigBangState({
+          onBigBangStateChange?.({
             phase: 'gathering',
             x: rect.left + centerX,
             y: rect.top + centerY,
@@ -177,14 +173,14 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
             expandGraph({ baseNoteId: Number(nodeId) }).then(res => {
               if (res.success && res.data && res.data.nodes?.length > 0) {
                 // Success: Explode and pass data
-                setBigBangState(prev => ({ ...prev, phase: 'exploding', prefetchedData: res.data }));
+                onBigBangStateChange?.({ phase: 'exploding', prefetchedData: res.data });
               } else {
                 // Failure: Scatter and return
-                setBigBangState(prev => ({ ...prev, phase: 'scattering' }));
+                onBigBangStateChange?.({ phase: 'scattering' });
                 zoomBehaviorRef.current.scaleExtent([0.1, 2.5]);
               }
             }).catch(() => {
-              setBigBangState(prev => ({ ...prev, phase: 'scattering' }));
+              onBigBangStateChange?.({ phase: 'scattering' });
               zoomBehaviorRef.current.scaleExtent([0.1, 2.5]);
             });
           });
@@ -336,11 +332,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
         selectedNodeRef.current = newNode;
       }
     }
-    
+
     // Connect links based on backend edge data
     const noteIdToGraphId = new Map<string, string>();
     const validNodeIds = new Set<string>(); // 💡 [추가] 유효한 노드 검증용 Set
-    
+
     nodes.forEach(node => {
       validNodeIds.add(node.id);
       if (node.noteId) {
@@ -390,7 +386,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
           filter.append("feGaussianBlur").attr("stdDeviation", "20").attr("result", "coloredBlur");
           filter.append("feFlood").attr("flood-color", getClusterColor(n.clusterId)).attr("result", "glowColor");
           filter.append("feComposite").attr("in", "glowColor").attr("in2", "coloredBlur").attr("operator", "in").attr("result", "coloredBlur");
-          
+
           const feMerge = filter.append("feMerge");
           feMerge.append("feMergeNode").attr("in", "coloredBlur");
           feMerge.append("feMergeNode").attr("in", "coloredBlur");
@@ -971,23 +967,6 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
         </div>
       )}
 
-      {/* Big Bang Transition Overlay */}
-      {bigBangState.phase !== 'hidden' && (
-        <BigBangTransition
-          phase={bigBangState.phase}
-          originX={bigBangState.x}
-          originY={bigBangState.y}
-          onAnimationTriggerNavigate={() => {
-            if (bigBangState.nodeId) {
-              onShowRelated(bigBangState.nodeId, bigBangState.localX, bigBangState.localY, bigBangState.prefetchedData);
-              selectedNodeRef.current = null;
-            }
-          }}
-          onAnimationComplete={() => {
-            setBigBangState({ phase: 'hidden' });
-          }}
-        />
-      )}
     </div>
   );
 };

@@ -7,6 +7,7 @@ import WorkspaceEditorView from '../widgets/workspace/WorkspaceEditorView';
 import RelatedNotesGraphView from '../widgets/workspace/RelatedNotesGraphView';
 import GlobalSearchBar from '../widgets/workspace/GlobalSearchBar';
 import LLMBottomPanel from '../widgets/workspace/LLMBottomPanel';
+import BigBangTransition from '../shared/components/BigBangTransition';
 
 import { getCategoryNotes } from '../shared/api/category';
 import { createNote, getNote, updateNote, deleteNote, deleteNotes, updateNoteVisibility, updateNoteCategory, appendPublicNote, type NoteResponse } from '../shared/api/note';
@@ -33,6 +34,17 @@ const WorkspacePage = () => {
   const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
   const [multiSelectedNodeIds, setMultiSelectedNodeIds] = useState<string[]>([]);
   const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number, prefetchedData?: any } | null>(null);
+  
+  // 💡 [최적화] 전역 빅뱅 상태 (페이지 전환 중에도 애니메이션 완주를 위해 상위로 이동)
+  const [bigBangState, setBigBangState] = useState<{
+    phase: 'hidden' | 'gathering' | 'exploding' | 'scattering',
+    x?: number,
+    y?: number,
+    localX?: number,
+    localY?: number,
+    nodeId?: string,
+    prefetchedData?: any
+  }>({ phase: 'hidden' });
   const [expandedNodes, setExpandedNodes] = useState<{ core: any, others: any[] } | null>(null);
   const [focusEvent, setFocusEvent] = useState<{ id: string, timestamp: number } | null>(null);
   const [isSendingLLM, setIsSendingLLM] = useState(false);
@@ -1233,7 +1245,7 @@ const WorkspacePage = () => {
                   edgesData={graphEdges} // 💡 엣지 데이터는 graphEdges 그대로 들어갑니다 (type 속성 이미 포함됨)
                   onNoteSelect={handleNoteSelect}
                   onOpenEditor={handleNoteOpen}
-                  onShowRelated={handleShowRelatedGraph}
+                  onBigBangStateChange={(state: any) => setBigBangState(prev => ({ ...prev, ...state }))}
                   selectedNodeId={selectedNodeId}
                   showOrbitMenu={showOrbitMenu}
                   focusEvent={focusEvent}
@@ -1338,6 +1350,23 @@ const WorkspacePage = () => {
           </div>
         )}
       </div>
+
+      {/* 💡 [최적화] 전역 빅뱅 트랜지션 오버레이 (뷰가 바뀌어도 끝까지 유지됨) */}
+      {bigBangState.phase !== 'hidden' && (
+        <BigBangTransition
+          phase={bigBangState.phase}
+          originX={bigBangState.x}
+          originY={bigBangState.y}
+          onAnimationTriggerNavigate={() => {
+            if (bigBangState.nodeId) {
+              handleShowRelatedGraph(bigBangState.nodeId, bigBangState.localX, bigBangState.localY, bigBangState.prefetchedData);
+            }
+          }}
+          onAnimationComplete={() => {
+            setBigBangState({ phase: 'hidden' });
+          }}
+        />
+      )}
     </div>
   );
 };

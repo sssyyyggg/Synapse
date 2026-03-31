@@ -131,6 +131,9 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
     let currentResizeObserver: ResizeObserver | null = null;
 
     const initGraph = async () => {
+      // 💡 [최적화] 전환 애니메이션(화이트 플래시)이 완전히 덮을 때까지 대기하여 순간적인 끊김 방지
+      await new Promise(resolve => setTimeout(resolve, 400));
+
       setLoading(true);
       try {
         const container = containerRef.current;
@@ -336,7 +339,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
           .alphaDecay(0.05) // 💡 [최적화] 시뮬레이션 조기 안정화
           .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(Math.abs(repulsionStrength) * 0.3))
           .force('charge', d3.forceManyBody().strength(repulsionStrength).theta(1.5)) // 💡 [최적화] Barnes-Hut 오차 범위 완화
-          .force('collide', d3.forceCollide().radius((d: any) => (d as GraphNode).isCenter ? 60 : 40));
+          .force('collide', d3.forceCollide().radius((d: any) => (d as GraphNode).isCenter ? 50 : 40));
 
         // 💡 엣지 색상 밝기 상향 및 전역 투명도 적용 (점선/실선 유지)
         const link = g.append('g')
@@ -418,13 +421,13 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
         const centerGroup = node.filter(d => d.isCenter);
         centerGroup.append('circle')
           .attr('class', 'hitbox-circle')
-          .attr('r', 50)
+          .attr('r', 40)
           .attr('fill', 'transparent')
           .style('cursor', 'pointer');
 
         centerGroup.append('circle')
           .attr('class', 'core-node-circle')
-          .attr('r', 35)
+          .attr('r', 28)
           .attr('fill', '#ffffff')
           .attr('filter', enableEffects ? 'url(#glow-core)' : 'none')
           .attr('stroke-width', 0) // 테두리 없음
@@ -432,9 +435,9 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
 
         centerGroup.append('text')
           .attr('class', 'core-title')
-          .attr('dy', 55)
+          .attr('dy', 45)
           .attr('text-anchor', 'middle')
-          .text(d => d.title)
+          .text(d => d.title.length > 10 ? d.title.substring(0, 10) + '...' : d.title)
           .attr('fill', '#ffffff')
           .attr('font-size', '15px')
           .attr('font-weight', '700')
