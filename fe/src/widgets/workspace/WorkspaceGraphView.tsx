@@ -45,7 +45,8 @@ interface WorkspaceGraphViewProps {
   multiSelectedNodeIds: string[];
   setIsMultiSelectMode: (val: boolean) => void;
   setMultiSelectedNodeIds: (ids: string[] | ((prev: string[]) => string[])) => void;
-  showOrbitMenu?: boolean; // 💡 추가됨: 진입 경로에 따른 궤도 메뉴 노출 제어
+  showOrbitMenu?: boolean;
+  isLLMAnalyzing?: boolean;
   onBigBangStateChange?: (state: any) => void; // 💡 [최적화] 전역 트랜지션 상태 변경 요청 핸들러
 }
 
@@ -54,7 +55,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
   selectedNodeId, focusEvent, onNodeFocus, onDeleteNode, onToggleVisibility,
   isMultiSelectMode, multiSelectedNodeIds, setIsMultiSelectMode, setMultiSelectedNodeIds,
   showOrbitMenu = false, // 💡 추가됨
-  onBigBangStateChange // 💡 추가됨
+  onBigBangStateChange, isLLMAnalyzing = false
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
@@ -95,6 +96,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
 
 
   const handleShowRelatedClick = (nodeId: string) => {
+    if (isLLMAnalyzing) return;
     if (selectedNodeRef.current && transformRef.current && containerRef.current && svgSelectionRef.current && zoomBehaviorRef.current) {
       const width = containerRef.current.clientWidth;
       const height = containerRef.current.clientHeight;
@@ -330,11 +332,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
         selectedNodeRef.current = newNode;
       }
     }
-    
+
     // Connect links based on backend edge data
     const noteIdToGraphId = new Map<string, string>();
     const validNodeIds = new Set<string>(); // 💡 [추가] 유효한 노드 검증용 Set
-    
+
     nodes.forEach(node => {
       validNodeIds.add(node.id);
       if (node.noteId) {
@@ -384,7 +386,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
           filter.append("feGaussianBlur").attr("stdDeviation", "20").attr("result", "coloredBlur");
           filter.append("feFlood").attr("flood-color", getClusterColor(n.clusterId)).attr("result", "glowColor");
           filter.append("feComposite").attr("in", "glowColor").attr("in2", "coloredBlur").attr("operator", "in").attr("result", "coloredBlur");
-          
+
           const feMerge = filter.append("feMerge");
           feMerge.append("feMergeNode").attr("in", "coloredBlur");
           feMerge.append("feMergeNode").attr("in", "coloredBlur");
@@ -898,13 +900,15 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
 
                 {/* Visibility Toggle (Replaces Info) */}
                 <button
-                  className={`w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center transition-all ${isUpdatingVisibility ? 'opacity-50 cursor-not-allowed' : 'hover:scale-110 hover:bg-slate-800 hover:border-blue-400'} ${isPrivate ? 'text-amber-500' : 'text-blue-400'}`}
-                  title={isPrivate ? "공개로 전환" : "비공개로 전환"}
+                  className={`w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center transition-all 
+                    ${(isUpdatingVisibility || isLLMAnalyzing) ? 'opacity-30 cursor-not-allowed' : 'hover:scale-110 hover:bg-slate-800 hover:border-blue-400'} 
+                    ${isPrivate ? 'text-amber-500' : 'text-blue-400'}`}
+                  title={isLLMAnalyzing ? "AI 분석 중에는 변경할 수 없습니다" : (isPrivate ? "공개로 전환" : "비공개로 전환")}
                   onClick={(e) => {
                     e.stopPropagation();
                     handleToggleVisibilityInternal();
                   }}
-                  disabled={isUpdatingVisibility}
+                  disabled={isUpdatingVisibility || isLLMAnalyzing}
                 >
                   {isPrivate ? (
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
@@ -914,31 +918,34 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
                 </button>
 
                 <button
-                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${isPrivate
-                    ? 'bg-slate-800 border border-slate-600 text-slate-500 cursor-not-allowed opacity-50'
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${isPrivate || isLLMAnalyzing
+                    ? 'bg-slate-800 border border-slate-600 text-slate-500 cursor-not-allowed opacity-30'
                     : 'bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] hover:bg-slate-800 hover:border-blue-400 hover:scale-110 text-slate-200'
                     }`}
-                  title={isPrivate ? '비공개 노드는 연관 탐색을 할 수 없습니다' : '연관 탐색'}
+                  title={isLLMAnalyzing ? "AI 분석 중에는 연관 탐색을 할 수 없습니다" : (isPrivate ? '비공개 노드는 연관 탐색을 할 수 없습니다' : '연관 탐색')}
                   onClick={(e) => {
-                    if (isPrivate) {
+                    if (isPrivate || isLLMAnalyzing) {
                       e.preventDefault();
                       return;
                     }
                     handleShowRelatedClick(selectedNodeId!);
                   }}
-                  disabled={isPrivate}
+                  disabled={isPrivate || isLLMAnalyzing}
                 >
                   <span className="text-[16px]">🌐</span>
                 </button>
 
                 <button
-                  className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-red-900/50 hover:border-red-500 hover:scale-110 transition-all text-red-400"
-                  title="삭제"
+                  className={`w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center transition-all 
+                    ${isLLMAnalyzing ? 'opacity-30 cursor-not-allowed' : 'hover:bg-red-900/50 hover:border-red-500 hover:scale-110 text-red-400'}`}
+                  title={isLLMAnalyzing ? "AI 분석 중에는 삭제할 수 없습니다" : "삭제"}
                   onClick={() => {
+                    if (isLLMAnalyzing) return;
                     if (selectedNodeRef.current && selectedNodeRef.current.noteId && onDeleteNode) {
                       onDeleteNode(selectedNodeRef.current.noteId, selectedNodeRef.current.title);
                     }
                   }}
+                  disabled={isLLMAnalyzing}
                 >
                   <span className="text-[16px]">🗑️</span>
                 </button>

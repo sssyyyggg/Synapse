@@ -12,6 +12,8 @@ interface LLMBottomPanelProps {
   onManualConnect?: () => void;
   onManualDisconnect?: () => void;
   existingEdges?: any[];
+  isSending?: boolean;
+  setIsSending?: (val: boolean) => void;
   editorMode?: 'hidden' | 'side' | 'full';
   editorWidth?: number;
 }
@@ -27,12 +29,13 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
   onManualConnect,
   onManualDisconnect,
   existingEdges = [],
+  isSending = false,
+  setIsSending,
   editorMode = 'hidden',
   editorWidth = 520
 }) => {
   const [prompt, setPrompt] = useState('');
   const MAX_PROMPT_LIMIT = 1000;
-  const [isSending, setIsSending] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -52,7 +55,7 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
     const controller = new AbortController();
     abortControllerRef.current = controller;
     
-    setIsSending(true);
+    if (setIsSending) setIsSending(true);
     try {
       const res = await sendToLLM({
         noteIds: selectedNodeIds,
@@ -77,7 +80,7 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
       }
     } finally {
       if (abortControllerRef.current === controller) {
-        setIsSending(false);
+        if (setIsSending) setIsSending(false);
         abortControllerRef.current = null;
       }
     }
@@ -171,14 +174,18 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
               isConnected ? (
                 <button
                   onClick={onManualDisconnect}
-                  className="text-xs font-bold text-white bg-gradient-to-r from-red-600 to-orange-500 backdrop-blur-md px-3 py-1.5 rounded-full border border-red-500 hover:scale-105 transition-all shadow-[0_0_15px_rgba(239,68,68,0.4)] shrink-0"
+                  disabled={isSending}
+                  className={`text-xs font-bold text-white bg-gradient-to-r from-red-600 to-orange-500 backdrop-blur-md px-3 py-1.5 rounded-full border border-red-500 transition-all shadow-[0_0_15px_rgba(239,68,68,0.4)] shrink-0 
+                    ${isSending ? 'opacity-50 cursor-not-allowed' : 'hover:scale-105'}`}
                 >
                   연결 해제
                 </button>
               ) : (
                 <button
                   onClick={onManualConnect}
-                  className="text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-pink-500 backdrop-blur-md px-3 py-1.5 rounded-full border border-purple-500 hover:scale-105 transition-all shadow-[0_0_15px_rgba(168,85,247,0.4)] shrink-0"
+                  disabled={isSending}
+                  className={`text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-pink-500 backdrop-blur-md px-3 py-1.5 rounded-full border border-purple-500 transition-all shadow-[0_0_15px_rgba(168,85,247,0.4)] shrink-0
+                    ${isSending ? 'opacity-50 cursor-not-allowed' : 'hover:scale-105'}`}
                 >
                   수동 연결
                 </button>
@@ -186,19 +193,25 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
             )}
             <button 
               onClick={onDeleteAll}
-              className="text-xs font-bold text-red-300 bg-red-900/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-red-800 hover:bg-red-800 hover:text-white transition-all shadow-lg shrink-0"
+              disabled={isSending}
+              className={`text-xs font-bold text-red-300 bg-red-900/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-red-800 transition-all shadow-lg shrink-0
+                ${isSending ? 'opacity-50 cursor-not-allowed' : 'hover:bg-red-800 hover:text-white'}`}
             >
               모두 삭제
             </button>
             <button 
               onClick={onClearAll}
-              className="text-xs font-medium text-slate-300 bg-slate-800/80 backdrop-blur-md px-3 py-1.5 rounded-full border border-slate-700 hover:bg-slate-700 hover:text-white transition-all shadow-lg shrink-0"
+              disabled={isSending}
+              className={`text-xs font-medium text-slate-300 bg-slate-800/80 backdrop-blur-md px-3 py-1.5 rounded-full border border-slate-700 transition-all shadow-lg shrink-0
+                ${isSending ? 'opacity-50 cursor-not-allowed' : 'hover:bg-slate-700 hover:text-white'}`}
             >
               모두 해제
             </button>
             <button 
               onClick={onCancelMode}
-              className="text-xs font-medium text-red-300 bg-red-900/40 backdrop-blur-md px-3 py-1.5 rounded-full border border-red-800/50 hover:bg-red-800/60 hover:text-red-100 transition-all shadow-lg shrink-0"
+              disabled={isSending}
+              className={`text-xs font-medium text-red-300 bg-red-900/40 backdrop-blur-md px-3 py-1.5 rounded-full border border-red-800/50 transition-all shadow-lg shrink-0
+                ${isSending ? 'opacity-50 cursor-not-allowed' : 'hover:bg-red-800/60 hover:text-red-100'}`}
             >
               취소
             </button>

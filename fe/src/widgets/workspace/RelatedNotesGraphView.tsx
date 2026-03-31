@@ -20,6 +20,7 @@ interface RelatedNotesGraphViewProps {
   multiSelectedNodeIds: string[];
   setIsMultiSelectMode: (val: boolean) => void;
   setMultiSelectedNodeIds: (ids: string[] | ((prev: string[]) => string[])) => void;
+  isLLMAnalyzing?: boolean;
 }
 
 interface GraphNode extends d3.SimulationNodeDatum {
@@ -36,7 +37,7 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
 const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
   nodeId, originX, originY, prefetchedData, onBack, onAppendComplete, onDataLoaded, onNoteSelect,
   selectedNodeId: propsSelectedNodeId, focusEvent, isMultiSelectMode, multiSelectedNodeIds,
-  setIsMultiSelectMode, setMultiSelectedNodeIds
+  setIsMultiSelectMode, setMultiSelectedNodeIds, isLLMAnalyzing = false
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);

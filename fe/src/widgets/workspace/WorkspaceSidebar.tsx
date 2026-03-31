@@ -47,7 +47,7 @@ const HighlightText = ({ text, term }: { text: string, term: string }) => {
   }
 };
 
-const DraggableNote = ({ note, onSelect, onDoubleClick, onDelete, onToggleVisibility, isSelected, searchTerm }: { note: any, onSelect: () => void, onDoubleClick?: () => void, onDelete: () => void, onToggleVisibility: (noteId: number, currentVis: string) => void, isSelected?: boolean, searchTerm?: string }) => {
+const DraggableNote = ({ note, onSelect, onDoubleClick, onDelete, onToggleVisibility, isSelected, searchTerm, isLLMAnalyzing = false }: { note: any, onSelect: () => void, onDoubleClick?: () => void, onDelete: () => void, onToggleVisibility: (noteId: number, currentVis: string) => void, isSelected?: boolean, searchTerm?: string, isLLMAnalyzing?: boolean }) => {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: `note-${note.noteId}`,
     data: { note }
@@ -88,10 +88,12 @@ const DraggableNote = ({ note, onSelect, onDoubleClick, onDelete, onToggleVisibi
           onDoubleClick={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
+            if (isLLMAnalyzing) return;
             onToggleVisibility(note.noteId, note.visibility || 'PRIVATE');
           }}
-          className="text-slate-500 hover:text-blue-400 hover:bg-white/10 rounded p-1 transition-colors mr-0.5"
-          title={isPublic ? "비공개로 변경" : "공개로 변경"}
+          disabled={isLLMAnalyzing}
+          className={`text-slate-500 rounded p-1 transition-colors mr-0.5 ${isLLMAnalyzing ? 'opacity-30 cursor-not-allowed' : 'hover:text-blue-400 hover:bg-white/10'}`}
+          title={isLLMAnalyzing ? "AI 분석 중에는 변경할 수 없습니다" : (isPublic ? "비공개로 변경" : "공개로 변경")}
         >
           {isPublic ? (
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
@@ -104,10 +106,12 @@ const DraggableNote = ({ note, onSelect, onDoubleClick, onDelete, onToggleVisibi
           onDoubleClick={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
+            if (isLLMAnalyzing) return;
             onDelete();
           }}
-          className="text-slate-500 hover:text-red-400 hover:bg-white/10 rounded p-1 transition-colors"
-          title="노트 삭제"
+          disabled={isLLMAnalyzing}
+          className={`text-slate-500 rounded p-1 transition-colors ${isLLMAnalyzing ? 'opacity-30 cursor-not-allowed' : 'hover:text-red-400 hover:bg-white/10'}`}
+          title={isLLMAnalyzing ? "AI 분석 중에는 삭제할 수 없습니다" : "노트 삭제"}
         >
           <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
         </button>
@@ -130,9 +134,10 @@ interface WorkspaceSidebarProps {
   focusEvent?: { id: string, timestamp: number } | null;
   isMultiSelectMode?: boolean;
   multiSelectedNodeIds?: string[];
+  isLLMAnalyzing?: boolean;
 }
 
-const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onOpenEditor, onRefresh, onCreateNoteInCategory, onDeleteNote, onToggleVisibility, selectedNodeId, focusEvent, isMultiSelectMode, multiSelectedNodeIds }) => {
+const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, categories, onNoteSelect, onOpenEditor, onRefresh, onCreateNoteInCategory, onDeleteNote, onToggleVisibility, selectedNodeId, focusEvent, isMultiSelectMode, multiSelectedNodeIds, isLLMAnalyzing = false }) => {
   const navigate = useNavigate();
   const token = useAuthStore(state => state.accessToken);
   const userId = getUserIdFromToken(token);
@@ -534,6 +539,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                         onToggleVisibility={handleToggleVisibility}
                         isSelected={selectedNodeId === note.noteId.toString() || multiSelectedNodeIds?.includes(note.noteId.toString())}
                         searchTerm={searchTerm}
+                        isLLMAnalyzing={isLLMAnalyzing}
                       />
                     ))}
                   </div>
@@ -568,6 +574,7 @@ const WorkspaceSidebar: React.FC<WorkspaceSidebarProps> = ({ isOpen, onToggle, c
                         onToggleVisibility={handleToggleVisibility}
                         isSelected={selectedNodeId === note.noteId.toString() || multiSelectedNodeIds?.includes(note.noteId.toString())}
                         searchTerm={searchTerm}
+                        isLLMAnalyzing={isLLMAnalyzing}
                       />
                     ))}
                   </div>

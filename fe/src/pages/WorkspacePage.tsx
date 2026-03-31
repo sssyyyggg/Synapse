@@ -47,6 +47,7 @@ const WorkspacePage = () => {
   }>({ phase: 'hidden' });
   const [expandedNodes, setExpandedNodes] = useState<{ core: any, others: any[] } | null>(null);
   const [focusEvent, setFocusEvent] = useState<{ id: string, timestamp: number } | null>(null);
+  const [isSendingLLM, setIsSendingLLM] = useState(false);
   const noteDetailRequestSeqRef = useRef(0);
   const latestNoteDetailRequestRef = useRef<Record<string, number>>({});
   const isRelatedGraphMode = !!relatedNodeState;
@@ -793,6 +794,10 @@ const WorkspacePage = () => {
   };
 
   const handleDeleteNote = async (noteId: number) => {
+    if (isSendingLLM) {
+      showAlert('AI 분석 중에는 노트를 삭제할 수 없습니다.', 'warning');
+      return;
+    }
     try {
       await deleteNoteMutation.mutateAsync(noteId);
       const strId = noteId.toString();
@@ -821,6 +826,10 @@ const WorkspacePage = () => {
   };
 
   const handleBulkDeleteNotes = async (noteIds: string[]) => {
+    if (isSendingLLM) {
+      showAlert('AI 분석 중에는 노트를 삭제할 수 없습니다.', 'warning');
+      return;
+    }
     const numericNoteIds = noteIds
       .map(id => Number(id))
       .filter(id => !Number.isNaN(id));
@@ -1179,6 +1188,7 @@ const WorkspacePage = () => {
         focusEvent={focusEvent}
         isMultiSelectMode={isMultiSelectMode}
         multiSelectedNodeIds={multiSelectedNodeIds}
+        isLLMAnalyzing={isSendingLLM}
         onDeleteNote={async (noteId: number, title: string) => {
           const confirmed = await useConfirmStore.getState().showConfirm(`'${title}' 노트를 정말 삭제하시겠습니까?`);
           if (confirmed) {
@@ -1225,6 +1235,7 @@ const WorkspacePage = () => {
                   focusEvent={focusEvent}
                   isMultiSelectMode={isMultiSelectMode}
                   multiSelectedNodeIds={multiSelectedNodeIds}
+                  isLLMAnalyzing={isSendingLLM}
                   setIsMultiSelectMode={setIsMultiSelectMode}
                   setMultiSelectedNodeIds={setMultiSelectedNodeIds}
                 />
@@ -1253,6 +1264,7 @@ const WorkspacePage = () => {
                     const nextVis = currentVis === 'PUBLIC' ? 'PRIVATE' : 'PUBLIC';
                     await updateNoteVisibilityMutation.mutateAsync({ noteId, visibility: nextVis });
                   }}
+                  isLLMAnalyzing={isSendingLLM}
                 />
               )}
             </div>
@@ -1303,6 +1315,8 @@ const WorkspacePage = () => {
               setMultiSelectedNodeIds([]);
               setIsMultiSelectMode(false);
             }}
+            isSending={isSendingLLM}
+            setIsSending={setIsSendingLLM}
             editorMode={editorMode}
             editorWidth={520} // 기본값 유지, 필요 시 상태 연동 가능
           />
@@ -1315,6 +1329,7 @@ const WorkspacePage = () => {
             note={activeNoteDraft}
             isDirty={isModified || (isNewNote && (activeNoteDraft?.title.trim() !== '' || activeNoteDraft?.content.trim() !== ''))}
             isReadOnly={isReadOnlyNote}
+            isLLMAnalyzing={isSendingLLM}
             onUpdateDraft={handleUpdateDraft}
             onSaveNote={handleSaveNote}
             onDeleteNote={handleDeleteNote}
