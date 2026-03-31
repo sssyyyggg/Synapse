@@ -84,7 +84,7 @@ const WorkspacePage = () => {
       const found = cat.notes.find((n: any) => Number(n.noteId) === targetId);
       if (found) return found.title || '새 노트';
     }
-    return 'Loading...';
+    return '로딩 중...';
   };
 
   const getNoteCategoryId = (noteId: string): number | null => {
@@ -233,7 +233,7 @@ const WorkspacePage = () => {
 
 
   const tabs = [
-    { id: 'graph', label: 'Graph' },
+    { id: 'graph', label: '워크스페이스' },
     ...openNoteIds.map(id => {
       const title = getNoteTitle(id);
       return { id, label: title.length > 10 ? title.substring(0, 10) + '...' : title };

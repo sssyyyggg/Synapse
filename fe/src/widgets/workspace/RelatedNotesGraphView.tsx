@@ -757,7 +757,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
       {loading && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0f172a]/80 backdrop-blur-sm">
           <div className="text-cyan-400 text-[26px] font-bold animate-pulse tracking-widest">
-            CALCULATING BIGBANG...
+            빅뱅 계산 중...
           </div>
         </div>
       )}
@@ -775,7 +775,9 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
             className="w-auto h-12 px-4 rounded-full border border-slate-400/50 bg-[#0f172a]/80 flex items-center justify-center hover:bg-[#1e293b] transition-all group"
             title="선택 해제"
           >
+            <span className="text-slate-300 font-bold text-sm">다중 선택 취소</span>
             <span className="text-slate-300 font-bold text-[22px]">CANCEL MULTIPLE SELECT</span>
+
           </button>
         )}
       </div>
@@ -787,7 +789,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
             disabled={isAppending}
             className={`px-8 py-3 rounded-full border ${isAppending ? 'bg-slate-700 border-slate-500' : 'bg-[#0f172a]/90 border-cyan-400 shadow-[0_0_15px_rgba(34,211,238,0.4)] hover:bg-[#1e293b] hover:shadow-[0_0_25px_rgba(34,211,238,0.6)]'} text-cyan-300 font-bold tracking-wide transition-all`}
           >
-            {isAppending ? 'APPENDING...' : `APPEND ${multiSelectedNodeIds.length} NOTES TO WORKSPACE`}
+            {isAppending ? '추가 중...' : `노트 ${multiSelectedNodeIds.length}개를 내 워크스페이스에 추가`}
           </button>
         </div>
       )}

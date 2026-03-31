@@ -351,14 +351,14 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
         <div className="flex justify-between items-center p-4 border-b border-gray-100 text-gray-400">
           <div className="flex space-x-2">
             {!isFull && (
-              <button onClick={handleClose} className="p-1 hover:text-gray-700 hover:bg-gray-100 rounded transition-colors" title="Close Editor">
+              <button onClick={handleClose} className="p-1 hover:text-gray-700 hover:bg-gray-100 rounded transition-colors" title="에디터 닫기">
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 5l7 7-7 7M5 5l7 7-7 7" /></svg>
               </button>
             )}
             <button
               onClick={onToggleFullWidth}
               className="p-1 hover:text-blue-400 hover:bg-white/10 rounded transition-all duration-300"
-              title={isFull ? 'Collapse Editor' : 'Expand Editor'}
+              title={isFull ? '에디터 축소' : '에디터 확장'}
             >
               {isFull ? (
                 /* Collapse Icon (Symmetric version) */
@@ -381,7 +381,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
               <button
               onClick={() => onSaveNote(note.noteId, localTitle, localContent)}
                 className="px-3 py-1.5 bg-blue-500/20 hover:bg-blue-500/40 text-blue-400 border border-blue-500/50 rounded shadow-[0_0_15px_rgba(59,130,246,0.2)] transition-all text-xs font-semibold flex items-center"
-                title="Save Changes"
+                title="변경사항 저장"
               >
                 <svg className="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
                 저장하기
@@ -398,7 +398,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                 }}
                 disabled={isLLMAnalyzing}
                 className={`p-1.5 rounded transition-colors ${isLLMAnalyzing ? 'opacity-30 cursor-not-allowed text-slate-500' : 'hover:text-red-400 hover:bg-white/10 text-gray-400'}`}
-                title={isLLMAnalyzing ? "AI 분석 중에는 삭제할 수 없습니다" : "Delete Note"}
+                title={isLLMAnalyzing ? "AI 분석 중에는 삭제할 수 없습니다" : "노트 삭제"}
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
               </button>
@@ -467,7 +467,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                             onClick={() => setIsCategoryPickerOpen(!isCategoryPickerOpen)}
                             className="text-[10px] font-bold text-slate-500 hover:text-slate-300 transition-colors uppercase tracking-widest border border-dashed border-white/10 px-1.5 py-0.5 rounded bg-white/5"
                           >
-                            + ADD FOLDER
+                            + 폴더 추가
                           </button>
                         ) : (
                           <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest px-1.5 py-0.5">
@@ -480,7 +480,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                         <>
                           <div className="fixed inset-0 z-[100]" onClick={() => setIsCategoryPickerOpen(false)} />
                           <div className="absolute top-full left-0 mt-2 w-56 bg-slate-900 border border-white/10 rounded-lg shadow-2xl z-[110] py-2 animate-in fade-in slide-in-from-top-1 duration-200 backdrop-blur-xl">
-                            <div className="px-3 py-1.5 text-[9px] font-bold text-slate-500 uppercase tracking-widest border-b border-white/5 mb-1">Folder Operations</div>
+                            <div className="px-3 py-1.5 text-[9px] font-bold text-slate-500 uppercase tracking-widest border-b border-white/5 mb-1">폴더 작업</div>
                             <div className="px-3 py-2 border-b border-white/5 mb-2">
                               <div className="flex items-center space-x-1.5">
                                 <div className="flex flex-col w-full">
@@ -549,7 +549,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                             ? 'bg-yellow-500/20 text-yellow-400 shadow-[0_0_10px_rgba(234,179,8,0.2)]'
                             : 'text-slate-500 hover:text-slate-300'}`}
                         >
-                          PRIVATE
+                          비공개
                         </button>
                         <button
                           onClick={() => !isReadOnly && handleUpdateVisibility('PUBLIC')}
@@ -557,7 +557,7 @@ const WorkspaceEditorView: React.FC<WorkspaceEditorViewProps> = ({ mode, onToggl
                             ? 'bg-blue-500/20 text-blue-400 shadow-[0_0_10px_rgba(59,130,246,0.2)]'
                             : 'text-slate-500 hover:text-slate-300'}`}
                         >
-                          PUBLIC
+                          공개
                         </button>
                       </div>
                     </div>

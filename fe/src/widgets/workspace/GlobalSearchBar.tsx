@@ -55,8 +55,8 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
   }, [isExpanded]);
 
   return (
-    <div 
-      ref={containerRef} 
+    <div
+      ref={containerRef}
       onMouseDown={(e) => e.stopPropagation()}
       className="absolute top-24 left-1/2 -translate-x-1/2 z-[100] w-full max-w-4xl px-6 flex justify-center select-none"
     >
@@ -67,7 +67,7 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
           className="flex items-center space-x-3 bg-[#0f172a]/70 backdrop-blur-md rounded-full px-8 py-3.5 hover:bg-[#1e293b]/90 transition-all shadow-[0_8px_32px_rgba(0,0,0,0.5)] group outline-none ring-0 border border-white/5"
         >
           <div className="flex items-center px-2 py-0.5 rounded-full bg-blue-500/15 border border-blue-500/30 mr-2">
-            <span className="text-[14px] font-bold text-blue-400 uppercase tracking-widest">Public</span>
+            <span className="text-[14px] font-bold text-blue-400 uppercase tracking-widest">공개</span>
           </div>
           <FiSearch className="w-6 h-6 text-slate-400 group-hover:text-blue-400 transition-colors" />
           <span className="text-[24px] text-slate-300 font-medium group-hover:text-white tracking-wide">시스템 전체 검색</span>
@@ -81,7 +81,7 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
             ${isOpen ? 'ring-2 ring-blue-500/30 bg-[#000000]' : 'hover:bg-[#161b22]'}
           `}>
             <div className="flex items-center px-3 py-1 rounded-l-full bg-blue-500/20 mr-4 -ml-6">
-              <span className="text-[14px] font-bold text-blue-400 uppercase tracking-[0.2em] leading-none">Public</span>
+              <span className="text-[14px] font-bold text-blue-400 uppercase tracking-[0.2em] leading-none">공개</span>
             </div>
             <FiSearch className={`w-7 h-7 shrink-0 transition-colors ${isOpen ? 'text-blue-400' : 'text-slate-400'}`} />
             <input
@@ -136,8 +136,8 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
               ) : results.length > 0 ? (
                 <div className="py-2">
                   <div className="px-6 py-4 text-[16px] uppercase tracking-[0.25em] font-bold text-slate-500 border-b border-white/5 mb-1 flex justify-between">
-                    <span>공용 탐색 결과</span>
-                    <span className="text-blue-500/80">{data?.data?.totalElements} hits</span>
+                    <span>공개 노트 결과</span>
+                    <span className="text-blue-500/80">{data?.data?.totalElements}개 결과</span>
                   </div>
                   {results.map((note: NoteResponse) => (
                     <button
@@ -163,7 +163,7 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
                             }}
                             className="px-2 py-0.5 rounded-full border border-cyan-400 text-[13px] text-cyan-300 font-bold hover:bg-cyan-400/20 transition-all opacity-0 group-hover:opacity-100"
                           >
-                            APPEND 1 NOTES
+                            노트 1개 추가
                           </button>
                           <span className="text-[16px] bg-white/5 px-2 py-0.5 rounded text-slate-500 group-hover:bg-blue-500/20 group-hover:text-blue-400 transition-all">
                             {note.authorNickname || '익명'}
@@ -176,7 +176,7 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
                     </button>
                   ))}
                   <div className="p-3 bg-white/5 text-center">
-                    <span className="text-[13px] text-slate-500 uppercase tracking-widest">End of Search Results</span>
+                    <span className="text-[13px] text-slate-500 uppercase tracking-widest">검색 결과 끝</span>
                   </div>
                 </div>
               ) : debouncedKeyword ? (
