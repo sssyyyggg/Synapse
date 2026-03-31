@@ -462,7 +462,7 @@ const LandingPage = () => {
                     <div className="w-full border-t border-slate-700/50"></div>
                   </div>
                   <div className="relative flex justify-center text-sm">
-                    <span className="px-2 bg-transparent text-slate-500 text-[9px] uppercase tracking-[0.2em]">Or authenticate via</span>
+                    <span className="px-2 bg-[#0a0f18] text-slate-500 text-[9px] uppercase tracking-[0.2em]">Or authenticate via</span>
                   </div>
                 </div>
 
@@ -474,7 +474,7 @@ const LandingPage = () => {
                       const baseUrl = import.meta.env.VITE_API_URL || 'https://j14a203.p.ssafy.io';
                       window.location.href = `${baseUrl}/oauth2/authorization/kakao`;
                     }}
-                    className="w-full flex items-center justify-center gap-2 bg-[#FEE500]/80 text-black/90 rounded py-2 text-xs font-bold hover:bg-[#ffeb3b] transition-all backdrop-blur-sm"
+                    className="w-full flex items-center justify-center gap-2 bg-[#ffeb3b] text-black/90 rounded py-2 pr-2 text-xs font-bold hover:brightness-105 transition-all backdrop-blur-sm"
                   >
                     <img src="https://upload.wikimedia.org/wikipedia/commons/e/e3/KakaoTalk_logo.svg" alt="Kakao" className="w-3 h-3 opacity-90" />
                     KAKAO
@@ -485,7 +485,7 @@ const LandingPage = () => {
                       const baseUrl = import.meta.env.VITE_API_URL || 'https://j14a203.p.ssafy.io';
                       window.location.href = `${baseUrl}/oauth2/authorization/google`;
                     }}
-                    className="w-full flex items-center justify-center gap-2 bg-white/10 border border-white/10 text-white rounded py-2 text-xs font-bold hover:bg-white/20 transition-all backdrop-blur-sm"
+                    className="w-full flex items-center justify-center gap-2 bg-white/10 border border-white/10 text-white rounded py-2 pr-2 text-xs font-bold hover:bg-white/20 transition-all backdrop-blur-sm"
                   >
                     <svg className="w-3 h-3" viewBox="0 0 24 24">
                       <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
