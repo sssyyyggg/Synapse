@@ -37,7 +37,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
         
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-[#1e293b]/50">
-          <h2 className="text-xl font-bold text-slate-200 tracking-wide flex items-center gap-2">
+          <h2 className="text-[26px] font-bold text-slate-200 tracking-wide flex items-center gap-2">
             <svg className="w-5 h-5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
             </svg>
@@ -54,8 +54,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
           {/* 💡 Setting 1: 시각 효과 토글 */}
           <div className="flex items-center justify-between">
             <div>
-              <label className="text-[17px] font-semibold text-slate-300">시각 효과 (Glow)</label>
-              <p className="text-[15px] text-slate-500 leading-tight mt-1">
+              <label className="text-[22px] font-semibold text-slate-300">시각 효과 (Glow)</label>
+              <p className="text-[20px] text-slate-500 leading-tight mt-1">
                 버벅거림이 심할 경우 효과를 끄면 쾌적해집니다.
               </p>
             </div>
@@ -70,8 +70,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
           {/* 💡 추가된 설정: 선 밝기 조절 */}
           <div className="space-y-3">
             <div className="flex justify-between items-end">
-              <label className="text-[17px] font-semibold text-slate-300">선 밝기 (Opacity)</label>
-              <span className="text-[15px] font-mono text-purple-400 bg-purple-950/50 px-2 py-0.5 rounded border border-purple-900/50">
+              <label className="text-[22px] font-semibold text-slate-300">선 밝기 (Opacity)</label>
+              <span className="text-[20px] font-mono text-purple-400 bg-purple-950/50 px-2 py-0.5 rounded border border-purple-900/50">
                 {Math.round(localLinkOpacity * 100)}%
               </span>
             </div>
@@ -84,7 +84,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
               onChange={(e) => setLocalLinkOpacity(Number(e.target.value))}
               className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-purple-400"
             />
-            <div className="flex justify-between text-[13px] text-slate-500 font-medium">
+            <div className="flex justify-between text-[17px] text-slate-500 font-medium">
               <span>투명하게</span>
               <span>진하게</span>
             </div>
@@ -93,8 +93,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
           {/* 💡 Setting 2: Repulsion Strength (척력) */}
           <div className="space-y-3">
             <div className="flex justify-between items-end">
-              <label className="text-[17px] font-semibold text-slate-300">별들의 거리 (척력)</label>
-              <span className="text-[15px] font-mono text-cyan-400 bg-cyan-950/50 px-2 py-0.5 rounded border border-cyan-900/50">
+              <label className="text-[22px] font-semibold text-slate-300">별들의 거리 (척력)</label>
+              <span className="text-[20px] font-mono text-cyan-400 bg-cyan-950/50 px-2 py-0.5 rounded border border-cyan-900/50">
                 {Math.abs(localRepulsion)}
               </span>
             </div>
@@ -107,7 +107,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
               onChange={(e) => setLocalRepulsion(-Number(e.target.value))} // 저장할 땐 마이너스로
               className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-400"
             />
-            <div className="flex justify-between text-[13px] text-slate-500 font-medium">
+            <div className="flex justify-between text-[17px] text-slate-500 font-medium">
               <span>약하게 (모임)</span>
               <span>강하게 (퍼짐)</span>
             </div>

@@ -432,11 +432,11 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
 
         centerGroup.append('text')
           .attr('class', 'core-title')
-          .attr('dy', 50)
+          .attr('dy', 60)
           .attr('text-anchor', 'middle')
           .text(d => d.title.length > 15 ? d.title.substring(0, 15) + '...' : d.title)
           .attr('fill', '#ffffff')
-          .attr('font-size', '18px')
+          .attr('font-size', '23px')
           .attr('font-weight', '700')
           .attr('letter-spacing', '1px')
           .style('transition', 'opacity 0.2s ease-in-out');
@@ -469,11 +469,11 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
 
         publicGroup.append('text')
           .attr('class', 'public-title')
-          .attr('dy', 40)
+          .attr('dy', 48)
           .attr('text-anchor', 'middle')
           .text(d => d.title.length > 15 ? d.title.substring(0, 15) + '...' : d.title)
           .attr('fill', '#cbd5e1')
-          .attr('font-size', '16px')
+          .attr('font-size', '21px')
           .attr('font-weight', '600')
           .attr('letter-spacing', '0.5px')
           .style('opacity', 0)
@@ -720,8 +720,8 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
           ref={planetWrapperRef}
           className="absolute pointer-events-auto origin-center z-20"
           style={{
-            width: '50px',
-            height: '50px',
+            width: '65px',
+            height: '65px',
             transform: `scale(${transformRef.current.k})`,
           }}
         >
@@ -741,14 +741,14 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
                 if (onNoteSelect) onNoteSelect(selectedNodeId, selectedNodeTitle);
               }}
             >
-              <span className="text-[16px]">📝</span>
+              <span className="text-[21px]">📝</span>
             </button>
             <button
               className="w-10 h-10 bg-[#0f172a] border border-slate-500 shadow-[0_0_15px_rgba(0,0,0,0.5)] rounded-full flex items-center justify-center hover:bg-slate-800 hover:border-blue-400 hover:scale-110 transition-all text-slate-200"
               title="다중 선택"
               onClick={() => setIsMultiSelectMode(true)}
             >
-              <span className="text-[16px]">☑️</span>
+              <span className="text-[21px]">☑️</span>
             </button>
           </Planet>
         </div>
@@ -756,7 +756,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
 
       {loading && (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0f172a]/80 backdrop-blur-sm">
-          <div className="text-cyan-400 text-xl font-bold animate-pulse tracking-widest">
+          <div className="text-cyan-400 text-[26px] font-bold animate-pulse tracking-widest">
             CALCULATING BIGBANG...
           </div>
         </div>
@@ -775,7 +775,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
             className="w-auto h-12 px-4 rounded-full border border-slate-400/50 bg-[#0f172a]/80 flex items-center justify-center hover:bg-[#1e293b] transition-all group"
             title="선택 해제"
           >
-            <span className="text-slate-300 font-bold text-[17px]">CANCEL MULTIPLE SELECT</span>
+            <span className="text-slate-300 font-bold text-[22px]">CANCEL MULTIPLE SELECT</span>
           </button>
         )}
       </div>

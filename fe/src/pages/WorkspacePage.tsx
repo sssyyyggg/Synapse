@@ -1263,7 +1263,7 @@ const WorkspacePage = () => {
             <div className="absolute top-4 left-4 z-20 pointer-events-none">
               <div className="pointer-events-auto flex items-center gap-3 rounded-[18px] border border-cyan-400/20 bg-[#07111f]/88 px-3.5 py-2.5 shadow-[0_10px_24px_rgba(2,12,27,0.34)] backdrop-blur-md">
                 <div className="pr-1">
-                  <p className="text-[15px] font-semibold tracking-[-0.03em] text-cyan-100 sm:text-base">
+                  <p className="text-[20px] font-semibold tracking-[-0.03em] text-cyan-100 sm:text-base">
                     연관 노트 탐색
                   </p>
                 </div>
@@ -1271,7 +1271,7 @@ const WorkspacePage = () => {
                   <button
                     type="button"
                     onClick={closeRelatedGraph}
-                    className="rounded-full border border-cyan-400/45 bg-cyan-400/10 px-3.5 py-1.5 text-[13px] font-semibold tracking-[-0.02em] text-cyan-50 shadow-[inset_0_0_0_1px_rgba(125,211,252,0.1)] transition hover:border-cyan-300 hover:bg-cyan-400/16"
+                    className="rounded-full border border-cyan-400/45 bg-cyan-400/10 px-3.5 py-1.5 text-[17px] font-semibold tracking-[-0.02em] text-cyan-50 shadow-[inset_0_0_0_1px_rgba(125,211,252,0.1)] transition hover:border-cyan-300 hover:bg-cyan-400/16"
                   >
                     내 워크스페이스로
                   </button>

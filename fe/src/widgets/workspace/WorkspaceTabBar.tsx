@@ -19,7 +19,7 @@ const WorkspaceTabBar: React.FC<WorkspaceTabBarProps> = ({ tabs, activeTab, onTa
         <div
           key={tab.id}
           onClick={() => onTabSelect(tab.id)}
-          className={`flex items-center justify-between px-5 py-2 text-[15px] cursor-pointer rounded-t-lg transition-all border border-b-0 min-w-[120px] ${
+          className={`flex items-center justify-between px-5 py-2 text-[20px] cursor-pointer rounded-t-lg transition-all border border-b-0 min-w-[120px] ${
             activeTab === tab.id
               ? 'bg-gradient-to-b from-[#1e293b] to-transparent text-blue-300 font-semibold border-[#334155] shadow-[0_-4px_15px_rgba(59,130,246,0.15)] relative z-10'
               : 'bg-transparent text-slate-500 border-transparent hover:text-slate-300 hover:bg-[#1e293b]/50 translate-y-[1px]'

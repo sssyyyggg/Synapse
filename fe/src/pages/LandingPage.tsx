@@ -204,7 +204,7 @@ const LandingPage = () => {
       </div>
 
       <div className={`absolute top-1/4 text-center z-10 w-full pointer-events-none transition-opacity duration-500 ${animationStage === 'idle' || animationStage === 'closing' ? 'opacity-100' : 'opacity-0'}`}>
-        <h2 className="text-xl font-medium tracking-[0.2em] mb-2 text-blue-300">Project</h2>
+        <h2 className="text-[26px] font-medium tracking-[0.2em] mb-2 text-blue-300">Project</h2>
         <h1 className={`text-6xl font-black tracking-[0.4em] text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-indigo-600 ${animationStage === 'idle' || animationStage === 'closing' ? 'drop-shadow-[0_0_15px_rgba(56,189,248,0.5)]' : 'drop-shadow-none'}`}>
           SYNAPSE
         </h1>
@@ -226,7 +226,7 @@ const LandingPage = () => {
         {/* Initial Connect Button (Right Side) */}
         {!showModalForm && (
           <div className={`w-[360px] flex flex-col items-center justify-center mr-10 animate-fade-in transition-opacity duration-300 pointer-events-auto ${animationStage === 'idle' || animationStage === 'closing' ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}>
-            <p className="text-slate-400 text-[17px] mb-4 tracking-widest uppercase">System Online</p>
+            <p className="text-slate-400 text-[22px] mb-4 tracking-widest uppercase">System Online</p>
             <button
               onClick={handleConnectClick}
               className="px-8 py-4 bg-blue-900/60 border border-blue-500/50 rounded-full text-blue-300 font-bold tracking-[0.2em] hover:bg-blue-600/50 hover:text-white hover:scale-105 transition-all shadow-[0_0_30px_rgba(56,189,248,0.2)] hover:shadow-[0_0_50px_rgba(56,189,248,0.6)]"
@@ -345,20 +345,20 @@ const LandingPage = () => {
             </button>
 
             <div className="mb-6 text-center">
-              <h3 className="text-xl font-bold text-white tracking-widest uppercase drop-shadow-[0_0_8px_rgba(255,255,255,0.8)]">
+              <h3 className="text-[26px] font-bold text-white tracking-widest uppercase drop-shadow-[0_0_8px_rgba(255,255,255,0.8)]">
                 {isForgotPassword ? 'Reset Password' : isLogin ? 'Sign In' : 'Sign Up'}
               </h3>
               <div className="w-12 h-1 bg-blue-500 mx-auto mt-2 rounded shadow-[0_0_10px_rgba(56,189,248,0.8)]"></div>
             </div>
 
             {error && (
-              <div className="mb-4 text-[15px] text-red-300 bg-red-900/30 border border-red-500/50 p-2 rounded break-keep text-center">
+              <div className="mb-4 text-[20px] text-red-300 bg-red-900/30 border border-red-500/50 p-2 rounded break-keep text-center">
                 {error}
               </div>
             )}
 
             {passwordResetSuccess && (
-              <div className="mb-4 text-[15px] text-blue-300 bg-blue-900/30 border border-blue-500/50 p-2 rounded break-keep text-center">
+              <div className="mb-4 text-[20px] text-blue-300 bg-blue-900/30 border border-blue-500/50 p-2 rounded break-keep text-center">
                 {passwordResetSuccess}
               </div>
             )}
@@ -367,13 +367,13 @@ const LandingPage = () => {
               /* Forgot Password Form */
               <form onSubmit={handleForgotPassword} className="space-y-4">
                 <div>
-                  <label className="block text-[13px] font-bold text-blue-300 tracking-widest uppercase mb-1">Email</label>
+                  <label className="block text-[17px] font-bold text-blue-300 tracking-widest uppercase mb-1">Email</label>
                   <input
                     type="email"
                     value={forgotPasswordEmail}
                     onChange={(e) => setForgotPasswordEmail(e.target.value)}
                     placeholder="name@example.com"
-                    className="w-full bg-[#0a0f18] border border-slate-600/50 rounded px-3 py-2 text-[17px] focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600"
+                    className="w-full bg-[#0a0f18] border border-slate-600/50 rounded px-3 py-2 text-[22px] focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600"
                     required
                     disabled={isPasswordResetRequesting}
                   />
@@ -381,13 +381,13 @@ const LandingPage = () => {
                 <button
                   type="submit"
                   disabled={isPasswordResetRequesting}
-                  className="w-full bg-blue-600 text-white rounded py-2 text-[17px] font-bold tracking-widest hover:bg-blue-500 transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full bg-blue-600 text-white rounded py-2 text-[22px] font-bold tracking-widest hover:bg-blue-500 transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isPasswordResetRequesting ? 'REQUESTING...' : 'SEND RESET LINK'}
                 </button>
                 <div className="text-center mt-3">
                   <span
-                    className="text-[13px] font-bold text-blue-400 cursor-pointer hover:text-blue-300 transition-colors uppercase tracking-widest"
+                    className="text-[17px] font-bold text-blue-400 cursor-pointer hover:text-blue-300 transition-colors uppercase tracking-widest"
                     onClick={() => {
                       setIsForgotPassword(false);
                       setIsLogin(true);
@@ -403,25 +403,25 @@ const LandingPage = () => {
               /* Login Form */
               <form onSubmit={handleLogin} className="space-y-4">
                 <div>
-                  <label className="block text-[13px] font-bold text-blue-300 tracking-widest uppercase mb-1">Email</label>
+                  <label className="block text-[17px] font-bold text-blue-300 tracking-widest uppercase mb-1">Email</label>
                   <input
                     type="email"
                     value={loginEmail}
                     onChange={(e) => setLoginEmail(e.target.value)}
                     placeholder="name@example.com"
-                    className="w-full bg-[#0a0f18] border border-slate-600/50 rounded px-3 py-2 text-[17px] focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600"
+                    className="w-full bg-[#0a0f18] border border-slate-600/50 rounded px-3 py-2 text-[22px] focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600"
                     required
                     disabled={isLoggingIn}
                   />
                 </div>
                 <div>
-                  <label className="block text-[13px] font-bold text-blue-300 tracking-widest uppercase mb-1">Password</label>
+                  <label className="block text-[17px] font-bold text-blue-300 tracking-widest uppercase mb-1">Password</label>
                   <input
                     type="password"
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full bg-[#0a0f18] border border-slate-600/50 rounded px-3 py-2 text-[17px] focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600"
+                    className="w-full bg-[#0a0f18] border border-slate-600/50 rounded px-3 py-2 text-[22px] focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600"
                     required
                     disabled={isLoggingIn}
                   />
@@ -429,14 +429,14 @@ const LandingPage = () => {
                 <button
                   type="submit"
                   disabled={isLoggingIn}
-                  className="w-full bg-blue-600 text-white rounded py-2 text-[17px] font-bold tracking-widest hover:bg-blue-500 transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full bg-blue-600 text-white rounded py-2 text-[22px] font-bold tracking-widest hover:bg-blue-500 transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] mt-2 disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {isLoggingIn ? 'AUTHENTICATING...' : 'ACCESS'}
                 </button>
 
                 <div className="flex justify-between items-center mt-3 px-1">
                   <div
-                    className="text-[13px] text-slate-400 hover:text-white transition-colors cursor-pointer uppercase tracking-wider"
+                    className="text-[17px] text-slate-400 hover:text-white transition-colors cursor-pointer uppercase tracking-wider"
                     onClick={() => {
                       setIsForgotPassword(true);
                       setError('');
@@ -446,7 +446,7 @@ const LandingPage = () => {
                     Forgot password?
                   </div>
                   <div
-                    className="text-[13px] font-bold text-blue-400 cursor-pointer hover:text-blue-300 transition-colors tracking-widest uppercase"
+                    className="text-[17px] font-bold text-blue-400 cursor-pointer hover:text-blue-300 transition-colors tracking-widest uppercase"
                     onClick={() => {
                       setIsLogin(false);
                       setError('');
@@ -461,8 +461,8 @@ const LandingPage = () => {
                   <div className="absolute inset-0 flex items-center">
                     <div className="w-full border-t border-slate-700/50"></div>
                   </div>
-                  <div className="relative flex justify-center text-[17px]">
-                    <span className="px-2 bg-[#0a0f18] text-slate-500 text-[11px] uppercase tracking-[0.2em]">Or authenticate via</span>
+                  <div className="relative flex justify-center text-[22px]">
+                    <span className="px-2 bg-[#0a0f18] text-slate-500 text-[14px] uppercase tracking-[0.2em]">Or authenticate via</span>
                   </div>
                 </div>
 
@@ -474,7 +474,7 @@ const LandingPage = () => {
                       const baseUrl = import.meta.env.VITE_API_URL || 'https://j14a203.p.ssafy.io';
                       window.location.href = `${baseUrl}/oauth2/authorization/kakao`;
                     }}
-                    className="w-full flex items-center justify-center gap-2 bg-[#ffeb3b] text-black/90 rounded py-2 pr-2 text-[15px] font-bold hover:brightness-105 transition-all backdrop-blur-sm"
+                    className="w-full flex items-center justify-center gap-2 bg-[#ffeb3b] text-black/90 rounded py-2 pr-2 text-[20px] font-bold hover:brightness-105 transition-all backdrop-blur-sm"
                   >
                     <img src="https://upload.wikimedia.org/wikipedia/commons/e/e3/KakaoTalk_logo.svg" alt="Kakao" className="w-3 h-3 opacity-90" />
                     KAKAO
@@ -485,7 +485,7 @@ const LandingPage = () => {
                       const baseUrl = import.meta.env.VITE_API_URL || 'https://j14a203.p.ssafy.io';
                       window.location.href = `${baseUrl}/oauth2/authorization/google`;
                     }}
-                    className="w-full flex items-center justify-center gap-2 bg-white/10 border border-white/10 text-white rounded py-2 pr-2 text-[15px] font-bold hover:bg-white/20 transition-all backdrop-blur-sm"
+                    className="w-full flex items-center justify-center gap-2 bg-white/10 border border-white/10 text-white rounded py-2 pr-2 text-[20px] font-bold hover:bg-white/20 transition-all backdrop-blur-sm"
                   >
                     <svg className="w-3 h-3" viewBox="0 0 24 24">
                       <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4" />
@@ -501,7 +501,7 @@ const LandingPage = () => {
               /* Sign Up Form */
               <form onSubmit={handleSignUp} className="space-y-3">
                 <div>
-                  <label className="block text-[13px] font-bold text-blue-300 tracking-widest uppercase mb-1">Email</label>
+                  <label className="block text-[17px] font-bold text-blue-300 tracking-widest uppercase mb-1">Email</label>
                   <div className="flex gap-2">
                     <input
                       type="email"
@@ -511,26 +511,26 @@ const LandingPage = () => {
                         if (isEmailAvailable !== null) setIsEmailAvailable(null);
                       }}
                       placeholder="name@example.com"
-                      className="flex-1 bg-[#0a0f18]/80 border border-slate-600/50 rounded px-3 py-2 text-[17px] focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600 backdrop-blur-sm"
+                      className="flex-1 bg-[#0a0f18]/80 border border-slate-600/50 rounded px-3 py-2 text-[22px] focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400 text-slate-200 transition-colors placeholder-slate-600 backdrop-blur-sm"
                       required
                     />
                     <button
                       type="button"
                       onClick={handleCheckEmail}
                       disabled={isCheckingEmail || !email}
-                      className="bg-blue-600/90 text-white rounded px-3 py-2 text-[15px] font-bold tracking-widest hover:bg-blue-500 transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] backdrop-blur-sm disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                      className="bg-blue-600/90 text-white rounded px-3 py-2 text-[20px] font-bold tracking-widest hover:bg-blue-500 transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] backdrop-blur-sm disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                     >
                       {isCheckingEmail ? 'CHECKING...' : 'CHECK'}
                     </button>
                   </div>
                   {isEmailAvailable !== null && email === checkedEmail && (
-                    <div className={`mt-1 text-[13px] font-medium ${isEmailAvailable ? 'text-green-400' : 'text-red-400'}`}>
+                    <div className={`mt-1 text-[17px] font-medium ${isEmailAvailable ? 'text-green-400' : 'text-red-400'}`}>
                       {isEmailAvailable ? '사용 가능한 이메일입니다.' : '이미 사용 중이거나 사용할 수 없는 이메일입니다.'}
                     </div>
                   )}
                 </div>
                 <div>
-                  <label className="block text-[13px] font-bold text-blue-300 tracking-widest uppercase mb-1">Nickname</label>
+                  <label className="block text-[17px] font-bold text-blue-300 tracking-widest uppercase mb-1">Nickname</label>
                   <input
                     type="text"
                     value={nickname}
@@ -538,17 +538,17 @@ const LandingPage = () => {
                     placeholder="2~20자"
                     minLength={2}
                     maxLength={20}
-                    className={`w-full bg-[#0a0f18]/80 border rounded px-3 py-2 text-[17px] focus:outline-none transition-all text-slate-200 placeholder-slate-600 backdrop-blur-sm ${nickname.length >= 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600/50 focus:border-blue-400 focus:ring-1 focus:ring-blue-400'}`}
+                    className={`w-full bg-[#0a0f18]/80 border rounded px-3 py-2 text-[22px] focus:outline-none transition-all text-slate-200 placeholder-slate-600 backdrop-blur-sm ${nickname.length >= 20 ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600/50 focus:border-blue-400 focus:ring-1 focus:ring-blue-400'}`}
                     required
                   />
                   {nickname.length >= 20 && (
-                    <div className="mt-1 text-[13px] text-red-400 font-medium">
+                    <div className="mt-1 text-[17px] text-red-400 font-medium">
                       닉네임은 최대 20자까지 가능합니다. ({nickname.length}/20)
                     </div>
                   )}
                 </div>
                 <div>
-                  <label className="block text-[13px] font-bold text-blue-300 tracking-widest uppercase mb-1">Password</label>
+                  <label className="block text-[17px] font-bold text-blue-300 tracking-widest uppercase mb-1">Password</label>
                   <input
                     type="password"
                     value={password}
@@ -556,43 +556,43 @@ const LandingPage = () => {
                     placeholder="8~20자"
                     minLength={8}
                     maxLength={20}
-                    className={`w-full bg-[#0a0f18]/80 border rounded px-3 py-2 text-[17px] focus:outline-none transition-all text-slate-200 placeholder-slate-600 backdrop-blur-sm ${(password.length >= 20 || (password.length > 0 && (password.length < 8 || password.length > 20))) ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600/50 focus:border-blue-400 focus:ring-1 focus:ring-blue-400'}`}
+                    className={`w-full bg-[#0a0f18]/80 border rounded px-3 py-2 text-[22px] focus:outline-none transition-all text-slate-200 placeholder-slate-600 backdrop-blur-sm ${(password.length >= 20 || (password.length > 0 && (password.length < 8 || password.length > 20))) ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600/50 focus:border-blue-400 focus:ring-1 focus:ring-blue-400'}`}
                     required
                   />
                   {password.length >= 20 && (
-                    <div className="mt-1 text-[13px] text-red-400 font-medium">
+                    <div className="mt-1 text-[17px] text-red-400 font-medium">
                       비밀번호는 최대 20자까지 가능합니다. ({password.length}/20)
                     </div>
                   )}
                 </div>
                 <div>
-                  <label className="block text-[13px] font-bold text-blue-300 tracking-widest uppercase mb-1">Confirm Password</label>
+                  <label className="block text-[17px] font-bold text-blue-300 tracking-widest uppercase mb-1">Confirm Password</label>
                   <input
                     type="password"
                     value={passwordConfirm}
                     onChange={(e) => setPasswordConfirm(e.target.value.slice(0, 20))}
                     placeholder="비밀번호 재입력"
                     maxLength={20}
-                    className={`w-full bg-[#0a0f18]/80 border rounded px-3 py-2 text-[17px] focus:outline-none transition-all text-slate-200 placeholder-slate-600 backdrop-blur-sm ${passwordConfirm.length > 0 && password !== passwordConfirm ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600/50 focus:border-blue-400 focus:ring-1 focus:ring-blue-400'}`}
+                    className={`w-full bg-[#0a0f18]/80 border rounded px-3 py-2 text-[22px] focus:outline-none transition-all text-slate-200 placeholder-slate-600 backdrop-blur-sm ${passwordConfirm.length > 0 && password !== passwordConfirm ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-600/50 focus:border-blue-400 focus:ring-1 focus:ring-blue-400'}`}
                     required
                   />
                   {passwordConfirm.length > 0 && password !== passwordConfirm && (
-                    <div className="mt-1 text-[13px] text-red-400 font-medium">
+                    <div className="mt-1 text-[17px] text-red-400 font-medium">
                       비밀번호가 일치하지 않습니다.
                     </div>
                   )}
                 </div>
                 <button
                   type="submit"
-                  className="w-full bg-blue-600/90 text-white rounded py-2 text-[17px] font-bold tracking-widest hover:bg-blue-500 transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] backdrop-blur-sm mt-3"
+                  className="w-full bg-blue-600/90 text-white rounded py-2 text-[22px] font-bold tracking-widest hover:bg-blue-500 transition-all shadow-[0_0_15px_rgba(37,99,235,0.4)] backdrop-blur-sm mt-3"
                 >
                   INITIALIZE ACCOUNT
                 </button>
 
                 <div className="text-center mt-3">
-                  <span className="text-[13px] text-slate-500 uppercase tracking-widest">Already have an account? </span>
+                  <span className="text-[17px] text-slate-500 uppercase tracking-widest">Already have an account? </span>
                   <span
-                    className="text-[13px] font-bold text-blue-400 cursor-pointer hover:text-blue-300 transition-colors uppercase tracking-widest"
+                    className="text-[17px] font-bold text-blue-400 cursor-pointer hover:text-blue-300 transition-colors uppercase tracking-widest"
                     onClick={() => {
                       setIsLogin(true);
                       setError('');
