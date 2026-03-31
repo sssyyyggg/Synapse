@@ -2,17 +2,15 @@ from __future__ import annotations
 
 import numpy as np
 from sklearn.cluster import KMeans
-
+import math
 
 class KMeansService:
     def choose_cluster_count(self, n_notes: int, prev_k: int | None = None) -> int:
         if n_notes <= 1:
             return 1
 
-        if prev_k is not None:
-            return max(1, min(prev_k, n_notes))
-
-        return max(1, min(3, n_notes))
+        k = math.floor(math.sqrt(n_notes)) - 1
+        return max(1, min(k, n_notes))
 
     def fit_kmeans(
         self,
