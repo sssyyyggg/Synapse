@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime
+
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -39,7 +41,11 @@ class EdgeRepository:
             db.add(row)
 
     def create_edge_session(self, db: Session, user_id: int) -> EdgeSession:
-        row = EdgeSession(user_id=user_id, is_active=True)
+        row = EdgeSession(
+            user_id=user_id,
+            created_at=datetime.now(),
+            is_active=True,
+        )
         db.add(row)
         db.flush()
         return row

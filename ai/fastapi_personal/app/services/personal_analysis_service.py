@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime
+
 from sqlalchemy.orm import Session
 
 from app.repositories.batch_repository import BatchRepository
@@ -80,6 +82,57 @@ class PersonalAnalysisService:
 
         return new_session.session_id
 
+    def _recluster_user(
+        self,
+        db: Session,
+        user_id: int,
+        prev_k: int | None = None,
+    ) -> int | None:
+        note_embeddings = self.batch_repo.get_user_note_embeddings(db, user_id)
+        if len(note_embeddings) < 1:
+            return None
+
+        note_ids = [note_id for note_id, _ in note_embeddings]
+        embeddings = [embedding for _, embedding in note_embeddings]
+
+        k = self.kmeans_service.choose_cluster_count(
+            n_notes=len(embeddings),
+            prev_k=prev_k,
+        )
+
+        centroids, labels = self.kmeans_service.fit_kmeans(
+            embeddings=embeddings,
+            k=k,
+            random_state=42,
+        )
+
+        self.batch_repo.deactivate_existing_sessions(db, user_id)
+        new_session = self.batch_repo.create_clustering_session(db, user_id)
+
+        created_clusters = self.batch_repo.create_clusters(
+            db=db,
+            session_id=new_session.session_id,
+            centroids=centroids.tolist(),
+        )
+
+        cluster_idx_to_id = {
+            cluster.cluster_idx: cluster.cluster_id
+            for cluster in created_clusters
+        }
+
+        self.clustering_repo.delete_user_note_cluster_mappings(db, user_id)
+
+        for note_id, label in zip(note_ids, labels):
+            cluster_id = cluster_idx_to_id[int(label)]
+            self.clustering_repo.upsert_note_cluster_mapping(
+                db=db,
+                note_id=note_id,
+                cluster_id=cluster_id,
+                active_session_id=new_session.session_id,
+            )
+
+        return new_session.session_id
+
     @log_execution_time("PersonalAnalysisService.process_embedding_generated")
     def process_embedding_generated(self, db: Session, event: EmbeddingGeneratedEvent) -> dict:
         note = self.note_repo.get_note_by_id(db, event.note_id)
@@ -106,6 +159,25 @@ class PersonalAnalysisService:
                 clustering_session = self.clustering_repo.get_active_session_by_user_id(
                     db, event.user_id
                 )
+        else:
+            stats = self.batch_repo.get_user_clustering_stats(db, event.user_id)
+            cluster_assignment_stats = self.batch_repo.get_user_cluster_assignment_stats(db, event.user_id)
+            should_run, _ = self.batch_repo.should_recluster(
+                stats=stats,
+                now=datetime.now(),
+                cluster_assignment_stats=cluster_assignment_stats,
+            )
+
+            if should_run:
+                rebuilt_session_id = self._recluster_user(
+                    db=db,
+                    user_id=event.user_id,
+                    prev_k=stats.last_session_cluster_count,
+                )
+                if rebuilt_session_id is not None:
+                    clustering_session = self.clustering_repo.get_active_session_by_user_id(
+                        db, event.user_id
+                    )
 
         assigned_cluster_id = None
         assignment_distance = None
@@ -127,6 +199,7 @@ class PersonalAnalysisService:
                     cluster_id=assigned_cluster_id,
                     active_session_id=clustering_session.session_id,
                 )
+                
         with timed_block("process_embedding_generated.edge_filter_mutual_knn"):
             # edge는 항상 user 단위 full rebuild
             all_note_embeddings = self.note_repo.get_user_note_embeddings(db, event.user_id)
@@ -169,7 +242,7 @@ class PersonalAnalysisService:
 
             edge_session_id = new_edge_session.edge_session_id
             selected_edge_count = len(selected_edges)
-            
+
         with timed_block("process_embedding_generated.edge_insert"):
             db.commit()
 
