@@ -117,6 +117,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
       const centerTx = (width / 2) - nodeX * currentK;
       const centerTy = (height / 2) - nodeY * currentK;
 
+      // 💡 [최적화] 사이드바 전환 애니메이션 가동 전 시뮬레이션 즉시 중지 (CPU 점유율 확보)
+      if (simulationRef.current) {
+        simulationRef.current.stop();
+      }
+
       // Hide planet menu instantly so it doesn't distract
       onNodeFocus(null);
 
