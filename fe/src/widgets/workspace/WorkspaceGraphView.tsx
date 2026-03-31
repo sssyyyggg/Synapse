@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as d3 from 'd3';
 import { Planet } from 'react-planet';
+import BigBangTransition from '@/shared/components/BigBangTransition';
 import { useSettingsStore } from '@/shared/store/settingsStore';
 import { getClusterColor } from '@/shared/utils/colorUtils';
 
@@ -46,16 +47,16 @@ interface WorkspaceGraphViewProps {
   setIsMultiSelectMode: (val: boolean) => void;
   setMultiSelectedNodeIds: (ids: string[] | ((prev: string[]) => string[])) => void;
   showOrbitMenu?: boolean;
+  onShowRelated: (noteId: string, x?: number, y?: number, prefetchedData?: any) => void;
   isLLMAnalyzing?: boolean;
-  onBigBangStateChange?: (state: any) => void; // 💡 [최적화] 전역 트랜지션 상태 변경 요청 핸들러
 }
 
 const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
-  nodesData, edgesData = [], onNoteSelect, onOpenEditor,
+  nodesData, edgesData = [], onNoteSelect, onOpenEditor, onShowRelated,
   selectedNodeId, focusEvent, onNodeFocus, onDeleteNode, onToggleVisibility,
   isMultiSelectMode, multiSelectedNodeIds, setIsMultiSelectMode, setMultiSelectedNodeIds,
   showOrbitMenu = false, // 💡 추가됨
-  onBigBangStateChange, isLLMAnalyzing = false
+  isLLMAnalyzing = false
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
@@ -94,6 +95,15 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
   const zoomBehaviorRef = useRef<any>(null);
   const simulationRef = useRef<d3.Simulation<GraphNode, undefined> | null>(null);
 
+  const [bigBangState, setBigBangState] = useState<{
+    phase: 'hidden' | 'gathering' | 'exploding' | 'scattering',
+    x?: number,
+    y?: number,
+    localX?: number,
+    localY?: number,
+    nodeId?: string,
+    prefetchedData?: any
+  }>({ phase: 'hidden' });
 
   const handleShowRelatedClick = (nodeId: string) => {
     if (isLLMAnalyzing) return;
@@ -159,7 +169,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
             .style('opacity', 0);
 
           // Trigger the BigBangTransition gathering phase exactly at the screen center
-          onBigBangStateChange?.({
+          setBigBangState({
             phase: 'gathering',
             x: rect.left + centerX,
             y: rect.top + centerY,
@@ -173,14 +183,14 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
             expandGraph({ baseNoteId: Number(nodeId) }).then(res => {
               if (res.success && res.data && res.data.nodes?.length > 0) {
                 // Success: Explode and pass data
-                onBigBangStateChange?.({ phase: 'exploding', prefetchedData: res.data });
+                setBigBangState(prev => ({ ...prev, phase: 'exploding', prefetchedData: res.data }));
               } else {
                 // Failure: Scatter and return
-                onBigBangStateChange?.({ phase: 'scattering' });
+                setBigBangState(prev => ({ ...prev, phase: 'scattering' }));
                 zoomBehaviorRef.current.scaleExtent([0.1, 2.5]);
               }
             }).catch(() => {
-              onBigBangStateChange?.({ phase: 'scattering' });
+              setBigBangState(prev => ({ ...prev, phase: 'scattering' }));
               zoomBehaviorRef.current.scaleExtent([0.1, 2.5]);
             });
           });
@@ -593,11 +603,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
     // Node Labels
     node.append('text')
       .attr('class', d => `node-text node-text-${d.id}`) // 💡 줌아웃 시 숨기기 위해 클래스 추가
-      .attr('dy', d => d.isCore ? 55 : 28)
+      .attr('dy', d => d.isCore ? 78 : 43)
       .attr('text-anchor', 'middle')
-      .text(d => d.title.length > 10 ? d.title.substring(0, 10) + '...' : d.title)
+      .text(d => d.title.length > 15 ? d.title.substring(0, 15) + '...' : d.title)
       .attr('fill', '#cbd5e1') // slate-300
-      .attr('font-size', d => d.isCore ? '13px' : '11px')
+      .attr('font-size', d => d.isCore ? '23px' : '21px')
       .attr('font-weight', d => d.isCore ? '700' : '400')
       .attr('letter-spacing', '0.5px')
       .style('opacity', transformRef.current.k < 0.6 ? 0 : 1)
@@ -841,8 +851,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
           style={{
             left: 0,
             top: 0,
-            width: '50px',
-            height: '50px',
+            width: '65px',
+            height: '65px',
             transform: `scale(${transformRef.current?.k || 1})`,
             userSelect: 'none',
             WebkitUserDrag: 'none',
@@ -895,7 +905,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
                     }
                   }}
                 >
-                  <span className="text-[16px]">📝</span>
+                  <span className="text-[21px]">📝</span>
                 </button>
 
                 {/* Visibility Toggle (Replaces Info) */}
@@ -932,7 +942,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
                   }}
                   disabled={isPrivate || isLLMAnalyzing}
                 >
-                  <span className="text-[16px]">🌐</span>
+                  <span className="text-[21px]">🌐</span>
                 </button>
 
                 <button
@@ -947,7 +957,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
                   }}
                   disabled={isLLMAnalyzing}
                 >
-                  <span className="text-[16px]">🗑️</span>
+                  <span className="text-[21px]">🗑️</span>
                 </button>
 
                 {/* Multi Select */}
@@ -959,7 +969,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
                     onNodeFocus(null);
                   }}
                 >
-                  <span className="text-[16px]">☑️</span>
+                  <span className="text-[21px]">☑️</span>
                 </button>
               </Planet>
             );
@@ -967,6 +977,23 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
         </div>
       )}
 
+      {/* Big Bang Transition Overlay */}
+      {bigBangState.phase !== 'hidden' && (
+        <BigBangTransition
+          phase={bigBangState.phase}
+          originX={bigBangState.x}
+          originY={bigBangState.y}
+          onAnimationTriggerNavigate={() => {
+            if (bigBangState.nodeId) {
+              onShowRelated(bigBangState.nodeId, bigBangState.localX, bigBangState.localY, bigBangState.prefetchedData);
+              selectedNodeRef.current = null;
+            }
+          }}
+          onAnimationComplete={() => {
+            setBigBangState({ phase: 'hidden' });
+          }}
+        />
+      )}
     </div>
   );
 };

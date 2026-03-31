@@ -7,7 +7,6 @@ import WorkspaceEditorView from '../widgets/workspace/WorkspaceEditorView';
 import RelatedNotesGraphView from '../widgets/workspace/RelatedNotesGraphView';
 import GlobalSearchBar from '../widgets/workspace/GlobalSearchBar';
 import LLMBottomPanel from '../widgets/workspace/LLMBottomPanel';
-import BigBangTransition from '../shared/components/BigBangTransition';
 
 import { getCategoryNotes } from '../shared/api/category';
 import { createNote, getNote, updateNote, deleteNote, deleteNotes, updateNoteVisibility, updateNoteCategory, appendPublicNote, type NoteResponse } from '../shared/api/note';
@@ -35,16 +34,6 @@ const WorkspacePage = () => {
   const [multiSelectedNodeIds, setMultiSelectedNodeIds] = useState<string[]>([]);
   const [relatedNodeState, setRelatedNodeState] = useState<{ id: string, x?: number, y?: number, prefetchedData?: any } | null>(null);
   
-  // 💡 [최적화] 전역 빅뱅 상태 (페이지 전환 중에도 애니메이션 완주를 위해 상위로 이동)
-  const [bigBangState, setBigBangState] = useState<{
-    phase: 'hidden' | 'gathering' | 'exploding' | 'scattering',
-    x?: number,
-    y?: number,
-    localX?: number,
-    localY?: number,
-    nodeId?: string,
-    prefetchedData?: any
-  }>({ phase: 'hidden' });
   const [expandedNodes, setExpandedNodes] = useState<{ core: any, others: any[] } | null>(null);
   const [focusEvent, setFocusEvent] = useState<{ id: string, timestamp: number } | null>(null);
   const [isSendingLLM, setIsSendingLLM] = useState(false);
@@ -1245,7 +1234,7 @@ const WorkspacePage = () => {
                   edgesData={graphEdges} // 💡 엣지 데이터는 graphEdges 그대로 들어갑니다 (type 속성 이미 포함됨)
                   onNoteSelect={handleNoteSelect}
                   onOpenEditor={handleNoteOpen}
-                  onBigBangStateChange={(state: any) => setBigBangState(prev => ({ ...prev, ...state }))}
+                  onShowRelated={handleShowRelatedGraph}
                   selectedNodeId={selectedNodeId}
                   showOrbitMenu={showOrbitMenu}
                   focusEvent={focusEvent}
@@ -1274,7 +1263,7 @@ const WorkspacePage = () => {
             <div className="absolute top-4 left-4 z-20 pointer-events-none">
               <div className="pointer-events-auto flex items-center gap-3 rounded-[18px] border border-cyan-400/20 bg-[#07111f]/88 px-3.5 py-2.5 shadow-[0_10px_24px_rgba(2,12,27,0.34)] backdrop-blur-md">
                 <div className="pr-1">
-                  <p className="text-[15px] font-semibold tracking-[-0.03em] text-cyan-100 sm:text-base">
+                  <p className="text-[20px] font-semibold tracking-[-0.03em] text-cyan-100 sm:text-base">
                     연관 노트 탐색
                   </p>
                 </div>
@@ -1282,7 +1271,7 @@ const WorkspacePage = () => {
                   <button
                     type="button"
                     onClick={closeRelatedGraph}
-                    className="rounded-full border border-cyan-400/45 bg-cyan-400/10 px-3.5 py-1.5 text-[13px] font-semibold tracking-[-0.02em] text-cyan-50 shadow-[inset_0_0_0_1px_rgba(125,211,252,0.1)] transition hover:border-cyan-300 hover:bg-cyan-400/16"
+                    className="rounded-full border border-cyan-400/45 bg-cyan-400/10 px-3.5 py-1.5 text-[17px] font-semibold tracking-[-0.02em] text-cyan-50 shadow-[inset_0_0_0_1px_rgba(125,211,252,0.1)] transition hover:border-cyan-300 hover:bg-cyan-400/16"
                   >
                     내 워크스페이스로
                   </button>
@@ -1351,22 +1340,6 @@ const WorkspacePage = () => {
         )}
       </div>
 
-      {/* 💡 [최적화] 전역 빅뱅 트랜지션 오버레이 (뷰가 바뀌어도 끝까지 유지됨) */}
-      {bigBangState.phase !== 'hidden' && (
-        <BigBangTransition
-          phase={bigBangState.phase}
-          originX={bigBangState.x}
-          originY={bigBangState.y}
-          onAnimationTriggerNavigate={() => {
-            if (bigBangState.nodeId) {
-              handleShowRelatedGraph(bigBangState.nodeId, bigBangState.localX, bigBangState.localY, bigBangState.prefetchedData);
-            }
-          }}
-          onAnimationComplete={() => {
-            setBigBangState({ phase: 'hidden' });
-          }}
-        />
-      )}
     </div>
   );
 };

@@ -90,17 +90,17 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
     setPrompt(e.target.value);
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto'; // 💡 높이 초기화 후 실제 scrollHeight 계산
-      const nextHeight = Math.min(Math.max(textareaRef.current.scrollHeight, 48), 200);
+      const nextHeight = Math.min(Math.max(textareaRef.current.scrollHeight, 80), 300);
       textareaRef.current.style.height = nextHeight + 'px';
       
-      // 💡 200px(최대 높이)를 넘을 때만 스크롤바가 생기도록 동적 제어
-      textareaRef.current.style.overflowY = textareaRef.current.scrollHeight > 200 ? 'auto' : 'hidden';
+      // 💡 300px(최대 높이)를 넘을 때만 스크롤바가 생기도록 동적 제어
+      textareaRef.current.style.overflowY = textareaRef.current.scrollHeight > 300 ? 'auto' : 'hidden';
     }
   };
 
   useEffect(() => {
     if (prompt === '' && textareaRef.current) {
-      textareaRef.current.style.height = '48px';
+      textareaRef.current.style.height = '80px';
       textareaRef.current.style.overflowY = 'hidden'; // 💡 초기화 시 스크롤 제거
     }
   }, [prompt]);
@@ -133,10 +133,10 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
   // 💡 Compute dynamic position based on editor state
   const isEditorSide = editorMode === 'side';
   const containerStyle: React.CSSProperties = {
-    // 💡 사이드바(0)로부터 최소한 자신의 절반 너비(300px)만큼은 떨어져 있도록 보장하여 가려짐 방지
-    left: isEditorSide ? `calc(max(300px, 50% - ${editorWidth / 2}px))` : '50%',
-    width: '600px',
-    maxWidth: isEditorSide ? `calc(100vw - ${editorWidth}px - 40px)` : '90vw'
+    // 💡 사이드바(0)로부터 최소한 자신의 절반 너비(400px)만큼은 떨어져 있도록 보장하여 가려짐 방지
+    left: isEditorSide ? `calc(max(400px, 50% - ${editorWidth / 2}px))` : '50%',
+    width: '800px',
+    maxWidth: isEditorSide ? `calc(100vw - ${editorWidth}px - 60px)` : '95vw'
   };
 
   return (
@@ -149,20 +149,20 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
       {/* Selection Info & Controls */}
       <div className="flex justify-between items-center w-full px-2">
         {/* 💡 카운팅 및 6개 초과 시 붉은색 경고 UI 변경 */}
-        <span className={`text-sm font-medium bg-slate-800/80 backdrop-blur-md px-4 py-1.5 rounded-full border shadow-lg flex items-center gap-1.5 transition-colors
+        <span className={`text-[18px] font-medium bg-slate-800/80 backdrop-blur-md px-4 py-1.5 rounded-full border shadow-lg flex items-center gap-1.5 transition-colors
           ${isOverLimit ? 'border-red-500/50 text-red-200' : 'border-slate-700 text-slate-300'}`}
         >
           선택된 노트: 
-          <span className={`font-bold text-base ${isOverLimit ? 'text-red-400' : 'text-sky-400'}`}>
+          <span className={`font-bold text-[21px] ${isOverLimit ? 'text-red-400' : 'text-sky-400'}`}>
             {selectedNodeIds.length}
           </span>
           개
           {isOverLimit ? (
-            <span className="text-[11px] font-bold text-red-400 ml-1 tracking-wide animate-pulse">
+            <span className="text-[14px] font-bold text-red-400 ml-1 tracking-wide animate-pulse">
               (LLM 요청은 최대 {MAX_LLM_NODES}개까지만 가능)
             </span>
           ) : (
-            <span className="text-xs text-slate-500 ml-1">
+            <span className="text-[16px] text-slate-500 ml-1">
               / LLM 최대 {MAX_LLM_NODES}개
             </span>
           )}
@@ -175,7 +175,7 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
                 <button
                   onClick={onManualDisconnect}
                   disabled={isSending}
-                  className={`text-xs font-bold text-white bg-gradient-to-r from-red-600 to-orange-500 backdrop-blur-md px-3 py-1.5 rounded-full border border-red-500 transition-all shadow-[0_0_15px_rgba(239,68,68,0.4)] shrink-0 
+                  className={`text-[16px] font-bold text-white bg-gradient-to-r from-red-600 to-orange-500 backdrop-blur-md px-3 py-1.5 rounded-full border border-red-500 transition-all shadow-[0_0_15px_rgba(239,68,68,0.4)] shrink-0 
                     ${isSending ? 'opacity-50 cursor-not-allowed' : 'hover:scale-105'}`}
                 >
                   연결 해제
@@ -184,7 +184,7 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
                 <button
                   onClick={onManualConnect}
                   disabled={isSending}
-                  className={`text-xs font-bold text-white bg-gradient-to-r from-purple-600 to-pink-500 backdrop-blur-md px-3 py-1.5 rounded-full border border-purple-500 transition-all shadow-[0_0_15px_rgba(168,85,247,0.4)] shrink-0
+                  className={`text-[16px] font-bold text-white bg-gradient-to-r from-purple-600 to-pink-500 backdrop-blur-md px-3 py-1.5 rounded-full border border-purple-500 transition-all shadow-[0_0_15px_rgba(168,85,247,0.4)] shrink-0
                     ${isSending ? 'opacity-50 cursor-not-allowed' : 'hover:scale-105'}`}
                 >
                   수동 연결
@@ -194,7 +194,7 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
             <button 
               onClick={onDeleteAll}
               disabled={isSending}
-              className={`text-xs font-bold text-red-300 bg-red-900/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-red-800 transition-all shadow-lg shrink-0
+              className={`text-[16px] font-bold text-red-300 bg-red-900/60 backdrop-blur-md px-3 py-1.5 rounded-full border border-red-800 transition-all shadow-lg shrink-0
                 ${isSending ? 'opacity-50 cursor-not-allowed' : 'hover:bg-red-800 hover:text-white'}`}
             >
               모두 삭제
@@ -202,7 +202,7 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
             <button 
               onClick={onClearAll}
               disabled={isSending}
-              className={`text-xs font-medium text-slate-300 bg-slate-800/80 backdrop-blur-md px-3 py-1.5 rounded-full border border-slate-700 transition-all shadow-lg shrink-0
+              className={`text-[16px] font-medium text-slate-300 bg-slate-800/80 backdrop-blur-md px-3 py-1.5 rounded-full border border-slate-700 transition-all shadow-lg shrink-0
                 ${isSending ? 'opacity-50 cursor-not-allowed' : 'hover:bg-slate-700 hover:text-white'}`}
             >
               모두 해제
@@ -210,7 +210,7 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
             <button 
               onClick={onCancelMode}
               disabled={isSending}
-              className={`text-xs font-medium text-red-300 bg-red-900/40 backdrop-blur-md px-3 py-1.5 rounded-full border border-red-800/50 transition-all shadow-lg shrink-0
+              className={`text-[16px] font-medium text-red-300 bg-red-900/40 backdrop-blur-md px-3 py-1.5 rounded-full border border-red-800/50 transition-all shadow-lg shrink-0
                 ${isSending ? 'opacity-50 cursor-not-allowed' : 'hover:bg-red-800/60 hover:text-red-100'}`}
             >
               취소
@@ -220,15 +220,15 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
       </div>
 
       {/* Main Panel */}
-      <div className="w-full bg-slate-900/90 backdrop-blur-xl border border-slate-600/60 shadow-[0_8px_32px_rgba(0,0,0,0.6)] rounded-2xl p-2.5 flex items-center gap-3 transition-all">
+      <div className="w-full bg-slate-900/90 backdrop-blur-xl border border-slate-600/60 shadow-[0_12px_48px_rgba(0,0,0,0.7)] rounded-[24px] p-4 flex items-center gap-5 transition-all">
 
         {/* Text Input */}
-        <div className="flex-1 relative flex items-center min-h-[48px]">
+        <div className="flex-1 relative flex items-center min-h-[80px]">
           <textarea
             ref={textareaRef}
-            className="w-full bg-slate-950/50 border border-slate-700 text-slate-100 placeholder-slate-400 rounded-xl px-4 py-[13px] pr-20 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition-all shadow-inner resize-none leading-relaxed select-text overflow-hidden custom-scrollbar"
-            style={{ height: '48px', minHeight: '48px', maxHeight: '200px' }}
-            placeholder={isOverLimit ? `LLM 전송은 최대 ${MAX_LLM_NODES}개까지만 가능합니다.` : "선택한 노트들에 대해 질문하거나 지시하세요..."}
+            className="w-full bg-slate-950/50 border border-slate-700 text-slate-100 placeholder-slate-400 rounded-2xl px-6 py-[22px] pr-28 focus:outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/50 transition-all shadow-inner resize-none leading-relaxed text-[26px] select-text overflow-hidden custom-scrollbar"
+            style={{ height: '80px', minHeight: '80px', maxHeight: '300px' }}
+            placeholder={isOverLimit ? `전송은 최대 ${MAX_LLM_NODES}개까지만 가능합니다.` : "노트들에 대해 질문하거나 지시하세요..."}
             value={prompt}
             onChange={handleInput}
             onKeyDown={handleKeyDown}
@@ -236,7 +236,7 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
             rows={1}
             maxLength={MAX_PROMPT_LIMIT}
           />
-          <div className={`absolute right-4 bottom-3 text-[10px] font-mono transition-colors ${prompt.length >= MAX_PROMPT_LIMIT ? 'text-red-400' : 'text-slate-500'}`}>
+          <div className={`absolute right-6 bottom-5 text-[18px] font-mono transition-colors ${prompt.length >= MAX_PROMPT_LIMIT ? 'text-red-400' : 'text-slate-500'}`}>
             {prompt.length}/{MAX_PROMPT_LIMIT}
           </div>
         </div>
@@ -245,22 +245,22 @@ const LLMBottomPanel: React.FC<LLMBottomPanelProps> = ({
         <button
           onClick={handleSend}
           disabled={!prompt.trim() || selectedNodeIds.length === 0 || isSending || isOverLimit || prompt.length > MAX_PROMPT_LIMIT}
-          className={`h-12 ${isSending ? 'w-auto px-4' : 'w-12'} flex items-center justify-center rounded-xl transition-all duration-300 shrink-0
+          className={`h-20 ${isSending ? 'w-auto px-8' : 'w-20'} flex items-center justify-center rounded-2xl transition-all duration-300 shrink-0
             ${!prompt.trim() || selectedNodeIds.length === 0 || isSending || isOverLimit
               ? 'bg-slate-800 border border-slate-700 text-slate-500 cursor-not-allowed opacity-50' 
-              : 'bg-blue-600 hover:bg-blue-500 border border-blue-400 text-white shadow-[0_0_15px_rgba(37,99,235,0.4)] hover:scale-105'
+              : 'bg-blue-600 hover:bg-blue-500 border border-blue-400 text-white shadow-[0_0_25px_rgba(37,99,235,0.5)] hover:scale-105 active:scale-95'
           }`}
         >
           {isSending ? (
-            <div className="flex items-center gap-2 px-1 whitespace-nowrap">
-              <svg className="animate-spin w-5 h-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <div className="flex items-center gap-3 px-2 whitespace-nowrap">
+              <svg className="animate-spin w-8 h-8 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
               </svg>
-              <span className="text-[10px] font-bold text-white hidden sm:inline">분석 중...</span>
+              <span className="text-[20px] font-bold text-white hidden sm:inline">분속 중...</span>
             </div>
           ) : (
-            <svg className="w-5 h-5 ml-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg className="w-10 h-10 ml-1.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
             </svg>
           )}
