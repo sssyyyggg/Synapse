@@ -335,7 +335,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
           .alphaDecay(0.05) // 💡 [최적화] 시뮬레이션 조기 안정화
           .force('link', d3.forceLink<GraphNode, GraphLink>(links).id(d => d.id).distance(Math.abs(repulsionStrength) * 0.3))
           .force('charge', d3.forceManyBody().strength(repulsionStrength).theta(1.5)) // 💡 [최적화] Barnes-Hut 오차 범위 완화
-          .force('collide', d3.forceCollide().radius((d: any) => (d as GraphNode).isCenter ? 75 : 40));
+          .force('collide', d3.forceCollide().radius((d: any) => (d as GraphNode).isCenter ? 60 : 40));
 
         // 💡 엣지 색상 밝기 상향 및 전역 투명도 적용 (점선/실선 유지)
         const link = g.append('g')
@@ -417,13 +417,13 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
         const centerGroup = node.filter(d => d.isCenter);
         centerGroup.append('circle')
           .attr('class', 'hitbox-circle')
-          .attr('r', 65)
+          .attr('r', 50)
           .attr('fill', 'transparent')
           .style('cursor', 'pointer');
 
         centerGroup.append('circle')
           .attr('class', 'core-node-circle')
-          .attr('r', 45)
+          .attr('r', 35)
           .attr('fill', '#ffffff')
           .attr('filter', enableEffects ? 'url(#glow-core)' : 'none')
           .attr('stroke-width', 0) // 테두리 없음
@@ -431,7 +431,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
 
         centerGroup.append('text')
           .attr('class', 'core-title')
-          .attr('dy', 70)
+          .attr('dy', 55)
           .attr('text-anchor', 'middle')
           .text(d => d.title)
           .attr('fill', '#ffffff')
