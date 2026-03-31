@@ -64,7 +64,7 @@ class StartupBackfillService:
                 db.commit()
                 cluster_backfilled_users += 1
 
-                await self.producer.publish(
+                await self.producer.publish_once(
                     settings.KAFKA_CLUSTER_SESSION_COMPLETED_TOPIC,
                     {
                         "event_id": f"cluster-session-completed-startup-{user_id}-{result['session_id']}",
@@ -87,7 +87,7 @@ class StartupBackfillService:
                 db.commit()
                 edge_backfilled_users += 1
 
-                await self.producer.publish(
+                await self.producer.publish_once(
                     settings.KAFKA_SIMILARITY_EDGE_TOPIC,
                     {
                         "event_id": f"similarity-edge-generated-startup-{user_id}-{result['edge_session_id']}",

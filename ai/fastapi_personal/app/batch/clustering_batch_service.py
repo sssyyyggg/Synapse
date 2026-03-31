@@ -29,14 +29,14 @@ class ClusteringBatchService:
             loop = asyncio.get_running_loop()
         except RuntimeError:
             asyncio.run(
-                self.producer.publish(
+                self.producer.publish_once(
                     settings.KAFKA_CLUSTER_SESSION_COMPLETED_TOPIC,
                     payload,
                 )
             )
         else:
             loop.create_task(
-                self.producer.publish(
+                self.producer.publish_once(
                     settings.KAFKA_CLUSTER_SESSION_COMPLETED_TOPIC,
                     payload,
                 )
