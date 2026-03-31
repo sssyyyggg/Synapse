@@ -131,9 +131,6 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
     let currentResizeObserver: ResizeObserver | null = null;
 
     const initGraph = async () => {
-      // 💡 [최적화] 전환 애니메이션(화이트 플래시)이 완전히 덮을 때까지 대기하여 순간적인 끊김 방지
-      await new Promise(resolve => setTimeout(resolve, 400));
-
       setLoading(true);
       try {
         const container = containerRef.current;
@@ -437,7 +434,7 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
           .attr('class', 'core-title')
           .attr('dy', 45)
           .attr('text-anchor', 'middle')
-          .text(d => d.title.length > 10 ? d.title.substring(0, 10) + '...' : d.title)
+          .text(d => d.title)
           .attr('fill', '#ffffff')
           .attr('font-size', '15px')
           .attr('font-weight', '700')
