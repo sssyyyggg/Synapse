@@ -76,8 +76,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
     onNodeFocus(null);
   };
 
-  // 💡 전역 설정 상태에서 선 밝기(linkOpacity) 등 가져오기
-  const { repulsionStrength, enableEffects, linkOpacity } = useSettingsStore();
+  // 💡 전역 설정 상태에서 선 밝기(linkOpacity) 및 폰트 크기 레벨 가져오기
+  const { repulsionStrength, enableEffects, linkOpacity, nodeFontSizeLevel } = useSettingsStore();
 
   useEffect(() => {
     isMultiSelectModeRef.current = isMultiSelectMode;
@@ -603,11 +603,23 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
     // Node Labels
     node.append('text')
       .attr('class', d => `node-text node-text-${d.id}`) // 💡 줌아웃 시 숨기기 위해 클래스 추가
-      .attr('dy', d => d.isCore ? 78 : 43)
+      .attr('dy', d => {
+        const level = nodeFontSizeLevel || 2;
+        if (level === 1) return d.isCore ? 60 : 32;
+        if (level === 3) return d.isCore ? 100 : 65;
+        if (level === 4) return d.isCore ? 150 : 95;
+        return d.isCore ? 78 : 43; // Lv.2 (Default)
+      })
       .attr('text-anchor', 'middle')
       .text(d => d.title.length > 15 ? d.title.substring(0, 15) + '...' : d.title)
       .attr('fill', '#cbd5e1') // slate-300
-      .attr('font-size', d => d.isCore ? '23px' : '21px')
+      .style('font-size', d => {
+        const level = nodeFontSizeLevel || 2;
+        if (level === 1) return d.isCore ? '17px' : '15px';
+        if (level === 3) return d.isCore ? '38px' : '34px';
+        if (level === 4) return d.isCore ? '60px' : '52px';
+        return d.isCore ? '23px' : '21px'; // Lv.2 (Default)
+      })
       .attr('font-weight', d => d.isCore ? '700' : '400')
       .attr('letter-spacing', '0.5px')
       .style('opacity', transformRef.current.k < 0.6 ? 0 : 1)
@@ -691,7 +703,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
       simulation.on('tick', null); // 💡 [메모리 누수 최적화] 좀비 리스너 제거
       simulation.stop();
     };
-  }, [nodesHash, edgesHash, enableEffects, linkOpacity]); // 💡 수정됨: 여기서 전역 상태(linkOpacity)를 추가
+  }, [nodesHash, edgesHash, enableEffects, linkOpacity, nodeFontSizeLevel]); // 💡 nodeFontSizeLevel 의존성 추가
 
   // 💡 실시간 척력(중력) 업데이트 (그래프 리렌더링 없이 부드럽게 간격만 조절)
   useEffect(() => {
@@ -711,6 +723,39 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
   }, [repulsionStrength]);
 
   // repulsionStrength useEffect preserves here
+
+  // 💡 [핵심] 노드 글꼴 크기 실시간 강제 동기화 (useLayoutEffect를 통한 즉각 반영)
+  React.useLayoutEffect(() => {
+    if (!containerRef.current) return;
+    const svg = d3.select(containerRef.current).select('svg');
+    if (svg.empty()) return;
+
+    // 단계별 폰트 스타일 강제 업데이트 (transition 없이 즉시 적용)
+    svg.selectAll('.node-text')
+      .style('font-size', (d: any) => {
+        const level = nodeFontSizeLevel || 2;
+        if (level === 1) return d.isCore ? '17px' : '15px';
+        if (level === 3) return d.isCore ? '38px' : '34px';
+        if (level === 4) return d.isCore ? '60px' : '52px';
+        return d.isCore ? '23px' : '21px';
+      })
+      .attr('dy', (d: any) => {
+        // 이미 궤도 메뉴를 위해 밀려난 상태라면 그 위치 유지(또는 비례해서 재조정)
+        const isSel = d.id === selectedNodeId || (d.noteId && d.noteId === selectedNodeId);
+        if (isSel && !isMultiSelectMode) {
+          // 글씨가 커질수록 더 아래로 밀어줌
+          const level = nodeFontSizeLevel || 2;
+          if (level >= 3) return d.isCore ? 160 : 130;
+          return d.isCore ? 150 : 120;
+        }
+
+        const level = nodeFontSizeLevel || 2;
+        if (level === 1) return d.isCore ? 60 : 32;
+        if (level === 3) return d.isCore ? 100 : 75;
+        if (level === 4) return d.isCore ? 150 : 120;
+        return d.isCore ? 78 : 43; // Lv.2
+      });
+  }, [nodeFontSizeLevel, selectedNodeId, isMultiSelectMode]);
 
   // Sync D3 visual selection state smoothly without re-rendering SVG
   useEffect(() => {
