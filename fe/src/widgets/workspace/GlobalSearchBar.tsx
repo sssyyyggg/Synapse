@@ -66,11 +66,11 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
           onClick={() => setIsExpanded(true)}
           className="flex items-center space-x-3 bg-[#0f172a]/70 backdrop-blur-md rounded-full px-8 py-3.5 hover:bg-[#1e293b]/90 transition-all shadow-[0_8px_32px_rgba(0,0,0,0.5)] group outline-none ring-0 border border-white/5"
         >
-          <div className="flex items-center px-2 py-0.5 rounded-full bg-blue-500/15 border border-blue-500/30 mr-2">
-            <span className="text-[14px] font-bold text-blue-400 uppercase tracking-widest">공개</span>
+          <div className="flex items-center px-2 py-0.5 rounded-full bg-blue-500/15 border border-blue-500/30 mr-2 shrink-0">
+            <span className="text-[14px] font-bold text-blue-400 uppercase tracking-widest whitespace-nowrap">PUBLIC</span>
           </div>
-          <FiSearch className="w-6 h-6 text-slate-400 group-hover:text-blue-400 transition-colors" />
-          <span className="text-[24px] text-slate-300 font-medium group-hover:text-white tracking-wide">시스템 전체 검색</span>
+          <FiSearch className="w-6 h-6 text-slate-400 group-hover:text-blue-400 transition-colors shrink-0" />
+          <span className="text-[24px] text-slate-300 font-medium group-hover:text-white tracking-wide whitespace-nowrap">시스템 전체 검색</span>
         </button>
       ) : (
         <div className="w-full relative">
@@ -80,8 +80,8 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
             rounded-full px-8 py-4 shadow-[0_20px_50px_rgba(0,0,0,0.6)] transition-all duration-300 outline-none border border-white/10
             ${isOpen ? 'ring-2 ring-blue-500/30 bg-[#000000]' : 'hover:bg-[#161b22]'}
           `}>
-            <div className="flex items-center px-3 py-1 rounded-l-full bg-blue-500/20 mr-4 -ml-6">
-              <span className="text-[14px] font-bold text-blue-400 uppercase tracking-[0.2em] leading-none">공개</span>
+            <div className="flex items-center px-3 py-1 rounded-l-full bg-blue-500/20 mr-4 -ml-6 shrink-0">
+              <span className="text-[14px] font-bold text-blue-400 uppercase tracking-[0.2em] leading-none whitespace-nowrap">PUBLIC</span>
             </div>
             <FiSearch className={`w-7 h-7 shrink-0 transition-colors ${isOpen ? 'text-blue-400' : 'text-slate-400'}`} />
             <input
@@ -93,7 +93,7 @@ const GlobalSearchBar: React.FC<GlobalSearchBarProps> = ({ onNoteSelect, onAppen
                 setIsOpen(true);
               }}
               onFocus={() => setIsOpen(true)}
-              placeholder="대규모 지식 베이스에서 노트 제목 및 내용을 검색하세요."
+              placeholder="공개 노트 검색"
               className="w-full bg-transparent border-none focus:ring-0 focus:outline-none text-[28px] text-slate-100 px-5 placeholder-slate-600 font-medium"
             />
             <div className="flex items-center space-x-3">
