@@ -60,8 +60,8 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
   // 💡 첫 렌더링(애니메이션) 여부 판별용 Ref 추가
   const isInitialRender = useRef<boolean>(true);
 
-  // 💡 SVG 효과 토글 및 선 밝기 상태 가져오기
-  const { repulsionStrength, enableEffects, linkOpacity } = useSettingsStore();
+  // 💡 SVG 효과 토글 및 선 밝기, 노드 폰트 크기 상태 가져오기
+  const { repulsionStrength, enableEffects, linkOpacity, nodeFontSizeLevel } = useSettingsStore();
 
   // 💡 확장 뷰 전용 신비로운 오로라 색상
   const NEW_NODE_COLOR = '#00f2fe';
@@ -432,11 +432,23 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
 
         centerGroup.append('text')
           .attr('class', 'core-title')
-          .attr('dy', 60)
+          .attr('dy', () => {
+            const level = nodeFontSizeLevel || 2;
+            if (level === 1) return 60;
+            if (level === 3) return 100;
+            if (level === 4) return 150;
+            return 60; // Lv.2
+          })
           .attr('text-anchor', 'middle')
           .text(d => d.title.length > 15 ? d.title.substring(0, 15) + '...' : d.title)
           .attr('fill', '#ffffff')
-          .attr('font-size', '23px')
+          .style('font-size', () => {
+            const level = nodeFontSizeLevel || 2;
+            if (level === 1) return '17px';
+            if (level === 3) return '38px';
+            if (level === 4) return '60px';
+            return '23px'; // Lv.2
+          })
           .attr('font-weight', '700')
           .attr('letter-spacing', '1px')
           .style('transition', 'opacity 0.2s ease-in-out');
@@ -469,11 +481,23 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
 
         publicGroup.append('text')
           .attr('class', 'public-title')
-          .attr('dy', 48)
+          .attr('dy', () => {
+            const level = nodeFontSizeLevel || 2;
+            if (level === 1) return 32;
+            if (level === 3) return 75;
+            if (level === 4) return 110;
+            return 48; // Lv.2
+          })
           .attr('text-anchor', 'middle')
           .text(d => d.title.length > 15 ? d.title.substring(0, 15) + '...' : d.title)
           .attr('fill', '#cbd5e1')
-          .attr('font-size', '21px')
+          .style('font-size', () => {
+            const level = nodeFontSizeLevel || 2;
+            if (level === 1) return '15px';
+            if (level === 3) return '34px';
+            if (level === 4) return '52px';
+            return '21px'; // Lv.2
+          })
           .attr('font-weight', '600')
           .attr('letter-spacing', '0.5px')
           .style('opacity', 0)
@@ -664,7 +688,62 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
         return isRelated ? 3 : 1;
       });
 
-  }, [isMultiSelectMode, multiSelectedNodeIds, selectedNodeId, linkOpacity]);
+  }, [isMultiSelectMode, multiSelectedNodeIds, selectedNodeId, linkOpacity, nodeFontSizeLevel]);
+
+  // 💡 [핵심] 노드 글꼴 크기 실시간 강제 동기화 (useLayoutEffect를 통한 즉각 반영)
+  React.useLayoutEffect(() => {
+    if (!containerRef.current) return;
+    const svg = d3.select(containerRef.current).select('svg');
+    if (svg.empty()) return;
+
+    // 1. 센터 노드 폰트 업데이트
+    svg.selectAll('.core-title')
+      .style('font-size', () => {
+        const level = nodeFontSizeLevel || 2;
+        if (level === 1) return '17px';
+        if (level === 3) return '38px';
+        if (level === 4) return '60px';
+        return '23px'; // Lv.2
+      })
+      .attr('dy', (d: any) => {
+        const isSel = d.id === selectedNodeId;
+        if (isSel && !isMultiSelectMode) {
+          const level = nodeFontSizeLevel || 2;
+          if (level >= 3) return 160;
+          return 130;
+        }
+
+        const level = nodeFontSizeLevel || 2;
+        if (level === 1) return 60;
+        if (level === 3) return 100;
+        if (level === 4) return 150;
+        return 60; // Lv.2
+      });
+
+    // 2. 주변 노드 폰트 업데이트
+    svg.selectAll('.public-title')
+      .style('font-size', () => {
+        const level = nodeFontSizeLevel || 2;
+        if (level === 1) return '15px';
+        if (level === 3) return '34px';
+        if (level === 4) return '52px';
+        return '21px'; // Lv.2
+      })
+      .attr('dy', (d: any) => {
+        const isSel = d.id === selectedNodeId;
+        if (isSel && !isMultiSelectMode) {
+          const level = nodeFontSizeLevel || 2;
+          if (level >= 3) return 150;
+          return 120;
+        }
+
+        const level = nodeFontSizeLevel || 2;
+        if (level === 1) return 32;
+        if (level === 3) return 75;
+        if (level === 4) return 110;
+        return 48; // Lv.2
+      });
+  }, [nodeFontSizeLevel, selectedNodeId, isMultiSelectMode]);
 
   function drag(simulation: d3.Simulation<GraphNode, undefined>) {
     return d3.drag<SVGGElement, GraphNode>()
@@ -761,26 +840,6 @@ const RelatedNotesGraphView: React.FC<RelatedNotesGraphViewProps> = ({
           </div>
         </div>
       )}
-
-      <div className="absolute top-6 left-6 z-20 pointer-events-auto flex items-center gap-3">
-
-        {isMultiSelectMode && (
-          <button
-            onClick={() => {
-              setIsMultiSelectMode(false);
-              setMultiSelectedNodeIds([]);
-              setSelectedNodeId(null);
-              selectedNodeRef.current = null;
-            }}
-            className="w-auto h-12 px-4 rounded-full border border-slate-400/50 bg-[#0f172a]/80 flex items-center justify-center hover:bg-[#1e293b] transition-all group"
-            title="선택 해제"
-          >
-            <span className="text-slate-300 font-bold text-sm">다중 선택 취소</span>
-            <span className="text-slate-300 font-bold text-[22px]">CANCEL MULTIPLE SELECT</span>
-
-          </button>
-        )}
-      </div>
 
       {isMultiSelectMode && multiSelectedNodeIds.length > 0 && !loading && (
         <div className="absolute bottom-10 z-20 pointer-events-auto animate-bounce-in">

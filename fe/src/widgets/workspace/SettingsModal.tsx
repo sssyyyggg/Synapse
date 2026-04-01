@@ -7,34 +7,38 @@ interface SettingsModalProps {
 }
 
 const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
-  const { 
-    repulsionStrength, setRepulsionStrength, 
+  const {
+    repulsionStrength, setRepulsionStrength,
     enableEffects, setEnableEffects, // 💡 토글 상태
-    linkOpacity, setLinkOpacity // 💡 추가: 선 밝기 상태
+    linkOpacity, setLinkOpacity, // 💡 추가: 선 밝기 상태
+    nodeFontSizeLevel, setNodeFontSizeLevel // 💡 추가: 노드 폰트 크기 상태
   } = useSettingsStore();
 
   const [localRepulsion, setLocalRepulsion] = useState(repulsionStrength);
   const [localEffects, setLocalEffects] = useState(enableEffects);
   const [localLinkOpacity, setLocalLinkOpacity] = useState(linkOpacity); // 💡 로컬 상태 추가
+  const [localFontSizeLevel, setLocalFontSizeLevel] = useState(nodeFontSizeLevel); // 💡 로컬 상태 추가
 
   useEffect(() => {
     if (isOpen) {
       setLocalRepulsion(repulsionStrength);
       setLocalEffects(enableEffects);
       setLocalLinkOpacity(linkOpacity); // 💡 동기화
+      setLocalFontSizeLevel(nodeFontSizeLevel); // 💡 동기화
     }
-  }, [isOpen, repulsionStrength, enableEffects, linkOpacity]);
+  }, [isOpen, repulsionStrength, enableEffects, linkOpacity, nodeFontSizeLevel]);
 
   useEffect(() => { setRepulsionStrength(localRepulsion); }, [localRepulsion, setRepulsionStrength]);
   useEffect(() => { setEnableEffects(localEffects); }, [localEffects, setEnableEffects]);
-  useEffect(() => { setLinkOpacity(localLinkOpacity); }, [localLinkOpacity, setLinkOpacity]); // 💡 실시간 반영
+  useEffect(() => { setLinkOpacity(localLinkOpacity); }, [localLinkOpacity, setLinkOpacity]);
+  useEffect(() => { setNodeFontSizeLevel(localFontSizeLevel); }, [localFontSizeLevel, setNodeFontSizeLevel]); // 💡 실시간 반영
 
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={onClose}>
       <div className="w-full max-w-sm bg-[#0f172a] border border-slate-700 rounded-xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        
+
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-[#1e293b]/50">
           <h2 className="text-[26px] font-bold text-slate-200 tracking-wide flex items-center gap-2">
@@ -50,7 +54,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
 
         {/* Body */}
         <div className="p-6 space-y-7">
-          
+
           {/* 💡 Setting 1: 시각 효과 토글 */}
           <div className="flex items-center justify-between">
             <div>
@@ -75,10 +79,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
                 {Math.round(localLinkOpacity * 100)}%
               </span>
             </div>
-            <input 
-              type="range" 
-              min="0"  
-              max="1" 
+            <input
+              type="range"
+              min="0"
+              max="1"
               step="0.05"
               value={localLinkOpacity}
               onChange={(e) => setLocalLinkOpacity(Number(e.target.value))}
@@ -90,6 +94,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
             </div>
           </div>
 
+          <hr className="border-slate-800" />
+
           {/* 💡 Setting 2: Repulsion Strength (척력) */}
           <div className="space-y-3">
             <div className="flex justify-between items-end">
@@ -98,8 +104,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
                 {Math.abs(localRepulsion)}
               </span>
             </div>
-            <input 
-              type="range" 
+            <input
+              type="range"
               min="200"  /* 좌측(50) = 약한 척력 */
               max="3000" /* 우측(1000) = 강한 척력 */
               step="20"
@@ -110,6 +116,31 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
             <div className="flex justify-between text-[17px] text-slate-500 font-medium">
               <span>약하게 (모임)</span>
               <span>강하게 (퍼짐)</span>
+            </div>
+          </div>
+
+          <hr className="border-slate-800" />
+
+          {/* 💡 Setting 0: 노드 글꼴 크기 */}
+          <div className="space-y-3">
+            <div className="flex justify-between items-end">
+              <label className="text-[22px] font-semibold text-slate-300">노드 글꼴 크기</label>
+              <span className="text-[20px] font-mono text-blue-400 bg-blue-950/50 px-2.5 py-0.5 rounded border border-blue-900/50">
+                Lv.{localFontSizeLevel}
+              </span>
+            </div>
+            <input
+              type="range"
+              min="1"
+              max="4"
+              step="1"
+              value={localFontSizeLevel}
+              onChange={(e) => setLocalFontSizeLevel(Number(e.target.value))}
+              className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-blue-400"
+            />
+            <div className="flex justify-between text-[17px] text-slate-500 font-medium">
+              <span>작게</span>
+              <span>크게</span>
             </div>
           </div>
 
