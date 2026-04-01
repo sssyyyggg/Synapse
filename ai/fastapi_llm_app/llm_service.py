@@ -39,7 +39,7 @@ def build_context(notes: List[Dict]) -> str:
         title = title[: int(settings.MAX_CONTENT_CHARS_PER_NOTE/50)]
 
         chunks.append(
-            f"[TITLE: {title}]\n"
+            f"[제목: {title}]\n"
             f"{content}"
         )
 
@@ -57,7 +57,8 @@ def ask_llm(client: OpenAI, notes: List[Dict], user_prompt: str) -> dict:
         "정해진 schema에 따라 답변하고 title은 answer을 잘표현하는 30자 내외의 한문장으로 작성하세요."
         """출력 규칙(중요):
         - 반드시 JSON Schema를 엄격히 준수한다.
-        - 추가 키 금지, JSON 1개만 출력."""
+        - 추가 키 금지, JSON 1개만 출력.
+        - 가독성이 좋게 마크다운으로 작성."""
     )
 
     user_message = """
@@ -70,10 +71,12 @@ def ask_llm(client: OpenAI, notes: List[Dict], user_prompt: str) -> dict:
 
         지시사항:
         1. 위 노트 내용만 근거로 답변하세요.
-        2. 필요한 경우 [TITLE] 을 언급하며 근거를 설명하세요.
+        2. 필요한 경우 [제목] 을 언급하며 근거를 설명하세요.
         3. 노트들 사이 공통점, 차이점, 핵심 요약이 있으면 함께 정리하세요.
         4. 사용자의 요청이 새로운 생성을 요청할 경우, 노트에 근거하여 대답해줘.
-        5. 정해진 schema에 따라 사용자 요청에 답변하고 title은 answer을 잘표현하는 30자 내외의 한문장으로 요약 작성해.
+        5. 정해진 schema에 따라 사용자 요청에 답변해.
+        6. title은 answer을 잘표현하는 30자 내외의 한문장으로 요약 작성하고 맨 앞에 로봇 이모지를 붙여.
+        7. 마크다운 문법으로 작성하고, 사용자가 읽기 편하게 answer을 작성해.
         """.strip()
 
     # response = client.chat.completions.create(
