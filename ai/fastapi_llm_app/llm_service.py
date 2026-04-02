@@ -154,7 +154,7 @@ def ask_llm(client: OpenAI, notes: List[Dict], user_prompt: str) -> dict:
             "- (참고 노트: [제목: 📍삼성전자 인재상 분석 (문제 해결 중심)], [제목: 📍삼성전자 면접 대비 예상 질문 및 답변 전략], [제목: 📍팀원과의 기술 선택 갈등 해결 경험 (Spring vs Node.js)])\n"
             )
         }
-        time.sleep(30)
+        time.sleep(25)
         try:
             return raw
         except Exception:
