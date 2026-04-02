@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import './BigBangTransition.css';
 
 interface BigBangTransitionProps {
@@ -71,7 +72,7 @@ export default function BigBangTransition({
   const cx = originX !== undefined ? originX : window.innerWidth / 2;
   const cy = originY !== undefined ? originY : window.innerHeight / 2;
 
-  return (
+  const overlay = (
     <div className={`bigbang-overlay ${phase}`}>
       <div className="bigbang-center" style={{ left: cx, top: cy }}>
         
@@ -107,4 +108,10 @@ export default function BigBangTransition({
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') {
+    return overlay;
+  }
+
+  return createPortal(overlay, document.body);
 }
