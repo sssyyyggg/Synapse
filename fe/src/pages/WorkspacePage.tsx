@@ -61,6 +61,7 @@ const WorkspacePage = () => {
 
   const graphNodes = graphData?.success ? graphData.data.nodes : [];
   const graphEdges = graphData?.success ? graphData.data.edges : [];
+  const graphPositionStorageKey = userId ? `synapse:workspace-graph:${userId}` : undefined;
 
   // Helper to find note visibility from fetched categories or cached data
   const getNoteVisibility = (noteId: string): 'PUBLIC' | 'PRIVATE' => {
@@ -1254,6 +1255,7 @@ const WorkspacePage = () => {
                     await updateNoteVisibilityMutation.mutateAsync({ noteId, visibility: nextVis });
                   }}
                   isLLMAnalyzing={isSendingLLM}
+                  positionStorageKey={graphPositionStorageKey}
                 />
               )}
             </div>

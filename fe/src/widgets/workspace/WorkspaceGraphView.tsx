@@ -32,6 +32,13 @@ interface GraphLink extends d3.SimulationLinkDatum<GraphNode> {
   type?: 'AUTO' | 'MANUAL' | 'CANDIDATE'; // 👈 추가된 속성 (엣지 색상용)
 }
 
+interface PersistedNodePosition {
+  x: number;
+  y: number;
+  vx?: number;
+  vy?: number;
+}
+
 interface WorkspaceGraphViewProps {
   nodesData: GraphNodeData[];
   edgesData?: { sourceNoteId: number; targetNoteId: number; type?: 'AUTO' | 'MANUAL' | 'CANDIDATE' }[]; // 👈 type 추가  
@@ -49,6 +56,7 @@ interface WorkspaceGraphViewProps {
   showOrbitMenu?: boolean;
   onShowRelated: (noteId: string, x?: number, y?: number, prefetchedData?: any) => void;
   isLLMAnalyzing?: boolean;
+  positionStorageKey?: string;
 }
 
 const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
@@ -56,7 +64,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
   selectedNodeId, focusEvent, onNodeFocus, onDeleteNode, onToggleVisibility,
   isMultiSelectMode, multiSelectedNodeIds, setIsMultiSelectMode, setMultiSelectedNodeIds,
   showOrbitMenu = false, // 💡 추가됨
-  isLLMAnalyzing = false
+  isLLMAnalyzing = false,
+  positionStorageKey
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const planetWrapperRef = useRef<HTMLDivElement>(null);
@@ -94,6 +103,8 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
   const svgSelectionRef = useRef<any>(null);
   const zoomBehaviorRef = useRef<any>(null);
   const simulationRef = useRef<d3.Simulation<GraphNode, undefined> | null>(null);
+  const persistedPositionsRef = useRef<Record<string, PersistedNodePosition>>({});
+  const lastPersistedAtRef = useRef(0);
 
   const [bigBangState, setBigBangState] = useState<{
     phase: 'hidden' | 'gathering' | 'exploding' | 'scattering',
@@ -214,6 +225,45 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
 
   const isInitialRender = useRef(true);
 
+  const persistNodePositions = React.useCallback((nodes: GraphNode[]) => {
+    const nextPositions: Record<string, PersistedNodePosition> = {};
+
+    nodes.forEach((node) => {
+      if (node.x === undefined || node.y === undefined) return;
+      nextPositions[node.id] = {
+        x: node.x,
+        y: node.y,
+        vx: node.vx ?? 0,
+        vy: node.vy ?? 0,
+      };
+    });
+
+    persistedPositionsRef.current = nextPositions;
+
+    if (!positionStorageKey || typeof window === 'undefined') return;
+
+    try {
+      window.localStorage.setItem(positionStorageKey, JSON.stringify(nextPositions));
+      lastPersistedAtRef.current = Date.now();
+    } catch {
+      // Keep in-memory positions only when storage is unavailable.
+    }
+  }, [positionStorageKey]);
+
+  useEffect(() => {
+    if (!positionStorageKey || typeof window === 'undefined') {
+      persistedPositionsRef.current = {};
+      return;
+    }
+
+    try {
+      const raw = window.localStorage.getItem(positionStorageKey);
+      persistedPositionsRef.current = raw ? JSON.parse(raw) : {};
+    } catch {
+      persistedPositionsRef.current = {};
+    }
+  }, [positionStorageKey]);
+
   // Safety sync for node deletion or external reset
   useEffect(() => {
     if (!selectedNodeId) {
@@ -295,6 +345,17 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
 
     // Preserve old node positions and velocities
     const oldNodesMap = new Map<string, GraphNode>();
+    Object.entries(persistedPositionsRef.current).forEach(([id, position]) => {
+      oldNodesMap.set(id, {
+        id,
+        noteId: null,
+        title: '',
+        x: position.x,
+        y: position.y,
+        vx: position.vx ?? 0,
+        vy: position.vy ?? 0,
+      });
+    });
     if (simulationRef.current) {
       simulationRef.current.nodes().forEach(oldNode => {
         oldNodesMap.set(oldNode.id, oldNode);
@@ -650,6 +711,11 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
       node
         .attr('transform', d => `translate(${d.x},${d.y})`);
 
+      const now = Date.now();
+      if (now - lastPersistedAtRef.current > 400) {
+        persistNodePositions(nodes);
+      }
+
       // Update Planet wrapper silently without re-renders
       if (selectedNodeRef.current && planetWrapperRef.current) {
         const sx = transformRef.current.applyX(selectedNodeRef.current.x!);
@@ -699,6 +765,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
 
     // Cleanup
     return () => {
+      persistNodePositions(simulation.nodes());
       resizeObserver.disconnect();
       simulation.on('tick', null); // 💡 [메모리 누수 최적화] 좀비 리스너 제거
       simulation.stop();
@@ -877,6 +944,7 @@ const WorkspaceGraphView: React.FC<WorkspaceGraphViewProps> = ({
         if (!event.active) simulation.alphaTarget(0);
         event.subject.fx = null;
         event.subject.fy = null;
+        persistNodePositions(simulation.nodes());
       });
   }
 
