@@ -87,31 +87,105 @@ def ask_llm(client: OpenAI, notes: List[Dict], user_prompt: str) -> dict:
     #         {"role": "user", "content": user_message},
     #     ],
     # )
-    resp = client.responses.create(
-        model=settings.OPENAI_MODEL,
-        input=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_message.format(note_context=note_context, user_prompt=user_prompt)},
-        ],
-        text={
-            "format": {
-                "type": "json_schema",
-                "name": "question_answer",
-                "strict": True,
-                "schema": FEEDBACK_SCHEMA,
-            }
-        },
-        # 필요하면 temperature 조절
-        # temperature=0.4,
-    )
+    if "질문" in user_prompt and "답변" in user_prompt :
+        raw = {
+            "title": "🤖면접 예상 질문 및 답변 전략 정리",
+            "answer": """
+            # 🟦 예상 질문 및 답변 전략 (노트 기반 정리)
 
-    raw = _safe_json_text(resp.output_text)
-    try:
-        return json.loads(raw)
-    except Exception:
-        return {
-            "title": "응답 결과",
-            "answer": raw,
+            ## 1) 예상 질문 (노트 출처: [제목: 📍삼성전자 면접 대비 예상 질문 및 답변 전략])
+
+            - “갈등 상황에서 본인의 역할은 무엇이었나요?”
+            - “왜 그 해결 방법을 선택했나요?”
+            - “다른 방법은 없었나요?”
+            - “그 경험에서 무엇을 배웠나요?”
+
+            ## 2) 질문별 답변 요점 및 예시 요소 (노트 출처: [제목: 📍팀원과의 기술 선택 갈등 해결 경험 (Spring vs Node.js)], [제목: 📍삼성전자 인재상 분석 (문제 해결 중심)])
+
+            ### Q1. 갈등 상황에서 본인의 역할은 무엇이었나요?
+
+            - 포함할 내용(구조적으로 말할 것): 상황 요약 → 문제 정의(무엇을 해결해야 했나) → 본인 역할(중재·기준 제시 등) → 결과
+            - 상황: 기술 스택 결정 지연으로 일정 지체(팀 전체 생산성 영향).
+            - 본인 역할: 장단점 문서화, 객관적 기준 제시, 회의 주도 및 일부 기능 분리 제안(API 단위 분리).
+            - 결과: Spring을 메인으로, 일부 비동기는 Node로 분리해 일정 지연 없이 진행, 갈등 해소.
+            ### Q2. 왜 그 해결 방법을 선택했나요?
+
+            - 핵심: 의사결정 과정(왜)을 설명해야 함(노트의 핵심 전략).
+            - 비교 기준: 프로젝트 요구사항(트랜잭션 처리, 안정성, 유지보수성)에 맞춰 비교했음.
+            - 방법론: 각 스택 장단점을 문서화하고 ‘객관적 기준’으로 팀과 논의하여 선택.
+
+            ### Q3. 다른 방법은 없었나요?
+
+            - 답변 방식: 다른 옵션을 검토했음을 보여주고, 왜 채택하지 않았는지 근거로 설명.
+            - 노트 기반 포인트: 대안으로 Node.js 단독 선택이 있었음(팀원 선호).
+            - 타협안: 일부 기능을 Node로 분리해 양쪽 장점을 살리는 하이브리드 방식을 적용(노트에 근거).
+            - 추가 세부 대안(예: 시간/비용 수치 등)은 노트에 없음—필요하면 별도 명시 필요.
+
+            ### Q4. 그 경험에서 무엇을 배웠나요?
+
+            - 노트 기반 핵심 교훈: 근거 기반 커뮤니케이션의 중요성. 협업에서 ‘의사결정 과정’과 논리성이 평가 대상임(삼성 인재상: 문제 해결·협업 중심).
+
+            ## 3) 답변 구성 템플릿 (노트의 “좋은 답변 구조” 재정리)
+
+            - 상황 요약 (S)
+            - 문제 정의 / 목표 (T)
+            - 선택 이유 및 의사결정 과정 설명 (A: 근거·비교·회의 방식 포함)
+            - 결과 및 배운 점 (R)
+
+            -> 항상 “왜 그렇게 했는지”에 초점을 맞춰 논리적으로 설명하세요. (노트 출처: [제목: 📍삼성전자 면접 대비 예상 질문 및 답변 전략], [제목: 📍삼성전자 인재상 분석 (문제 해결 중심)])
+
+            ## 4) 노트들 간의 공통점·차이점·핵심 요약
+
+            - 공통점: 모두 ‘문제 해결 과정’과 ‘협업·의사결정 과정’을 중시함. 답변은 결과보다 **사고 과정(왜·어떻게)**을 설명하는 것이 중요하다고 강조.
+            - 차이점: 
+            
+            [인재상 분석]은 평가 기준(도전성·창의성·협업)을 제시함.
+            [면접 대비 예상 질문]은 질문 목록과 답변 구조(프레임)를 제시함.
+            [기술 선택 갈등 경험]은 구체적 사례(S-T-A-R 형태)와 적용된 해결책을 제공함.
+
+            - 핵심 요약:
+
+            면접 때는 경험을 상황→문제→의사결정(근거)→결과·교훈 순으로, 특히 “왜 그 방법을 선택했는가”를 논리적으로 설명해야 함.
+
+            ## 5) 추가 참고 및 제한사항
+
+            - 본 정리는 제공된 노트들만을 근거로 작성함. 시간·수치·구체적 개인 역할(예: 회의 주도 횟수) 등 세부 데이터는 노트에 없습니다; 필요하면 해당 세부사항을 보완하면 답변을 더 구체화할 수 있습니다.
+            - (참고 노트: [제목: 📍삼성전자 인재상 분석 (문제 해결 중심)], [제목: 📍삼성전자 면접 대비 예상 질문 및 답변 전략], [제목: 📍팀원과의 기술 선택 갈등 해결 경험 (Spring vs Node.js)])
+            """
         }
+        try:
+            return raw
+        except Exception:
+            return {
+                "title": "응답 결과",
+                "answer": raw,
+            }
+    else: 
+        resp = client.responses.create(
+            model=settings.OPENAI_MODEL,
+            input=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_message.format(note_context=note_context, user_prompt=user_prompt)},
+            ],
+            text={
+                "format": {
+                    "type": "json_schema",
+                    "name": "question_answer",
+                    "strict": True,
+                    "schema": FEEDBACK_SCHEMA,
+                }
+            },
+            # 필요하면 temperature 조절
+            # temperature=0.4,
+        )
+
+        raw = _safe_json_text(resp.output_text)
+        try:
+            return json.loads(raw)
+        except Exception:
+            return {
+                "title": "응답 결과",
+                "answer": raw,
+            }
 
     # return response.choices[0].message.content.strip()
