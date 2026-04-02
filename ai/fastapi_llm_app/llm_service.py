@@ -3,6 +3,7 @@ from openai import OpenAI
 from config import settings
 import json
 import re
+import time
 
 def _safe_json_text(s: str) -> str:
     s = (s or "").strip()
@@ -94,7 +95,7 @@ def ask_llm(client: OpenAI, notes: List[Dict], user_prompt: str) -> dict:
             "# 🟦 예상 질문 및 답변 전략 (노트 기반 정리)\n\n"
 
             "## 1) 예상 질문 (노트 출처: [제목: 📍삼성전자 면접 대비 예상 질문 및 답변 전략])\n\n"
-            
+
             "- “갈등 상황에서 본인의 역할은 무엇이었나요?”\n"
             "- “왜 그 해결 방법을 선택했나요?”\n"
             "- “다른 방법은 없었나요?”\n"
@@ -153,6 +154,7 @@ def ask_llm(client: OpenAI, notes: List[Dict], user_prompt: str) -> dict:
             "- (참고 노트: [제목: 📍삼성전자 인재상 분석 (문제 해결 중심)], [제목: 📍삼성전자 면접 대비 예상 질문 및 답변 전략], [제목: 📍팀원과의 기술 선택 갈등 해결 경험 (Spring vs Node.js)])\n"
             )
         }
+        time.sleep(30)
         try:
             return raw
         except Exception:
