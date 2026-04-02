@@ -58,7 +58,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
           {/* 💡 Setting 1: 시각 효과 토글 */}
           <div className="flex items-center justify-between">
             <div>
-              <label className="text-[22px] font-semibold text-slate-300">시각 효과 (Glow)</label>
+              <label className="text-[22px] font-semibold text-slate-300">시각 효과</label>
               <p className="text-[20px] text-slate-500 leading-tight mt-1">
                 버벅거림이 심할 경우 효과를 끄면 쾌적해집니다.
               </p>
@@ -74,7 +74,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
           {/* 💡 추가된 설정: 선 밝기 조절 */}
           <div className="space-y-3">
             <div className="flex justify-between items-end">
-              <label className="text-[22px] font-semibold text-slate-300">선 밝기 (Opacity)</label>
+              <label className="text-[22px] font-semibold text-slate-300">선 밝기</label>
               <span className="text-[20px] font-mono text-purple-400 bg-purple-950/50 px-2 py-0.5 rounded border border-purple-900/50">
                 {Math.round(localLinkOpacity * 100)}%
               </span>
@@ -99,7 +99,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
           {/* 💡 Setting 2: Repulsion Strength (척력) */}
           <div className="space-y-3">
             <div className="flex justify-between items-end">
-              <label className="text-[22px] font-semibold text-slate-300">별들의 거리 (척력)</label>
+              <label className="text-[22px] font-semibold text-slate-300">별들의 거리</label>
               <span className="text-[20px] font-mono text-cyan-400 bg-cyan-950/50 px-2 py-0.5 rounded border border-cyan-900/50">
                 {Math.abs(localRepulsion)}
               </span>
@@ -114,8 +114,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
               className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-400"
             />
             <div className="flex justify-between text-[17px] text-slate-500 font-medium">
-              <span>약하게 (모임)</span>
-              <span>강하게 (퍼짐)</span>
+              <span>가까이</span>
+              <span>멀리</span>
             </div>
           </div>
 
@@ -124,7 +124,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
           {/* 💡 Setting 0: 노드 글꼴 크기 */}
           <div className="space-y-3">
             <div className="flex justify-between items-end">
-              <label className="text-[22px] font-semibold text-slate-300">노드 글꼴 크기</label>
+              <label className="text-[22px] font-semibold text-slate-300">제목 크기</label>
               <span className="text-[20px] font-mono text-blue-400 bg-blue-950/50 px-2.5 py-0.5 rounded border border-blue-900/50">
                 Lv.{localFontSizeLevel}
               </span>
