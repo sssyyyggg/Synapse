@@ -1,4 +1,4 @@
-![Gemini_Generated_Image_hfh3t4hfh3t4hfh3](/uploads/569d4f4a61c8755122a00bd5abee21f3/Gemini_Generated_Image_hfh3t4hfh3t4hfh3.png){width=900 height=109}
+<img width="2928" height="352" alt="logo" src="https://github.com/user-attachments/assets/4000792d-ffa9-45fc-ac3d-8f66be1b9b83" />
 
 # Synapse
 
@@ -97,44 +97,44 @@ Synapse는 사용자의 지식을 구조화하고, 사고 패턴을 분석하며
 
 ## 실제 Synapse 화면
 - 접속 시 메인 화면입니다.
-
-   ![image](/uploads/ef0376049ba5ee522d460f1e5a83ffd5/image.png){width=900 height=456}
+  
+   <img width="2879" height="1458" alt="1" src="https://github.com/user-attachments/assets/91eab1c8-3766-4ffb-9e11-90a8049cdb72" />
 
 - 일반 회원가입, 로그인과 카카오 및 구글 로그인을 지원합니다.
 
-   ![image](/uploads/78c2f4865b3223f71d925464bf67d6cb/image.png){width=900 height=455}
+   <img width="2879" height="1456" alt="2" src="https://github.com/user-attachments/assets/4a1701a0-083f-46f8-8a6b-e06fb88376ed" />
 
 - 메인 워크스페이스 화면입니다.
 
-   ![image](/uploads/c7db2c6a6ce353601e2f36d14c738277/image.png){width=900 height=457}
+   <img width="2879" height="1460" alt="3" src="https://github.com/user-attachments/assets/5d7430fd-1260-46ae-b20e-5c8f12112204" />
 
 - 퍼블릭 검색창을 통해 타 유저의 공개 노트를 검색할 수 있습니다.
 
-   ![image](/uploads/544c0c350b89f7b1d624884398311829/image.png){width=900 height=454}
+   <img width="2879" height="1450" alt="4" src="https://github.com/user-attachments/assets/8daad3d6-77b8-4a51-b6ad-be1c695ff288" />
 
 - 하나의 노트를 클릭하면 상세보기, 삭제, 공개범위 변경, 확장 기능 등을 제공합니다.
 
-   ![image](/uploads/4280048a004c6486dbb0c610ff54a976/image.png){width=900 height=458}
+   <img width="2879" height="1464" alt="5" src="https://github.com/user-attachments/assets/01c8a1d4-c3e1-4756-a540-38d3b5d33391" />
 
 - 사이드 보기로 노트를 자세히 볼 수 있습니다.
 
-   ![image](/uploads/56e157f01bb42c2d59a3e0016f88b5c4/image.png){width=900 height=455}
+   <img width="2879" height="1453" alt="6" src="https://github.com/user-attachments/assets/fac430cc-f3f5-4f51-adf8-d61c0dba57a4" />
 
 - 특정 노트를 선택하여 확장 기능을 실행하면, 선택된 노트와 관련된 타 유저들의 공개 노트를 볼 수 있습니다.
    
-   ![image](/uploads/089b4b5f89df30a5fa4e1ae9e11b2d5b/image.png){width=900 height=454}
+   <img width="2879" height="1451" alt="7" src="https://github.com/user-attachments/assets/f68aa22e-81f4-4935-add7-ccdf00a4a163" />
 
 - 타 유저의 노트를 선택하여 내 워크스페이스로 가져올 수 있습니다. 복사된 노트는 수동 간선으로 연결됩니다.
 
-   ![image](/uploads/1cd1bfd6865a43d15167808693ca2ce7/image.png){width=900 height=454}
+   <img width="2879" height="1452" alt="8" src="https://github.com/user-attachments/assets/4e118c0f-775a-4e5d-8f34-5c475af5317a" />
 
 - 내 워크스페이스에서 노트 여러 개를 선택하여 LLM에 프롬프트와 함께 넘길 수 있습니다.
 
-   ![image](/uploads/cfbc562ad562a2b7f4b175977cd4dacb/image.png){width=900 height=457}
+   <img width="2879" height="1459" alt="9" src="https://github.com/user-attachments/assets/43c5e714-46a6-4697-af81-bad33a7b07d0" />
 
 - LLM의 응답은 내 워크스페이스에 새 노트로 저장됩니다.
 
-   ![image](/uploads/4b953b4ab9af130aa144030abff5a62b/image.png){width=900 height=456}
+   <img width="2879" height="1458" alt="10" src="https://github.com/user-attachments/assets/65818717-57e5-442d-90bb-f7dc8babad3f" />
 
 
 
